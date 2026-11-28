@@ -6,6 +6,7 @@ mod menu;
 mod pdf;
 mod settings;
 mod sys;
+mod watcher;
 #[cfg(windows)]
 mod webview;
 
@@ -25,6 +26,7 @@ struct AppState {
     /// 当前文件是否已收藏、当前文件能否收藏（已保存），决定“文件”菜单的文字与可用状态
     favorite_menu: Mutex<(bool, bool)>,
     tab_menu: Mutex<menu::TabMenu>,
+    watcher: watcher::Watcher,
 }
 
 #[derive(Serialize)]
@@ -170,6 +172,7 @@ fn quit_app(app: AppHandle) {
 fn read_file(app: AppHandle, state: State<AppState>, path: String) -> CmdResult<Doc> {
     let p = PathBuf::from(&path);
     let content = fileops::read_text(&p).map_err(err)?;
+    state.watcher.record_snapshot(&path, content.as_bytes());
     remember(&app, &state, &p);
     Ok(Doc { path, content })
 }
@@ -178,8 +181,14 @@ fn read_file(app: AppHandle, state: State<AppState>, path: String) -> CmdResult<
 fn save_file(app: AppHandle, state: State<AppState>, path: String, content: String) -> CmdResult<String> {
     let p = PathBuf::from(&path);
     fileops::write_atomic(&p, content.as_bytes()).map_err(err)?;
+    state.watcher.record_snapshot(&path, content.as_bytes());
     remember(&app, &state, &p);
     Ok(path)
+}
+
+#[tauri::command]
+fn watch_files(state: State<AppState>, paths: Vec<String>) {
+    state.watcher.set_paths(paths);
 }
 
 #[tauri::command]
@@ -579,6 +588,7 @@ pub fn run() {
             app_ready,
             read_file,
             save_file,
+            watch_files,
             list_dir,
             path_info,
             set_favorite_menu,
@@ -615,6 +625,11 @@ pub fn run() {
             let theme = theme_of(settings.theme());
             let args: Vec<String> = std::env::args().collect();
             let cwd = std::env::current_dir().unwrap_or_default();
+            let watcher = watcher::Watcher::new();
+            let watch_handle = app.handle().clone();
+            watcher.spawn(move |change| {
+                let _ = watch_handle.emit_to("main", "file-changed", change);
+            });
             app.manage(AppState {
                 settings: Mutex::new(settings),
                 initial_files: Mutex::new(Some(
@@ -625,6 +640,7 @@ pub fn run() {
                 )),
                 favorite_menu: Mutex::new((false, false)),
                 tab_menu: Mutex::new(menu::TabMenu::default()),
+                watcher,
             });
 
             let handle = app.handle().clone();

@@ -1,4 +1,4 @@
-/* global PlatformKeys, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, ImageMenu, EditMenu, StatusMessage */
+/* global PlatformKeys, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, ImageMenu, EditMenu, StatusMessage, ExternalChange */
 'use strict';
 
 const api = window.inkmark;
@@ -163,6 +163,7 @@ async function loadTab(tab) {
     tab.loading = false;
   }
   Object.assign(tab, docFields(doc));
+  syncWatchFiles();
   if (wantedTab === tab) showTab(tab);
 }
 
@@ -182,6 +183,7 @@ function showTab(tab) {
   // 先切换当前标签：换入文档时图片按 state.path 解析相对路径，必须是新文档的目录
   tabs.select(tab);
   editor.activate(tab.doc);
+  externalBar.show(tab.externalState || null);
   updateTitle();
   updatePanels();
   highlightTreeCurrent();
@@ -204,6 +206,7 @@ const startFields = () => ({
   format: { bom: false, eol: '\n' },
   doc: editor.createDoc(''),
   dirty: false,
+  externalState: null,
 });
 
 /** bundled 为内置的使用指南（'guide'，只读）或示例文档（'demo'）（specs/013） */
@@ -219,6 +222,7 @@ function docFields(doc, bundled = null) {
     dirty: false,
     bundled,
     readOnly,
+    externalState: null,
   };
 }
 
@@ -248,11 +252,13 @@ function showDoc(doc, index, bundled = null) {
     Object.assign(only, docFields(doc, bundled));
     tabs.render();
     showTab(only);
+    syncWatchFiles();
     return;
   }
   const tab = docFields(doc, bundled);
   tabs.insert(tab, index);
   showTab(tab);
+  syncWatchFiles();
 }
 
 /** 让用户选择另存为路径；目标已在其他标签打开时不写入（FR-802、边界情况） */
@@ -303,7 +309,12 @@ async function saveTab(tab, as = false) {
   }
   editor.markSaved(tab.doc);
   syncDirty(tab);
-  if (tab === tabs.current) updateTitle();
+  tab.externalState = null;
+  if (tab === tabs.current) {
+    externalBar.show(null);
+    updateTitle();
+  }
+  syncWatchFiles();
   return true;
 }
 
@@ -358,6 +369,7 @@ function removeTabs(targets) {
   }
   if (next !== tabs.current) showTab(next);
   tabs.remove(targets);
+  syncWatchFiles();
   updateTabMenu();
   if (!isStart()) editor.focus();
 }
@@ -404,6 +416,7 @@ async function restoreSession() {
     try {
       Object.assign(tab, docFields(await api.readFile(tab.path)));
       showTab(tab);
+      syncWatchFiles();
       if (skipped) showStatus(`已跳过 ${skipped} 个不存在的文件`);
       return true;
     } catch {
@@ -546,6 +559,81 @@ async function setSidebar(patch) {
 const statusMessage = StatusMessage.create($('#status-message'));
 function showStatus(text) {
   statusMessage.show(text);
+}
+
+// ---------------------------------------------------------------- 外部文件修改监测（specs/018）
+
+let lastWatched = '';
+function syncWatchFiles() {
+  const paths = tabs.list.filter((t) => t.doc && t.path && !t.bundled).map((t) => t.path);
+  const key = JSON.stringify(paths);
+  if (key === lastWatched) return;
+  lastWatched = key;
+  api.watchFiles(paths);
+}
+
+function applyExternalReload(tab, content, statusText) {
+  const { body, bom, eol } = DocFormat.split(content);
+  tab.format = { bom, eol };
+  tab.externalState = null;
+  editor.reloadDoc(tab.doc, body);
+  syncDirty(tab);
+  if (tab === tabs.current) {
+    externalBar.show(null);
+    updateTitle();
+    updatePanels();
+    if (!findbar.hidden) refreshFind();
+    if (statusText) showStatus(statusText);
+  }
+}
+
+async function reloadCurrentFromDisk() {
+  const tab = tabs.current;
+  if (!tab?.path || !tab.doc) return;
+  try {
+    const doc = await api.readFile(tab.path);
+    applyExternalReload(tab, doc.content, '已重新加载最新内容');
+  } catch (e) {
+    alert(`无法重新加载文件：\n${tab.path}\n${e}`);
+  }
+}
+
+function dismissExternalBar() {
+  const tab = tabs.current;
+  if (!tab) return;
+  tab.externalState = null;
+  externalBar.show(null);
+  if (!isStart()) editor.focus();
+}
+
+const externalBar = ExternalChange.createBanner({
+  bar: $('#external-bar'),
+  onReload: reloadCurrentFromDisk,
+  onKeep: dismissExternalBar,
+  onDismiss: dismissExternalBar,
+  saveShortcut: keyLabel('Mod+S'),
+});
+
+function handleFileChanged({ path, kind, content }) {
+  if (!editor) return;
+  const tab = tabs.find(TabUtils.pathKey(path));
+  if (!tab || !tab.doc || tab.bundled) return;
+  const decision = ExternalChange.decide({
+    kind,
+    dirty: editor.isDocDirty(tab.doc),
+    active: tab === tabs.current,
+  });
+  if (decision.action === 'reload' && typeof content === 'string') {
+    applyExternalReload(tab, content, decision.status);
+  } else if (decision.action === 'prompt') {
+    tab.externalState = decision.externalState;
+    if (tab === tabs.current) externalBar.show(tab.externalState);
+  } else if (decision.action === 'deleted') {
+    editor.markUnsaved(tab.doc);
+    syncDirty(tab);
+    tab.externalState = decision.externalState;
+    if (tab === tabs.current) externalBar.show(tab.externalState);
+  }
 }
 
 /** 持续状态：只读、专注、打字机（FR-1603） */
@@ -1168,6 +1256,7 @@ document.querySelectorAll('.sidebar-tabs button').forEach((b) => b.addEventListe
 $('#open-folder').addEventListener('click', () => run('open-folder'));
 api.onCommand(({ cmd, arg }) => run(cmd, arg));
 api.onOpenFile((paths) => paths.forEach((p) => run('open-path', p)));
+api.onFileChanged(handleFileChanged);
 api.onCloseRequested(async (e) => {
   if (OS === 'macos') return closeWindowMac(e);
   if (busy || !(await settleDirty(tabs.list))) return e.preventDefault();
