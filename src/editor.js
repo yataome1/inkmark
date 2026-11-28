@@ -190,7 +190,7 @@
     let typewriterOn = false;
     const isDark = () => matchMedia('(prefers-color-scheme: dark)').matches;
 
-    const newState = (doc, readOnly) =>
+    const newState = (doc, readOnly, source = false) =>
       EditorState.create({
         doc,
         extensions: [
@@ -201,7 +201,7 @@
           markdown({ base: markdownLanguage, extensions: LivePreview.syntax }),
           EditorView.lineWrapping,
           placeholder('开始写作…'),
-          mode.of(previewFor(false)),
+          mode.of(previewFor(source)),
           focusConf.of(focusOn ? focusMode : []),
           typewriterConf.of(typewriterOn ? typewriterMode : []),
           Finder.extension,
@@ -222,9 +222,9 @@
       });
 
     /** 一个标签的编辑进度：EditorState 含文档、选区和撤销历史（FR-803） */
-    function createDoc(text, readOnly = false) {
-      const state = newState(text, readOnly);
-      return { state, saved: state.doc, source: false, scroll: null, dark: isDark(), focusOn, typewriterOn };
+    function createDoc(text, readOnly = false, source = false) {
+      const state = newState(text, readOnly, source);
+      return { state, saved: state.doc, source, scroll: null, dark: isDark(), focusOn, typewriterOn };
     }
 
     let current = createDoc('');
@@ -278,10 +278,40 @@
       createDoc,
       activate,
       docText: (doc) => docOf(doc).toString(),
-      isDocDirty: (doc) => !!doc && !doc.saved.eq(docOf(doc)), // 懒加载前 doc 为 null
-      isDirty: () => !current.saved.eq(view.state.doc),
+      isDocDirty: (doc) => !!doc && (!doc.saved || !doc.saved.eq(docOf(doc))), // 懒加载前 doc 为 null
+      isDirty: () => !current.saved || !current.saved.eq(view.state.doc),
       markSaved(doc = current) {
         doc.saved = docOf(doc);
+      },
+      /** 外部删除时标记为未保存，保留当前编辑内容（FR-1808） */
+      markUnsaved(doc = current) {
+        doc.saved = null;
+      },
+      /** 外部更新时重新加载内容：重置撤销历史与已保存基准，尽量保持滚动位置与模式（FR-1802、FR-1803） */
+      reloadDoc(doc, text) {
+        const isCurrent = doc === current;
+        const readOnly = isCurrent ? view.state.readOnly : doc.state.readOnly;
+        const nextState = newState(text, readOnly, doc.source);
+        doc.dark = isDark();
+        doc.focusOn = focusOn;
+        doc.typewriterOn = typewriterOn;
+        if (!isCurrent) {
+          doc.state = nextState;
+          doc.saved = nextState.doc;
+          return;
+        }
+        const scrollTop = view.scrollDOM.scrollTop;
+        const head = Math.min(view.state.selection.main.head, text.length);
+        const withSel = nextState.update({ selection: EditorSelection.cursor(head) }).state;
+        doc.state = withSel;
+        doc.saved = withSel.doc;
+        doc.scroll = null;
+        LivePreview.clearJump();
+        view.setState(withSel);
+        view.scrollDOM.scrollTop = scrollTop;
+        requestAnimationFrame(() => {
+          if (doc === current) view.scrollDOM.scrollTop = scrollTop;
+        });
       },
       isSource: () => current.source,
       isReadOnly: () => view.state.readOnly,

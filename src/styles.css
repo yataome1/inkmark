@@ -1063,6 +1063,51 @@ body.resizing {
 #findbar[hidden] {
   display: none;
 }
+/* ---------- 外部文件修改提示条（specs/018） ---------- */
+#external-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 14px;
+  background: var(--sidebar-bg);
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+#external-bar[hidden] {
+  display: none;
+}
+.external-bar-msg {
+  min-width: 0;
+  color: var(--fg);
+}
+.external-bar-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+#external-bar button {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+#external-bar button:hover {
+  background: var(--hover);
+}
+#external-bar button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+#external-bar button.primary:hover {
+  opacity: 0.9;
+}
 #findbar:not(.with-replace) #replace-input,
 #findbar:not(.with-replace) #replace-all {
   display: none;

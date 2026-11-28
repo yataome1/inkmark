@@ -44,6 +44,7 @@
       return folder;
     },
     saveFile: (path, content) => invoke('save_file', { path, content }),
+    watchFiles: (paths) => invoke('watch_files', { paths }),
     askSavePath: (defaultPath) => T.dialog.save({ defaultPath, filters: MD_FILTERS }),
     listDir: (dir) => invoke('list_dir', { dir }),
     pathInfo: (paths) => invoke('path_info', { paths }),
@@ -141,6 +142,7 @@
     pasteNative: () => invoke('paste_native'),
     onCommand: (cb) => T.event.listen('command', (e) => cb(e.payload)),
     onOpenFile: (cb) => T.event.listen('open-file', (e) => cb(e.payload)),
+    onFileChanged: (cb) => T.event.listen('file-changed', (e) => cb(e.payload)),
     /** cb(event)：调用 event.preventDefault() 取消关闭 */
     onCloseRequested: (cb) => win.onCloseRequested(cb),
     /** cb({ type, paths })：Tauri 接管了文件拖放，网页的 drop 事件拿不到文件路径 */
