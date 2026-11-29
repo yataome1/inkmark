@@ -36,6 +36,18 @@
     return b;
   }
 
+  /** 对话框右上角标准 X 图标关闭按钮（.specify/memory/design-system.md） */
+  function closeButton(action) {
+    const b = el('button', 'dialog-close');
+    b.type = 'button';
+    b.title = '关闭 (Esc)';
+    b.setAttribute('aria-label', '关闭');
+    b.innerHTML =
+      '<svg viewBox="0 0 16 16" aria-hidden="true"><line x1="3.5" y1="3.5" x2="12.5" y2="12.5"/><line x1="12.5" y1="3.5" x2="3.5" y2="12.5"/></svg>';
+    b.addEventListener('click', action);
+    return b;
+  }
+
   const fetchText = (url) => fetch(url).then((r) => r.text());
 
   /** @param {{ dialog: HTMLDialogElement, appInfo: () => Promise<object>, openLink: (kind: string) => void }} o */
@@ -50,7 +62,7 @@
       heading.id = 'about-title';
       header.append(heading);
       if (back) header.append(button('返回', showAbout));
-      header.append(button('关闭', () => dialog.close()));
+      header.append(closeButton(() => dialog.close()));
       const body = el('div', 'about-body');
       dialog.firstElementChild.replaceChildren(header, body);
       return { body, id: token };

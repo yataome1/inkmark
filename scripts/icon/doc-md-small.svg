@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Inkmark Markdown 文档图标（方案 A 简化版，16–32px）：加粗轮廓与 M↓ 徽章，小尺寸清晰可辨（specs/019 FR-1905） -->
+  <path d="M54 18 H158 L210 70 V222 C210 232 202 240 192 240 H54 C44 240 36 232 36 222 V36 C36 26 44 18 54 18 Z"
+        fill="#FFFFFF" stroke="#94A3B8" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M156 18 V70 H210 Z" fill="#CBD5E1"/>
+  <rect x="18" y="114" width="204" height="98" rx="20" fill="#2F6BEA"/>
+  <path d="M44 188 V138 H62 L80 162 L98 138 H116 V188 H98 V160 L80 183 L62 160 V188 Z" fill="#FFFFFF"/>
+  <path d="M156 138 H176 V164 H194 L166 192 L138 164 H156 Z" fill="#FFFFFF"/>
+</svg>

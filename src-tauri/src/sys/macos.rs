@@ -131,6 +131,95 @@ pub fn install_terminate_hook(app: &AppHandle) {
     }
 }
 
+// ---------------------------------------------------------------- 默认 Markdown 编辑器（specs/019）
+
+const BUNDLE_ID: &str = "io.github.yataome1.inkmark";
+const MD_UTIS: [&str; 2] = ["net.daringfireball.markdown", "public.markdown"];
+const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
+const K_LS_ROLES_EDITOR_AND_VIEWER: u32 = 0x0000_0006;
+
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    fn CFStringCreateWithCString(alloc: *const c_void, c_str: *const c_char, encoding: u32) -> *const c_void;
+    fn CFStringGetCString(the_string: *const c_void, buf: *mut c_char, buf_size: isize, encoding: u32) -> u8;
+    fn CFRelease(cf: *const c_void);
+}
+
+#[link(name = "CoreServices", kind = "framework")]
+unsafe extern "C" {
+    fn LSCopyDefaultRoleHandlerForContentType(content_type: *const c_void, role: u32) -> *const c_void;
+    fn LSSetDefaultRoleHandlerForContentType(content_type: *const c_void, role: u32, handler: *const c_void) -> i32;
+}
+
+fn cf_str(s: &str) -> Option<*const c_void> {
+    let c = std::ffi::CString::new(s).ok()?;
+    // SAFETY: c 为有效 NUL 结尾 UTF-8 字符串
+    let ptr = unsafe { CFStringCreateWithCString(std::ptr::null(), c.as_ptr(), K_CF_STRING_ENCODING_UTF8) };
+    (!ptr.is_null()).then_some(ptr)
+}
+
+pub fn is_default_markdown_editor() -> bool {
+    let Some(uti) = cf_str(MD_UTIS[0]) else {
+        return false;
+    };
+    // SAFETY: uti 为有效 CFStringRef，使用后释放
+    let handler = unsafe { LSCopyDefaultRoleHandlerForContentType(uti, K_LS_ROLES_EDITOR_AND_VIEWER) };
+    unsafe { CFRelease(uti) };
+    if handler.is_null() {
+        return false;
+    }
+    let mut buf = [0u8; 256];
+    // SAFETY: handler 为有效 CFStringRef，buf 长度匹配
+    let ok = unsafe {
+        CFStringGetCString(
+            handler,
+            buf.as_mut_ptr().cast(),
+            buf.len() as isize,
+            K_CF_STRING_ENCODING_UTF8,
+        )
+    };
+    unsafe { CFRelease(handler) };
+    if ok == 0 {
+        return false;
+    }
+    CStr::from_bytes_until_nul(&buf)
+        .ok()
+        .and_then(|s| s.to_str().ok())
+        .is_some_and(|id| id.eq_ignore_ascii_case(BUNDLE_ID))
+}
+
+pub fn setup_default_markdown_editor() -> Result<super::DefaultEditorResult, String> {
+    if is_default_markdown_editor() {
+        return Ok(super::DefaultEditorResult {
+            is_default: true,
+            needs_manual: false,
+            platform: "macos",
+        });
+    }
+    if let Some(bundle) = cf_str(BUNDLE_ID) {
+        for uti_name in MD_UTIS {
+            if let Some(uti) = cf_str(uti_name) {
+                // SAFETY: uti 与 bundle 均为有效 CFStringRef
+                unsafe {
+                    let _ = LSSetDefaultRoleHandlerForContentType(uti, K_LS_ROLES_EDITOR_AND_VIEWER, bundle);
+                    CFRelease(uti);
+                }
+            }
+        }
+        unsafe { CFRelease(bundle) };
+    }
+    let is_default = is_default_markdown_editor();
+    Ok(super::DefaultEditorResult {
+        is_default,
+        needs_manual: !is_default,
+        platform: "macos",
+    })
+}
+
+pub fn open_default_apps_settings() -> Result<(), String> {
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

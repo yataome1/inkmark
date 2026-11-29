@@ -282,6 +282,26 @@ fn open_link(app: AppHandle, kind: String) -> CmdResult<()> {
 }
 
 #[tauri::command]
+fn default_editor_status() -> sys::DefaultEditorResult {
+    let is_default = sys::is_default_markdown_editor();
+    sys::DefaultEditorResult {
+        is_default,
+        needs_manual: !is_default,
+        platform: std::env::consts::OS,
+    }
+}
+
+#[tauri::command]
+fn setup_default_editor() -> CmdResult<sys::DefaultEditorResult> {
+    sys::setup_default_markdown_editor()
+}
+
+#[tauri::command]
+fn open_default_apps_settings() -> CmdResult<()> {
+    sys::open_default_apps_settings()
+}
+
+#[tauri::command]
 fn list_dir(dir: String) -> CmdResult<Vec<fileops::Entry>> {
     fileops::list_dir(Path::new(&dir)).map_err(err)
 }
@@ -597,6 +617,9 @@ pub fn run() {
             reveal_path,
             app_info,
             open_link,
+            default_editor_status,
+            setup_default_editor,
+            open_default_apps_settings,
             save_image,
             save_image_from_path,
             allow_image,

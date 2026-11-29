@@ -166,6 +166,247 @@ pub fn os_version() -> Option<String> {
     Some(format!("Windows {name} (内部版本 {})", info.build))
 }
 
+// ---------------------------------------------------------------- 默认 Markdown 编辑器与专属文件图标（specs/019）
+
+const HKEY_CURRENT_USER: isize = -2147483647; // 0x80000001
+const KEY_SET_VALUE: u32 = 0x0002;
+const KEY_WRITE: u32 = 0x20006;
+const REG_SZ: u32 = 1;
+const ASSOCSTR_EXECUTABLE: u32 = 2;
+const SHCNE_ASSOCCHANGED: i32 = 0x0800_0000;
+const SHCNF_IDLIST: u32 = 0;
+const SW_SHOWNORMAL: i32 = 1;
+
+const PROG_ID: &str = "Inkmark.Markdown";
+const MD_EXTS: [&str; 3] = [".md", ".markdown", ".mdown"];
+
+#[link(name = "advapi32")]
+unsafe extern "system" {
+    fn RegCreateKeyExW(
+        hkey: isize,
+        sub_key: *const u16,
+        reserved: u32,
+        class: *const u16,
+        options: u32,
+        sam_desired: u32,
+        security_attributes: *const c_void,
+        phk_result: *mut isize,
+        disposition: *mut u32,
+    ) -> i32;
+    fn RegSetValueExW(
+        hkey: isize,
+        value_name: *const u16,
+        reserved: u32,
+        value_type: u32,
+        data: *const u8,
+        cb_data: u32,
+    ) -> i32;
+    fn RegCloseKey(hkey: isize) -> i32;
+}
+
+#[link(name = "shlwapi")]
+unsafe extern "system" {
+    fn AssocQueryStringW(
+        flags: u32,
+        str_type: u32,
+        psz_assoc: *const u16,
+        psz_extra: *const u16,
+        psz_out: *mut u16,
+        pcch_out: *mut u32,
+    ) -> i32;
+}
+
+#[link(name = "shell32")]
+unsafe extern "system" {
+    fn SHChangeNotify(event_id: i32, flags: u32, item1: *const c_void, item2: *const c_void);
+    fn ShellExecuteW(
+        hwnd: *mut c_void,
+        operation: *const u16,
+        file: *const u16,
+        parameters: *const u16,
+        directory: *const u16,
+        show_cmd: i32,
+    ) -> isize;
+}
+
+fn wide_z(s: &str) -> Vec<u16> {
+    std::ffi::OsStr::new(s).encode_wide().chain(Some(0)).collect()
+}
+
+fn reg_set_sz(sub_key: &str, name: Option<&str>, value: &str) -> Result<(), String> {
+    let key_w = wide_z(sub_key);
+    let mut hkey: isize = 0;
+    // SAFETY: key_w 为有效 NUL 结尾 UTF-16 字符串，hkey 为有效输出指针
+    let status = unsafe {
+        RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            key_w.as_ptr(),
+            0,
+            std::ptr::null(),
+            0,
+            KEY_WRITE | KEY_SET_VALUE,
+            std::ptr::null(),
+            &mut hkey,
+            std::ptr::null_mut(),
+        )
+    };
+    if status != 0 {
+        return Err(format!("无法写入注册表键 {sub_key}（错误码 {status}）"));
+    }
+    let name_w = name.map(wide_z);
+    let name_ptr = name_w.as_ref().map_or(std::ptr::null(), |v| v.as_ptr());
+    let val_w = wide_z(value);
+    let bytes = val_w.len() * std::mem::size_of::<u16>();
+    // SAFETY: hkey 已打开，val_w 长度与字节数一致
+    let write_rc = unsafe { RegSetValueExW(hkey, name_ptr, 0, REG_SZ, val_w.as_ptr().cast::<u8>(), bytes as u32) };
+    // SAFETY: 与 RegCreateKeyExW 成对释放
+    unsafe { RegCloseKey(hkey) };
+    if write_rc != 0 {
+        return Err(format!("无法写入注册表值 {sub_key}（错误码 {write_rc}）"));
+    }
+    Ok(())
+}
+
+fn normalize_exe_path(p: &str) -> String {
+    let trimmed = p.trim().trim_matches('"');
+    let stripped = trimmed.strip_prefix(r"\\?\").unwrap_or(trimmed);
+    stripped.replace('/', "\\").to_ascii_lowercase()
+}
+
+fn exe_paths_match(a: &str, b: &str) -> bool {
+    let na = normalize_exe_path(a);
+    let nb = normalize_exe_path(b);
+    !na.is_empty() && na == nb
+}
+
+fn query_associated_exe(ext: &str) -> Option<String> {
+    let ext_w = wide_z(ext);
+    let mut len: u32 = 0;
+    // SAFETY: 首次调用传空缓冲获取所需字符数
+    let _ = unsafe {
+        AssocQueryStringW(
+            0,
+            ASSOCSTR_EXECUTABLE,
+            ext_w.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null_mut(),
+            &mut len,
+        )
+    };
+    if len == 0 {
+        return None;
+    }
+    let mut buf = vec![0u16; len as usize];
+    // SAFETY: buf 长度为 len，足以容纳结果
+    let hr = unsafe {
+        AssocQueryStringW(
+            0,
+            ASSOCSTR_EXECUTABLE,
+            ext_w.as_ptr(),
+            std::ptr::null(),
+            buf.as_mut_ptr(),
+            &mut len,
+        )
+    };
+    if hr != 0 {
+        return None;
+    }
+    let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    Some(String::from_utf16_lossy(&buf[..end]))
+}
+
+/// 在 HKCU 注册 Inkmark.Markdown ProgID、Capabilities 及内嵌专属文档图标（inkmark.exe,-2，无需管理员权限）
+fn register_user_associations(exe: &str) -> Result<(), String> {
+    let doc_icon = format!("{exe},-2");
+    let app_icon = format!("{exe},0");
+    let open_cmd = format!("\"{exe}\" \"%1\"");
+
+    reg_set_sz(&format!(r"Software\Classes\{PROG_ID}"), None, "Markdown 文档")?;
+    reg_set_sz(&format!(r"Software\Classes\{PROG_ID}\DefaultIcon"), None, &doc_icon)?;
+    reg_set_sz(
+        &format!(r"Software\Classes\{PROG_ID}\shell\open\command"),
+        None,
+        &open_cmd,
+    )?;
+
+    // 同步更新 Tauri NSIS 默认创建的 ProgID 图标，避免旧关联仍显示程序图标
+    for legacy in ["Inkmark.md", "Inkmark.markdown", "Inkmark.mdown"] {
+        let _ = reg_set_sz(&format!(r"Software\Classes\{legacy}\DefaultIcon"), None, &doc_icon);
+    }
+
+    for ext in MD_EXTS {
+        reg_set_sz(&format!(r"Software\Classes\{ext}\OpenWithProgids"), Some(PROG_ID), "")?;
+    }
+
+    reg_set_sz(r"Software\Inkmark\Capabilities", Some("ApplicationName"), "Inkmark")?;
+    reg_set_sz(
+        r"Software\Inkmark\Capabilities",
+        Some("ApplicationDescription"),
+        "本地 Markdown 查看与编辑器",
+    )?;
+    reg_set_sz(r"Software\Inkmark\Capabilities", Some("ApplicationIcon"), &app_icon)?;
+    for ext in MD_EXTS {
+        reg_set_sz(r"Software\Inkmark\Capabilities\FileAssociations", Some(ext), PROG_ID)?;
+    }
+    reg_set_sz(
+        r"Software\RegisteredApplications",
+        Some("Inkmark"),
+        r"Software\Inkmark\Capabilities",
+    )?;
+
+    // SAFETY: 通知资源管理器刷新文件关联与图标缓存
+    unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, std::ptr::null(), std::ptr::null()) };
+    Ok(())
+}
+
+pub fn is_default_markdown_editor() -> bool {
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    let current = exe.to_string_lossy();
+    query_associated_exe(".md").is_some_and(|assoc| exe_paths_match(&assoc, &current))
+}
+
+pub fn setup_default_markdown_editor() -> Result<super::DefaultEditorResult, String> {
+    let exe = std::env::current_exe()
+        .map_err(|e| e.to_string())?
+        .to_string_lossy()
+        .into_owned();
+    register_user_associations(&exe)?;
+    let is_default = is_default_markdown_editor();
+    Ok(super::DefaultEditorResult {
+        is_default,
+        needs_manual: !is_default,
+        platform: "windows",
+    })
+}
+
+pub fn open_default_apps_settings() -> Result<(), String> {
+    let open = wide_z("open");
+    // Windows 11 支持直接定位到 Inkmark 的默认应用页，失败时回退到默认应用总页
+    for uri in [
+        "ms-settings:defaultapps?registeredAppUser=Inkmark",
+        "ms-settings:defaultapps",
+    ] {
+        let target = wide_z(uri);
+        // SAFETY: 传入有效 NUL 结尾 UTF-16 字符串
+        let rc = unsafe {
+            ShellExecuteW(
+                std::ptr::null_mut(),
+                open.as_ptr(),
+                target.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                SW_SHOWNORMAL,
+            )
+        };
+        if rc > 32 {
+            return Ok(());
+        }
+    }
+    Err("无法打开系统默认应用设置，请手动前往“设置 → 应用 → 默认应用”".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -178,5 +419,17 @@ mod tests {
         let units: Vec<u16> = buf[20..].chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
         let text = String::from_utf16(&units).unwrap();
         assert_eq!(text, "C:\\a.gif\0D:\\图.png\0\0");
+    }
+
+    #[test]
+    fn exe_paths_match_ignores_case_quotes_and_verbatim_prefix() {
+        assert!(exe_paths_match(
+            r#""D:\Program Files\Inkmark\inkmark.exe""#,
+            r"\\?\d:\program files\inkmark\Inkmark.exe"
+        ));
+        assert!(!exe_paths_match(
+            r"C:\Windows\notepad.exe",
+            r"D:\Program Files\Inkmark\inkmark.exe"
+        ));
     }
 }

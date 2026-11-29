@@ -62,5 +62,24 @@ fs.writeFileSync(
 const mac = path.join(tmp, 'mac');
 execSync(`npx tauri icon "${path.join(root, 'scripts', 'icon', 'inkmark.svg')}" -o "${mac}"`, { cwd: root, stdio: 'ignore' });
 fs.copyFileSync(path.join(mac, 'icon.icns'), path.join(out, 'icon.icns'));
+
+// 专属 Markdown 文档关联图标（specs/019 FR-1905）：16–32px 用简化版，48–256px 用完整版
+const docFull = render('doc-md.svg', [48, 64, 256]);
+const docSmall = render('doc-md-small.svg', [16, 24, 32]);
+fs.writeFileSync(
+  path.join(out, 'doc-md.ico'),
+  ico([
+    [16, docSmall[16]],
+    [24, docSmall[24]],
+    [32, docSmall[32]],
+    [48, docFull[48]],
+    [64, docFull[64]],
+    [256, docFull[256]],
+  ]),
+);
+const docMac = path.join(tmp, 'doc-mac');
+execSync(`npx tauri icon "${path.join(root, 'scripts', 'icon', 'doc-md.svg')}" -o "${docMac}"`, { cwd: root, stdio: 'ignore' });
+fs.copyFileSync(path.join(docMac, 'icon.icns'), path.join(out, 'doc-md.icns'));
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`icons → ${path.relative(root, out)}`);
