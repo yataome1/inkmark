@@ -4,6 +4,21 @@
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-11-30
+
+实现规格 [019-default-editor-icon](specs/019-default-editor-icon/spec.md)，并建立 [Inkmark 设计系统](.specify/memory/design-system.md)。
+
+### 新增
+
+- 顶部菜单新增“设为默认 Markdown 编辑器…”（Windows 位于“文件”菜单，macOS 位于“Inkmark”应用菜单）：无需管理员权限即可刷新当前用户的文件关联与专属图标注册，检测关联状态，并按系统规范引导完成设置（同时兼容安装版与免安装版）
+- 专属多尺寸 Markdown 文件关联图标（方案 A：竖版折角白纸 + 品牌蓝 `M↓` 徽章），含 16–32px 小图简化版与 48–256px 大图完整版，并直接嵌入 Windows 可执行文件资源中，与正方形程序图标清晰区分
+- 建立带双主题视觉规范图的 Inkmark 设计系统（`.specify/memory/design-system.md`），纳入全局开发约束
+
+### 变更
+
+- 所有模态对话框（关于 Inkmark、许可证、第三方声明、键盘快捷键、图片文件夹、设为默认 Markdown 编辑器）右上角统一改为标准 `×` 图标关闭按钮
+- 移除按钮默认蓝色外框及所有自带二级界面按 `Tab` 键时的元素选中外框，视觉更干净克制
+
 ## [0.10.0] - 2026-11-28
 
 实现规格 [018-auto-reload](specs/018-auto-reload/spec.md)。
