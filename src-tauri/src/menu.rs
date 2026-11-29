@@ -236,9 +236,11 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
                 .build()?,
         )
         .build()?;
-    // macOS 的“退出”在应用菜单中（FR-1505）
+    // macOS 的“设为默认 Markdown 编辑器”与“退出”在应用菜单中（FR-1505、FR-1901）
     #[cfg(not(target_os = "macos"))]
     {
+        file.append(&sep()?)?;
+        file.append(&i("default-editor", "设为默认 Markdown 编辑器…", "")?)?;
         file.append(&sep()?)?;
         file.append(&i("quit", "退出", "")?)?;
     }
@@ -352,6 +354,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let menu = menu.item(
         &SubmenuBuilder::new(app, "Inkmark")
             .item(&i("about", "关于 Inkmark", "")?)
+            .item(&sep()?)
+            .item(&i("default-editor", "设为默认 Markdown 编辑器…", "")?)
             .item(&sep()?)
             .item(&PredefinedMenuItem::hide(app, Some("隐藏 Inkmark"))?)
             .item(&PredefinedMenuItem::hide_others(app, Some("隐藏其他"))?)

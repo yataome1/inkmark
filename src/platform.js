@@ -113,6 +113,9 @@
     revealPath: (path) => invoke('reveal_path', { path }),
     appInfo: () => invoke('app_info'),
     openLink: (kind) => invoke('open_link', { kind }),
+    defaultEditorStatus: () => invoke('default_editor_status'),
+    setupDefaultEditor: () => invoke('setup_default_editor'),
+    openDefaultAppsSettings: () => invoke('open_default_apps_settings'),
     setTitle: (title) => win.setTitle(title),
     getSettings: () => invoke('get_settings'),
     async setSettings(patch) {

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Inkmark Markdown 文档图标（方案 A，48–256px）：竖版折角白纸 + 品牌蓝 M↓ 徽章，纯几何路径，不依赖字体（specs/019 FR-1905） -->
+  <defs>
+    <filter id="sh" x="-10%" y="-8%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#1E293B" flood-opacity="0.14"/>
+    </filter>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F8FAFC"/>
+    </linearGradient>
+    <linearGradient id="badge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3B7BF6"/>
+      <stop offset="100%" stop-color="#2558D4"/>
+    </linearGradient>
+  </defs>
+  <path d="M54 20 H156 L206 70 V222 C206 231 199 238 190 238 H54 C45 238 38 231 38 222 V36 C38 27 45 20 54 20 Z"
+        fill="url(#paper)" stroke="#CBD5E1" stroke-width="4" stroke-linejoin="round" filter="url(#sh)"/>
+  <path d="M156 20 V56 C156 64 162 70 170 70 H206 Z" fill="#E2E8F0" stroke="#CBD5E1" stroke-width="3" stroke-linejoin="round"/>
+  <rect x="64" y="64" width="66" height="10" rx="5" fill="#94A3B8"/>
+  <rect x="64" y="88" width="114" height="8" rx="4" fill="#CBD5E1"/>
+  <rect x="64" y="108" width="96" height="8" rx="4" fill="#CBD5E1"/>
+  <rect x="26" y="142" width="164" height="68" rx="14" fill="url(#badge)"/>
+  <path d="M52 194 V158 H64 L78 175 L92 158 H104 V194 H92 V173 L78 190 L64 173 V194 Z" fill="#FFFFFF"/>
+  <path d="M138 158 H150 V177 H162 L144 196 L126 177 H138 Z" fill="#FFFFFF"/>
+</svg>

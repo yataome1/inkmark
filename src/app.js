@@ -1,4 +1,4 @@
-/* global PlatformKeys, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, ImageMenu, EditMenu, StatusMessage, ExternalChange */
+/* global PlatformKeys, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, DefaultEditor, ImageMenu, EditMenu, StatusMessage, ExternalChange */
 'use strict';
 
 const api = window.inkmark;
@@ -1004,6 +1004,7 @@ const COMMANDS = {
   'third-party': () => about.thirdParty(),
   shortcuts: () => about.shortcuts(),
   'image-folder': () => imageFolder.show(),
+  'default-editor': () => defaultEditor.run(),
   'export-share': exportShareCopy,
   'import-images': importImages,
   'clear-recent': async () => (state.settings = await api.setSettings({ recent: [] })),
@@ -1106,6 +1107,7 @@ function readOnlyHint() {
 
 const about = About.create({ dialog: $('#about'), appInfo: api.appInfo, openLink: api.openLink });
 const imageFolder = ImageFolder.create({ dialog: $('#image-folder'), api, onStatus: showStatus });
+const defaultEditor = DefaultEditor.create({ dialog: $('#default-editor'), api, onStatus: showStatus });
 const dialogOpen = () => !!document.querySelector('dialog[open]');
 ImageMenu.attach({
   host: editorEl,
