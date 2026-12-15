@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-15
+
+### 修复
+
+- 修复 Windows 主程序（`inkmark.exe`）与快捷方式图标被专属文档图标抢占的问题：将内嵌文档图标资源 ID 从 `2` 调整为 `32513`（位于主程序图标 `32512` 之后），确保安装程序与主程序默认显示 `inkmark.svg`、Markdown 文件关联显示 `doc-md.svg`
+- 补齐 macOS 端 Markdown 文件关联专属文档图标配置：通过 `Info.plist` 的 `CFBundleDocumentTypes` 与 `bundle.macOS.files` 随包携带并关联 `doc-md.icns`
+
 ## [0.11.0] - 2026-11-30
 
 实现规格 [019-default-editor-icon](specs/019-default-editor-icon/spec.md)，并建立 [Inkmark 设计系统](.specify/memory/design-system.md)。
