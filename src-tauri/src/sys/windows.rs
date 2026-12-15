@@ -315,9 +315,9 @@ fn query_associated_exe(ext: &str) -> Option<String> {
     Some(String::from_utf16_lossy(&buf[..end]))
 }
 
-/// 在 HKCU 注册 Inkmark.Markdown ProgID、Capabilities 及内嵌专属文档图标（inkmark.exe,-2，无需管理员权限）
+/// 在 HKCU 注册 Inkmark.Markdown ProgID、Capabilities 及内嵌专属文档图标（inkmark.exe,-32513，无需管理员权限）
 fn register_user_associations(exe: &str) -> Result<(), String> {
-    let doc_icon = format!("{exe},-2");
+    let doc_icon = format!("{exe},-32513");
     let app_icon = format!("{exe},0");
     let open_cmd = format!("\"{exe}\" \"%1\"");
 
