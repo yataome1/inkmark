@@ -7,10 +7,10 @@
 | US1-1 Windows「文件」菜单中可见「设为默认 Markdown 编辑器…」且在起始页可用 | 代码 + 桌面端到端 | ✅ | 位于「导出 ▶」下方、「退出」上方，起始页点击触发正常 |
 | US1-2 macOS「Inkmark」菜单中可见「设为默认 Markdown 编辑器…」 | 代码 + 单元测试 | ✅ | `menu.rs` 按平台归位至应用菜单「关于 Inkmark」下方 |
 | US1-3 已是默认编辑器时刷新注册并在状态栏给出一次性提示 | 代码 + 单元测试 | ✅ | `sys::windows::exe_paths_match` 单元测试通过，`default-editor.js` 走 `onStatus` |
-| US1-4 Windows 未设为默认时自动写 HKCU 注册表、专属图标并弹出引导框 | 桌面端到端 | ✅ | 实测 `HKCU\Software\Classes\Inkmark.Markdown\DefaultIcon` = `<exe>,-2`、`Capabilities`、`RegisteredApplications` 均正确写入；引导对话框排版与按钮已核对截图 |
+| US1-4 Windows 未设为默认时自动写 HKCU 注册表、专属图标并弹出引导框 | 桌面端到端 | ✅ | 实测 `HKCU\Software\Classes\Inkmark.Markdown\DefaultIcon` = `<exe>,-32513`、`Capabilities`、`RegisteredApplications` 均正确写入；引导对话框排版与按钮已核对截图 |
 | US1-5 macOS 尝试系统接口设置及回退访达引导 | 代码 + 单元测试 | ✅ | `test/default-editor.test.js` 验证 macOS 访达引导文案 |
-| US2-1 安装版 NSIS 关联图标指向专属文档图标 | 代码 + 资源检查 | ✅ | `installer-hooks.nsh` 写入 `$INSTDIR\inkmark.exe,-2` 并调用 `SHChangeNotify` |
-| US2-2 免安装单文件版内嵌专属文档图标资源 ID 2 | 二进制资源实测 | ✅ | `ExtractIconEx` 实测 `inkmark.exe` 共嵌入 2 组图标，`idx=0`（程序图标）与 `idx=-2`（文档图标）大小句柄均有效 |
+| US2-1 安装版 NSIS 关联图标指向专属文档图标 | 代码 + 资源检查 | ✅ | `installer-hooks.nsh` 写入 `$INSTDIR\inkmark.exe,-32513` 并调用 `SHChangeNotify` |
+| US2-2 免安装单文件版内嵌专属文档图标资源 ID 32513（不抢占主图标 32512） | 二进制资源实测 | ✅ | `EnumResourceNames(RT_GROUP_ICON)` 实测 `inkmark.exe` 资源顺序为 `32512, 32513`，`ExtractIconEx` 对 `idx=0`、`idx=-32512`（主程序图标）与 `idx=-32513`（文档图标）均有效 |
 | US2-3 方案 A 专属文档图标全尺寸清晰可辨 | 渲染实测 | ✅ | `doc-md.ico`（12.11 KB，含 16/24/32 简化版 + 48/64/256 完整版）与 `doc-md.icns`（87.32 KB）已生成 |
 
 ## 自动化检查汇总

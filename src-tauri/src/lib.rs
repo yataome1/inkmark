@@ -705,6 +705,7 @@ pub fn run() {
 }
 
 /// macOS：访达 / 程序坞打开文件、点击程序坞图标（FR-1503、FR-1508）
+#[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
 fn on_run_event(app: &AppHandle, event: RunEvent) {
     match event {
         #[cfg(target_os = "macos")]

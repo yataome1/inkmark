@@ -7,7 +7,7 @@
 
 - [x] T1901 [P] [US2] 新增 `scripts/icon/doc-md.svg` 与 `scripts/icon/doc-md-small.svg`（方案 A：竖版折角白纸 + 品牌蓝 `M↓` 徽章）
 - [x] T1902 [US2] 修改 `scripts/icons.mjs` 并运行生成 `src-tauri/icons/doc-md.ico`（6 尺寸）与 `src-tauri/icons/doc-md.icns`
-- [x] T1903 [US2] 修改 `src-tauri/build.rs` 将 `doc-md.ico` 以资源 ID 2 嵌入 Windows 可执行文件；修改 `src-tauri/installer-hooks.nsh` 与 `src-tauri/tauri.conf.json` 关联新文档图标
+- [x] T1903 [US2] 修改 `src-tauri/build.rs` 将 `doc-md.ico` 以资源 ID 32513 嵌入 Windows 可执行文件（确保主程序图标 ID 32512 位于索引 0）；修改 `src-tauri/installer-hooks.nsh`、`src-tauri/Info.plist` 与 `src-tauri/tauri.conf.json` 关联新文档图标
 
 ## 阶段 2：默认编辑器后端与顶部菜单（US1）
 
