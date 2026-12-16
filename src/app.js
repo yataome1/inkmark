@@ -688,6 +688,7 @@ async function showFolder(folder) {
   header.title = folder;
   header.dataset.path = folder;
   header.querySelector('.name').textContent = basename(folder);
+  setStar(header.querySelector('.star'), folder);
   const tree = $('#tree');
   tree.replaceChildren();
   await fillDir(tree, folder);
