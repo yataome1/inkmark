@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [0.11.3] - 2026-12-18
+
+### 修复
+
+- 修复 Windows 安装后 `.md` / `.markdown` / `.mdown` 文件仍显示程序图标的问题：NSIS 安装钩子与「设为默认 Markdown 编辑器…」同步覆写 Tauri 默认创建的 `Software\Classes\Markdown\DefaultIcon` 为专属文档图标（`inkmark.exe,-32513`）
+- 补齐 macOS `Info.plist` 的 `UTImportedTypeDeclarations`（声明 `net.daringfireball.markdown` 类型、扩展名及 `doc-md.icns` 图标），确保在未安装其他 Markdown 应用的 Mac 上访达也能正常显示专属文档图标
+
 ## [0.11.2] - 2026-12-16
 
 ### 修复
