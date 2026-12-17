@@ -36,8 +36,8 @@ scripts/icons.mjs                  改：同步生成 src-tauri/icons/doc-md.ico
 src-tauri/icons/doc-md.ico         新：6 尺寸 Windows 文档图标
 src-tauri/icons/doc-md.icns        新：macOS 文档图标
 src-tauri/build.rs                 改：将 doc-md.ico 以资源 ID 32513 嵌入 Windows exe（inkmark.exe,-32513，> 32512 不抢占主程序图标）
-src-tauri/installer-hooks.nsh      改：NSIS 安装后将 .md/.markdown/.mdown 图标指向 inkmark.exe,-32513 并刷新图标缓存
-src-tauri/Info.plist               新：macOS 声明 CFBundleDocumentTypes，将 Markdown 关联图标指向 doc-md.icns
+src-tauri/installer-hooks.nsh      改：NSIS 安装后将 Software\Classes\Markdown 与 Inkmark.Markdown 图标均指向 inkmark.exe,-32513 并刷新图标缓存
+src-tauri/Info.plist               新：macOS 声明 CFBundleDocumentTypes 与 UTImportedTypeDeclarations，将 Markdown 关联图标指向 doc-md.icns
 src-tauri/tauri.conf.json          改：macOS 配置 infoPlist 与 bundle.macOS.files 携带 Resources/doc-md.icns
 src-tauri/src/sys/mod.rs           改：导出默认编辑器状态、注册/设置与打开系统设置函数
 src-tauri/src/sys/windows.rs       改：advapi32 / shlwapi / shell32 FFI 实现 HKCU 注册、AssocQueryStringW 检测与 ms-settings 打开
