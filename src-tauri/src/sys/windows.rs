@@ -329,9 +329,12 @@ fn register_user_associations(exe: &str) -> Result<(), String> {
         &open_cmd,
     )?;
 
-    // 同步更新 Tauri NSIS 默认创建的 ProgID 图标，避免旧关联仍显示程序图标
-    for legacy in ["Inkmark.md", "Inkmark.markdown", "Inkmark.mdown"] {
-        let _ = reg_set_sz(&format!(r"Software\Classes\{legacy}\DefaultIcon"), None, &doc_icon);
+    // 同步更新 Tauri NSIS 按 fileAssociations[].name 创建的 Markdown ProgID 图标，
+    // 仅在它确实指向 Inkmark 时覆写，避免误改其他应用的关联
+    if query_associated_exe("Markdown")
+        .is_some_and(|p| exe_paths_match(&p, exe) || normalize_exe_path(&p).ends_with(r"\inkmark.exe"))
+    {
+        let _ = reg_set_sz(r"Software\Classes\Markdown\DefaultIcon", None, &doc_icon);
     }
 
     for ext in MD_EXTS {
