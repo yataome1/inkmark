@@ -195,15 +195,16 @@
     return hitAt(from, -1) || hitAt(from, 1) || (to !== from && (hitAt(to, -1) || hitAt(to, 1)));
   }
 
-  /** 在正文合适空行边界内插入 Markdown 表格，作为单步撤销（FR-2001、FR-2011） */
+  /** 在正文合适空行边界内插入 Markdown 表格，光标落在表格下方新段落行，作为单步撤销（FR-2001、FR-2011） */
   function insertTableBlock(view, markdown) {
     const { state } = view;
     const { from, to } = state.selection.main;
     const head = state.doc.lineAt(from);
     const tail = state.doc.lineAt(to);
     const lead = from > head.from ? '\n\n' : head.number > 1 && state.doc.line(head.number - 1).text.trim() ? '\n' : '';
-    const trail = to < tail.to ? '\n\n' : tail.number < state.doc.lines && state.doc.line(tail.number + 1).text.trim() ? '\n' : '';
-    const caret = from + lead.length + markdown.length;
+    const nextLine = tail.number < state.doc.lines ? state.doc.line(tail.number + 1) : null;
+    const trail = to < tail.to ? '\n\n' : nextLine && !nextLine.text.trim() ? '\n' : '\n\n';
+    const caret = from + lead.length + markdown.length + 2;
     isolated(view, () =>
       view.dispatch({
         changes: { from, to, insert: lead + markdown + trail },
