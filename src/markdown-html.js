@@ -2,6 +2,15 @@
 (function (root) {
   const escapeHtml = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
+  /** 仅白名单放行 <br> / <br/> / <br />，用于表格单元格在 html:false 下安全换行（specs/020 FR-2005） */
+  function brInlineRule(state, silent) {
+    const m = /^<br\s*\/?>/i.exec(state.src.slice(state.pos, state.posMax));
+    if (!m) return false;
+    if (!silent) state.push('hardbreak', 'br', 0);
+    state.pos += m[0].length;
+    return true;
+  }
+
   /** 与编辑器相同的行内公式规则：$ 后不能是空白或数字，闭合 $ 前不能是空白 */
   function mathInlineRule(state, silent) {
     const { src, pos, posMax } = state;
@@ -94,7 +103,7 @@
     return (markdown) => md.render(markdown);
   }
 
-  const api = { create, mathInlineRule, validateLink };
+  const api = { create, mathInlineRule, brInlineRule, validateLink };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MarkdownHtml = api;
 })(this);

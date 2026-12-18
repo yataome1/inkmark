@@ -1,5 +1,5 @@
 // CodeMirror 6 编辑器（FR-601）：编辑状态即 Markdown 原文，换行统一为 LF（BOM、换行符由 doc-format.js 处理）。
-/* global CM, LivePreview, Finder, TableUtils, Scrollbar */
+/* global CM, LivePreview, Finder, TableUtils, PasteTable, Scrollbar */
 'use strict';
 
 (function (root) {
@@ -180,7 +180,41 @@
     tr.docChanged || tr.selection ? { effects: EditorView.scrollIntoView(tr.newSelection.main.head, { y: 'center' }) } : null,
   );
 
-  function create(parent, { onChange, onPasteImages, imageUrl }) {
+  const PLAIN_PASTE_NODES = new Set(['FencedCode', 'CodeBlock', 'InlineCode', 'MathBlock', 'InlineMath', 'Table']);
+
+  /** 光标或选区端点位于代码块、行内代码、数学公式或已有表格内时，不触发自动转表格（FR-2008） */
+  function isPlainPasteContext(state) {
+    const tree = syntaxTree(state);
+    const { from, to } = state.selection.main;
+    const hitAt = (pos, side) => {
+      for (let n = tree.resolveInner(pos, side); n; n = n.parent) {
+        if (PLAIN_PASTE_NODES.has(n.name)) return true;
+      }
+      return false;
+    };
+    return hitAt(from, -1) || hitAt(from, 1) || (to !== from && (hitAt(to, -1) || hitAt(to, 1)));
+  }
+
+  /** 在正文合适空行边界内插入 Markdown 表格，作为单步撤销（FR-2001、FR-2011） */
+  function insertTableBlock(view, markdown) {
+    const { state } = view;
+    const { from, to } = state.selection.main;
+    const head = state.doc.lineAt(from);
+    const tail = state.doc.lineAt(to);
+    const lead = from > head.from ? '\n\n' : head.number > 1 && state.doc.line(head.number - 1).text.trim() ? '\n' : '';
+    const trail = to < tail.to ? '\n\n' : tail.number < state.doc.lines && state.doc.line(tail.number + 1).text.trim() ? '\n' : '';
+    const caret = from + lead.length + markdown.length;
+    isolated(view, () =>
+      view.dispatch({
+        changes: { from, to, insert: lead + markdown + trail },
+        selection: EditorSelection.cursor(caret),
+        userEvent: 'input.paste',
+        scrollIntoView: true,
+      }),
+    );
+  }
+
+  function create(parent, { onChange, onPasteImages, imageUrl, onStatus, onReadOnly }) {
     // 源代码模式移除即时渲染，文本与选区不变（FR-607）
     const previewFor = (isSource) => (isSource ? [] : LivePreview.extension({ imageUrl }));
     const mode = new Compartment();
@@ -188,7 +222,28 @@
     const typewriterConf = new Compartment();
     let focusOn = false;
     let typewriterOn = false;
+    let nextPastePlain = false;
     const isDark = () => matchMedia('(prefers-color-scheme: dark)').matches;
+
+    function pastePlainText(view, text) {
+      if (!text) return;
+      isolated(view, () => view.dispatch(view.state.replaceSelection(text), { userEvent: 'input.paste', scrollIntoView: true }));
+    }
+
+    /** 尝试将剪贴板 HTML 表格转换为 GFM 表格；返回 true 表示已消费粘贴事件 */
+    function tryPasteHtmlTable(view, html) {
+      if (!html || !root.PasteTable || isPlainPasteContext(view.state)) return false;
+      const res = PasteTable.fromHtml(html);
+      if (res.kind === 'table') {
+        insertTableBlock(view, res.markdown);
+        if (res.merged) onStatus?.('已粘贴为表格（合并单元格已自动拆分）');
+        return true;
+      }
+      if (res.kind === 'too-large') {
+        onStatus?.('表格过大，已按纯文本粘贴');
+      }
+      return false;
+    }
 
     const newState = (doc, readOnly, source = false) =>
       EditorState.create({
@@ -209,8 +264,32 @@
             if (u.docChanged) onChange();
           }),
           EditorView.domEventHandlers({
-            paste(e) {
-              if (e.clipboardData.types.includes('text/plain')) return false;
+            paste(e, v) {
+              if (e.target?.closest?.('.im-table')) {
+                nextPastePlain = false;
+                return false;
+              }
+              if (v.state.readOnly) {
+                nextPastePlain = false;
+                e.preventDefault();
+                onReadOnly?.();
+                return true;
+              }
+              const plainOnly = nextPastePlain;
+              nextPastePlain = false;
+              const html = e.clipboardData.getData('text/html');
+              const hasText = e.clipboardData.types.includes('text/plain');
+              const text = hasText ? e.clipboardData.getData('text/plain') : '';
+              if (plainOnly) {
+                e.preventDefault();
+                pastePlainText(v, text);
+                return true;
+              }
+              if (tryPasteHtmlTable(v, html)) {
+                e.preventDefault();
+                return true;
+              }
+              if (hasText) return false;
               const images = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'));
               if (!images.length) return false;
               e.preventDefault();
@@ -344,7 +423,20 @@
       canRedo: () => redoDepth(view.state) > 0,
       selectAll: () => selectAll(view),
       pasteText(text) {
-        view.dispatch(view.state.replaceSelection(text), { userEvent: 'input.paste', scrollIntoView: true });
+        if (view.state.readOnly) return onReadOnly?.();
+        pastePlainText(view, text);
+      },
+      /** 统一剪贴板粘贴入口（右键“粘贴”与 Ctrl+V 行为一致，FR-2010） */
+      pasteClipboard({ html, text, files, plainOnly } = {}) {
+        if (view.state.readOnly) return onReadOnly?.();
+        if (plainOnly) return pastePlainText(view, text || '');
+        if (tryPasteHtmlTable(view, html)) return;
+        if (text) return pastePlainText(view, text);
+        if (files?.length) onPasteImages(files);
+      },
+      /** 标记下一次原生粘贴仅粘贴纯文本（macOS ⌘⇧V / 右键纯文本粘贴，FR-2009） */
+      preparePlainPaste() {
+        nextPastePlain = true;
       },
       insert(text) {
         isolated(view, () => view.dispatch(view.state.replaceSelection(text), { scrollIntoView: true }));

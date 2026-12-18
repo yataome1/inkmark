@@ -988,6 +988,18 @@ const COMMANDS = {
   table: insertTable,
   'table-insert-row': () => TableUi.command('table-insert-row'),
   'table-delete-row': () => TableUi.command('table-delete-row'),
+  'paste-plain': async () => {
+    editor.focus();
+    if (OS === 'macos') {
+      editor.preparePlainPaste();
+      await api.pasteNative().catch((e) => showStatus(`操作失败：${e.message || e}`));
+    } else {
+      await navigator.clipboard
+        .readText()
+        .then((text) => editor.pasteText(text))
+        .catch((e) => showStatus(`操作失败：${e.message || e}`));
+    }
+  },
   new: newTab,
   open: async () => {
     const doc = await api.openDialog();
@@ -1092,6 +1104,7 @@ const DOCUMENT_COMMANDS = new Set([
   'export-pdf',
   'find',
   'replace',
+  'paste-plain',
   'source-mode',
   'table',
   'table-insert-row',
@@ -1100,7 +1113,7 @@ const DOCUMENT_COMMANDS = new Set([
 ]);
 
 // 只读的使用指南上会修改文档或写入图片的命令（specs/013 FR-1304）
-const READ_ONLY_BLOCKED = new Set(['import-images', 'save', 'replace', 'table', 'table-insert-row', 'table-delete-row']);
+const READ_ONLY_BLOCKED = new Set(['import-images', 'save', 'replace', 'paste-plain', 'table', 'table-insert-row', 'table-delete-row']);
 
 function readOnlyHint() {
   showStatus('使用指南为只读，可用“另存为”保存副本');
@@ -1181,6 +1194,7 @@ const KEYMAP = PlatformKeys.keymap({
   F11: ['fullscreen'],
   'Mod+F': ['find'],
   'Mod+H': ['replace'],
+  'Mod+Shift+V': ['paste-plain'],
 });
 
 window.addEventListener(
@@ -1188,6 +1202,7 @@ window.addEventListener(
   (e) => {
     const hit = KEYMAP[PlatformKeys.eventCombo(e, OS)];
     if (!hit || !editor || dialogOpen()) return;
+    if (hit[0] === 'paste-plain' && (isTextInput(e.target) || e.target.closest?.('.im-table'))) return;
     if (hit[0].startsWith('table-') && !TableUi.isActive()) return; // 只在表格单元格内生效
     if (FORMAT[hit[0]] && (!modeElement().contains(e.target) || e.target.closest('.im-table'))) return;
     e.preventDefault();
@@ -1299,13 +1314,12 @@ async function quitApp() {
   state.settings = await api.getSettings();
   zoom = TextUtils.normalizeZoom(state.settings.zoom);
   if (zoom !== 1) api.setZoom(zoom);
-  editor = Editor.create(editorEl, { onChange, onPasteImages: uploadImages, imageUrl });
+  editor = Editor.create(editorEl, { onChange, onPasteImages: uploadImages, imageUrl, onStatus: showStatus, onReadOnly: readOnlyHint });
   EditMenu.attach({
     host: editorEl,
     editor: () => editor,
     readOnly: () => !!tabs.current?.readOnly,
     openLink,
-    pasteImages: uploadImages,
     onStatus: showStatus,
     nativePaste: OS === 'macos' ? api.pasteNative : undefined,
   });

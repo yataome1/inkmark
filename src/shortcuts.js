@@ -32,6 +32,7 @@
       items: [
         { label: '撤销', keys: 'Mod+Z' },
         { label: '重做', keys: 'Mod+Y' },
+        { label: '粘贴为纯文本', keys: 'Mod+Shift+V' },
         { label: '查找', keys: 'Mod+F' },
         { label: '替换', keys: 'Mod+H' },
       ],
@@ -65,6 +66,7 @@
     {
       group: '表格',
       items: [
+        { label: '单元格内换行', keys: 'Shift+Enter', where: '单元格内' },
         { label: '在下方插入行', keys: 'Mod+Enter', where: '单元格内' },
         { label: '删除当前行', keys: 'Mod+Shift+Backspace', where: '单元格内' },
       ],
