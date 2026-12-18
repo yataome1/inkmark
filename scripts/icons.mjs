@@ -59,8 +59,26 @@ fs.writeFileSync(
     [256, full[256]],
   ]),
 );
+// macOS App 图标按 Apple HIG 规范：1024x1024 画布内主体占 824x824（四周各留 100px 安全边距）并带柔和底部投影，
+// 避免在 Dock / 启动台中比其他 macOS 应用大一圈；Windows 图标继续使用铺满画布的原版 inkmark.svg。
 const mac = path.join(tmp, 'mac');
-execSync(`npx tauri icon "${path.join(root, 'scripts', 'icon', 'inkmark.svg')}" -o "${mac}"`, { cwd: root, stdio: 'ignore' });
+const macSvg = path.join(tmp, 'inkmark-macos.svg');
+const rawSvg = fs.readFileSync(path.join(root, 'scripts', 'icon', 'inkmark.svg'), 'utf8');
+const innerSvg = rawSvg.replace(/^[\s\S]*?<svg[^>]*>/i, '').replace(/<\/svg>\s*$/i, '');
+fs.writeFileSync(
+  macSvg,
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <filter id="mac-sh" x="-15%" y="-12%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#000000" flood-opacity="0.22"/>
+    </filter>
+  </defs>
+  <g transform="translate(100, 100) scale(0.8046875)" filter="url(#mac-sh)">
+${innerSvg}
+  </g>
+</svg>`,
+);
+execSync(`npx tauri icon "${macSvg}" -o "${mac}"`, { cwd: root, stdio: 'ignore' });
 fs.copyFileSync(path.join(mac, 'icon.icns'), path.join(out, 'icon.icns'));
 
 // 专属 Markdown 文档关联图标（specs/019 FR-1905）：16–32px 用简化版，48–256px 用完整版

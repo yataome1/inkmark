@@ -10,6 +10,7 @@
 
 - 修复 Windows 安装后 `.md` / `.markdown` / `.mdown` 文件仍显示程序图标的问题：NSIS 安装钩子与「设为默认 Markdown 编辑器…」同步覆写 Tauri 默认创建的 `Software\Classes\Markdown\DefaultIcon` 为专属文档图标（`inkmark.exe,-32513`）
 - 补齐 macOS `Info.plist` 的 `UTImportedTypeDeclarations`（声明 `net.daringfireball.markdown` 类型、扩展名及 `doc-md.icns` 图标），确保在未安装其他 Markdown 应用的 Mac 上访达也能正常显示专属文档图标
+- 修复 macOS 应用图标在 Dock / 启动台中比其他应用大一圈的问题：按 Apple HIG 规范在 `1024×1024` 画布内居中缩放至 `824×824`（四周留白 `100px`）并添加柔和投影，并将跨平台图标规范纳入设计系统（v1.3.0）
 
 ## [0.11.2] - 2026-12-16
 
