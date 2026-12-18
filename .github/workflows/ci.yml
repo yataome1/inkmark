@@ -6,6 +6,10 @@ on:
     tags: ['v*']
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 permissions:
   contents: read
 
@@ -32,6 +36,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          shared-key: check-${{ matrix.os }}
       - run: npm ci
       - run: npm run lint
       - run: npm test
@@ -43,12 +48,12 @@ jobs:
           cargo clippy --all-targets -- -D warnings
           cargo test
 
-  release:
+  release-win:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: check
     runs-on: windows-latest
     permissions:
-      contents: write
+      contents: read
       id-token: write # 构建证明（specs/017 FR-1702）
       attestations: write
     steps:
@@ -61,6 +66,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          shared-key: release-win
       - run: npm ci
       - run: npm run dist
       - name: 收集产物并检查体积（宪章 VII / NFR-101）
@@ -86,20 +92,19 @@ jobs:
             [IO.File]::WriteAllText("$($f.FullName).sha256", $line)
             Get-Content "$($f.FullName).sha256"
           }
-      - uses: softprops/action-gh-release@v3
+      - uses: actions/upload-artifact@v4
         with:
-          files: |
-            out/*.exe
-            out/*.sha256
-          generate_release_notes: true
+          name: release-win
+          path: out/*
+          retention-days: 1
 
   release-mac:
-    # 在 Windows 发布之后运行，上传到同一个 Release，避免两个任务同时创建 Release
+    # 与 Windows 并行打包，最后由 publish 统一发布到同一个 Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: release
+    needs: check
     runs-on: macos-latest
     permissions:
-      contents: write
+      contents: read
       id-token: write # 构建证明（specs/017 FR-1702）
       attestations: write
     steps:
@@ -114,6 +119,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          shared-key: release-mac
       - run: npm ci
       - run: npm run dist:mac
       - name: 收集产物并检查体积（宪章 VII / NFR-1501）
@@ -128,11 +134,27 @@ jobs:
         with:
           subject-path: out/*.dmg
       - name: 生成 SHA-256 校验文件（specs/017 FR-1701）
-        working-directory: out
         run: |
+          cd out
           for f in *.dmg; do shasum -a 256 "$f" > "$f.sha256"; cat "$f.sha256"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-mac
+          path: out/*
+          retention-days: 1
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [release-win, release-mac]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
       - uses: softprops/action-gh-release@v3
         with:
-          files: |
-            out/*.dmg
-            out/*.sha256
+          files: out/*
+          generate_release_notes: true
