@@ -912,11 +912,33 @@ button:focus-visible {
   height: 1.75em;
   background: linear-gradient(var(--border), var(--border)) center / 100% 1px no-repeat;
 }
+.im-inline-source {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  color: var(--muted);
+  background: var(--code-bg);
+  padding: 1px 4px;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
 .im-image {
   display: inline-block;
   max-width: 100%;
   height: auto;
   vertical-align: bottom;
+}
+.im-image-active {
+  display: block;
+  margin-top: 8px;
+  border-radius: 4px;
+  outline: 1px solid var(--border);
+}
+.im-math-preview {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
 }
 .im-broken {
   min-width: 48px;
@@ -926,6 +948,12 @@ button:focus-visible {
 .im-block {
   padding: 6px 0;
   text-align: center;
+}
+.im-block-active {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
 }
 .im-error {
   color: #d9534f;
