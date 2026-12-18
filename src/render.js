@@ -39,6 +39,7 @@
       inlineMarkdown = new CM.MarkdownIt({ html: false, linkify: false }).use(CM.markdownItMark);
       inlineMarkdown.validateLink = MarkdownHtml.validateLink;
       inlineMarkdown.inline.ruler.after('escape', 'math_inline', MarkdownHtml.mathInlineRule);
+      inlineMarkdown.inline.ruler.after('backticks', 'table_br', MarkdownHtml.brInlineRule);
       inlineMarkdown.renderer.rules.math_inline = (tokens, i) => katex.renderToString(tokens[i].content, { throwOnError: false });
     }
     return inlineMarkdown.renderInline(text.replace(/\\\|/g, '|'));

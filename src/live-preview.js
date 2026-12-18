@@ -505,7 +505,17 @@
       });
       dom.addEventListener('compositionend', (e) => commit(e.target.closest('td,th')));
       dom.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') e.preventDefault();
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          // Shift+Enter 在表格单元格内插入 <br> 换行（specs/020 FR-2005），不影响 Mod+Enter 插入新行
+          if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !view.state.readOnly) {
+            const td = e.target.closest('td,th');
+            if (td && cellOf(td)) {
+              document.execCommand('insertText', false, '<br>');
+              commit(td);
+            }
+          }
+        }
         const key = e.key.toLowerCase();
         // macOS 为 ⌘Z / ⇧⌘Z（specs/015）
         const mod = root.PlatformKeys?.currentOs() === 'macos' ? e.metaKey : e.ctrlKey;
