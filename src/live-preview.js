@@ -130,18 +130,19 @@
   const imageSizes = new Map();
 
   class ImageWidget extends WidgetType {
-    constructor(src, alt, imageUrl) {
+    constructor(src, alt, imageUrl, active = false) {
       super();
       this.src = src;
       this.alt = alt;
       this.imageUrl = imageUrl;
+      this.active = active;
     }
     eq(o) {
-      return o.src === this.src && o.alt === this.alt;
+      return o.src === this.src && o.alt === this.alt && o.active === this.active;
     }
     toDOM() {
       const img = document.createElement('img');
-      img.className = 'im-image';
+      img.className = this.active ? 'im-image im-image-active' : 'im-image';
       img.alt = this.alt;
       img.dataset.source = this.src;
       const size = imageSizes.get(this.src);
@@ -166,16 +167,17 @@
   }
 
   class MathWidget extends WidgetType {
-    constructor(source) {
+    constructor(source, active = false) {
       super();
       this.source = source;
+      this.active = active;
     }
     eq(o) {
-      return o.source === this.source;
+      return o.source === this.source && o.active === this.active;
     }
     toDOM() {
       const el = document.createElement('span');
-      el.className = 'im-math';
+      el.className = this.active ? 'im-math im-math-preview' : 'im-math';
       el.dataset.source = this.source;
       Render.renderMath(el, this.source, false);
       return el;
@@ -245,15 +247,16 @@
 
   /** 块公式与 Mermaid；caretOffset 为单击时光标相对块首的位置（放进源码） */
   class BlockWidget extends WidgetType {
-    constructor(kind, source, theme, caretOffset) {
+    constructor(kind, source, theme, caretOffset, active = false) {
       super();
       this.kind = kind;
       this.source = source;
       this.theme = theme;
       this.caretOffset = caretOffset;
+      this.active = active;
     }
     eq(o) {
-      return o.kind === this.kind && o.source === this.source && o.theme === this.theme;
+      return o.kind === this.kind && o.source === this.source && o.theme === this.theme && o.active === this.active;
     }
     get key() {
       return `${this.theme}\n${this.source}`;
@@ -290,7 +293,7 @@
     }
     toDOM(view) {
       const el = document.createElement('div');
-      el.className = `im-block im-${this.kind}`;
+      el.className = `im-block im-${this.kind}${this.active ? ' im-block-active' : ''}`;
       el.dataset.source = this.source;
       const done = this.kind === 'mermaid' && svgDone.get(this.key);
       if (done) el.style.minHeight = `${done.height}px`;
@@ -306,6 +309,7 @@
     }
     updateDOM(el, view) {
       if (!el.classList.contains(`im-${this.kind}`)) return false;
+      el.classList.toggle('im-block-active', this.active);
       el.dataset.source = this.source;
       el.widgetCaret = this.caretOffset;
       clearTimeout(el.paintTimer);
@@ -589,8 +593,9 @@
     const showBlock = (node, kind, source, caretOffset) => {
       const from = doc.lineAt(node.from).from;
       const to = doc.lineAt(node.to).to;
-      const widget = new BlockWidget(kind, source, theme, caretOffset);
-      if (touches(selection, from, to)) out.push(Decoration.widget({ widget, block: true, side: 1 }).range(to));
+      const active = touches(selection, from, to);
+      const widget = new BlockWidget(kind, source, theme, caretOffset, active);
+      if (active) out.push(Decoration.widget({ widget, block: true, side: 1 }).range(to));
       else out.push(Decoration.replace({ widget, block: true }).range(from, to));
     };
 
@@ -746,16 +751,24 @@
           } else if (name === 'Image') {
             const m = /^!\[([^\]]*)\]\(\s*<?([^\s)>]+)/.exec(doc.sliceString(n.from, n.to));
             if (m) {
-              const widget = new ImageWidget(m[2], m[1], imageUrl);
-              if (active) out.push(Decoration.widget({ widget, side: 1 }).range(n.to));
-              else replace(widget, n.from, n.to);
+              const widget = new ImageWidget(m[2], m[1], imageUrl, active);
+              if (active) {
+                mark('im-inline-source', n.from, n.to);
+                out.push(Decoration.widget({ widget, side: 1 }).range(n.to));
+              } else {
+                replace(widget, n.from, n.to);
+              }
             }
             return false;
           } else if (name === 'InlineMath') {
             const source = doc.sliceString(n.from + 1, n.to - 1);
-            const widget = new MathWidget(source);
-            if (active) out.push(Decoration.widget({ widget, side: 1 }).range(n.to));
-            else replace(widget, n.from, n.to);
+            const widget = new MathWidget(source, active);
+            if (active) {
+              mark('im-inline-source', n.from, n.to);
+              out.push(Decoration.widget({ widget, side: 1 }).range(n.to));
+            } else {
+              replace(widget, n.from, n.to);
+            }
             return false;
           } else if (name === 'MathBlock') {
             if (touches(sel, doc.lineAt(n.from).from, doc.lineAt(n.to).to)) codeLines('im-code', n.from, n.to);
