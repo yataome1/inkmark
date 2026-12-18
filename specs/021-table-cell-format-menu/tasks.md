@@ -17,4 +17,5 @@
 ## 阶段 3：测试与验证
 
 - [x] **T2107** 新建 `test/cell-format.test.js` 并更新 `test/table-utils.test.js`：覆盖全部格式切换、状态检测、清除格式、`uInlineRule` 安全测试及表头上方插行
-- [x] **T2108** 运行全量检查（`npm run lint`、`npm test`、`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`）并填写 `specs/021-table-cell-format-menu/checklist.md`
+- **T2108** 运行全量检查（`npm run lint`、`npm test`、`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`）并填写 `specs/021-table-cell-format-menu/checklist.md`
+- [x] **T2109** 扩展 `src/editor.js`、`src/edit-menu.js`、`src/app.js` 与 `test/edit-menu.test.js`：正文右键菜单按相同层级规范增加「文本格式 ▸」「段落 ▸」「插入 ▸」（FR-2109）

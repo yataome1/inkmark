@@ -1,4 +1,4 @@
-// 右键菜单项（specs/014 FR-1402..FR-1404）
+// 右键菜单项（specs/014 FR-1402..FR-1404、specs/021 FR-2109）
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { editorItems, inputItems } = require('../src/edit-menu');
@@ -7,14 +7,16 @@ const labels = (items) => items.map((i) => (i === '-' ? '-' : `${i.label}${i.dis
 const base = { hasSelection: false, canUndo: false, canRedo: false, readOnly: false };
 
 test('正文：无选区、无历史', () => {
-  assert.equal(labels(editorItems(base)), '撤销(x),重做(x),-,剪切(x),复制(x),粘贴,粘贴为纯文本,-,全选');
+  assert.equal(labels(editorItems(base)), '文本格式,段落,插入,-,撤销(x),重做(x),-,剪切(x),复制(x),粘贴,粘贴为纯文本,全选');
 });
 
-test('正文：有选区、可撤销重做', () => {
-  assert.equal(
-    labels(editorItems({ ...base, hasSelection: true, canUndo: true, canRedo: true })),
-    '撤销,重做,-,剪切,复制,粘贴,粘贴为纯文本,-,全选',
-  );
+test('正文：有选区、可撤销重做，且文本格式支持激活态勾选', () => {
+  const items = editorItems({ ...base, hasSelection: true, canUndo: true, canRedo: true, activeFormats: { bold: true, highlight: true } });
+  assert.equal(labels(items), '文本格式,段落,插入,-,撤销,重做,-,剪切,复制,粘贴,粘贴为纯文本,全选');
+  const fmt = items.find((i) => i.label === '文本格式');
+  assert.equal(fmt.children.find((i) => i.label === '加粗').checked, true);
+  assert.equal(fmt.children.find((i) => i.label === '高亮').checked, true);
+  assert.equal(fmt.children.find((i) => i.label === '斜体').checked, false);
 });
 
 test('只读：只有复制、全选可用', () => {
@@ -33,20 +35,19 @@ test('链接、公式、图表的命令在顶部', () => {
 
 // 逻辑快捷键，显示时由 contextmenu.js 按平台转换（specs/015）
 test('菜单项的快捷键与键盘快捷键一致', () => {
-  const shortcuts = Object.fromEntries(
-    editorItems(base)
-      .filter((i) => i !== '-')
-      .map((i) => [i.label, i.shortcut]),
-  );
-  assert.deepEqual(shortcuts, {
-    撤销: 'Mod+Z',
-    重做: 'Mod+Y',
-    剪切: 'Mod+X',
-    复制: 'Mod+C',
-    粘贴: 'Mod+V',
-    粘贴为纯文本: 'Mod+Shift+V',
-    全选: 'Mod+A',
-  });
+  const flat = (list) => list.flatMap((i) => (i === '-' ? [] : i.children ? flat(i.children) : [i]));
+  const shortcuts = Object.fromEntries(flat(editorItems(base)).map((i) => [i.label, i.shortcut]));
+  assert.equal(shortcuts['撤销'], 'Mod+Z');
+  assert.equal(shortcuts['重做'], 'Mod+Y');
+  assert.equal(shortcuts['剪切'], 'Mod+X');
+  assert.equal(shortcuts['复制'], 'Mod+C');
+  assert.equal(shortcuts['粘贴'], 'Mod+V');
+  assert.equal(shortcuts['粘贴为纯文本'], 'Mod+Shift+V');
+  assert.equal(shortcuts['全选'], 'Mod+A');
+  assert.equal(shortcuts['加粗'], 'Mod+B');
+  assert.equal(shortcuts['斜体'], 'Mod+I');
+  assert.equal(shortcuts['下划线'], 'Mod+U');
+  assert.equal(shortcuts['表格'], 'Mod+T');
 });
 
 test('输入框', () => {

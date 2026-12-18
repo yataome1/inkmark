@@ -1,5 +1,5 @@
 // CodeMirror 6 编辑器（FR-601）：编辑状态即 Markdown 原文，换行统一为 LF（BOM、换行符由 doc-format.js 处理）。
-/* global CM, LivePreview, Finder, TableUtils, PasteTable, Scrollbar */
+/* global CM, LivePreview, Finder, TableUtils, PasteTable, CellFormat, Scrollbar */
 'use strict';
 
 (function (root) {
@@ -131,13 +131,32 @@
     view.dispatch({ annotations: isolateHistory.of('full') });
   };
 
+  function clearInlineFormat(view) {
+    const { state } = view;
+    const { from, to } = state.selection.main;
+    const targetFrom = from === to ? state.doc.lineAt(from).from : from;
+    const targetTo = from === to ? state.doc.lineAt(from).to : to;
+    const raw = state.sliceDoc(targetFrom, targetTo);
+    const clean = CellFormat.stripInline(raw);
+    if (clean === raw) return;
+    view.dispatch({
+      changes: { from: targetFrom, to: targetTo, insert: clean },
+      selection:
+        from === to ? EditorSelection.cursor(targetFrom + clean.length) : EditorSelection.range(targetFrom, targetFrom + clean.length),
+      scrollIntoView: true,
+    });
+  }
+
   const formatCommands = (view) => ({
     bold: () => toggleWrap(view, '**'),
     italic: () => toggleWrap(view, '*'),
     strike: () => toggleWrap(view, '~~'),
     underline: () => toggleWrap(view, '<u>', '</u>'),
+    highlight: () => toggleWrap(view, '=='),
     'inline-code': () => toggleWrap(view, '`'),
+    math: () => toggleWrap(view, '$'),
     link: () => insertLink(view),
+    'clear-format': () => clearInlineFormat(view),
     heading: (n) => setLinePrefix(view, () => `${'#'.repeat(n)} `, new RegExp(`^#{${n}}\\s`)),
     paragraph: () => setLinePrefix(view, () => ''),
     quote: () => toggleQuote(view),

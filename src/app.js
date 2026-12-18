@@ -1326,6 +1326,7 @@ async function quitApp() {
     editor: () => editor,
     readOnly: () => !!tabs.current?.readOnly,
     openLink,
+    onInsertTable: insertTable,
     onStatus: showStatus,
     nativePaste: OS === 'macos' ? api.pasteNative : undefined,
   });

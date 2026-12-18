@@ -1,19 +1,60 @@
 // 右键菜单的统一入口（specs/014）：编辑区、输入框、其他区域选中的文字。
 // 标签、文件树、收藏、表格、图片有各自的菜单并已 preventDefault，这里跳过（FR-1405）。
-/* global ContextMenu, ImageMenu, Render */
+/* global ContextMenu, ImageMenu, Render, CellFormat */
 'use strict';
 
 (function (root) {
   const sep = '-';
 
-  /** 编辑区菜单（FR-1402、FR-1403）；纯函数，便于测试 */
-  function editorItems({ hasSelection, canUndo, canRedo, readOnly, link, math, mermaid }) {
+  /** 编辑区菜单（FR-1402、FR-1403、FR-2109）；纯函数，便于测试 */
+  function editorItems({ hasSelection, canUndo, canRedo, readOnly, link, math, mermaid, activeFormats = {} }) {
     const top = [];
     if (link) top.push({ label: '打开链接', command: 'open-link' }, { label: '复制链接地址', command: 'copy-link' });
     if (math) top.push({ label: '复制公式', command: 'copy-math' });
     if (mermaid) top.push({ label: '复制图表源码', command: 'copy-mermaid' }, { label: '复制为图片', command: 'copy-mermaid-image' });
     return [
       ...(top.length ? [...top, sep] : []),
+      {
+        label: '文本格式',
+        disabled: readOnly,
+        children: [
+          { label: '加粗', shortcut: 'Mod+B', checked: !!activeFormats.bold, command: 'format:bold' },
+          { label: '斜体', shortcut: 'Mod+I', checked: !!activeFormats.italic, command: 'format:italic' },
+          { label: '下划线', shortcut: 'Mod+U', checked: !!activeFormats.underline, command: 'format:underline' },
+          { label: '删除线', shortcut: 'Alt+Shift+5', checked: !!activeFormats.strike, command: 'format:strike' },
+          { label: '高亮', checked: !!activeFormats.highlight, command: 'format:highlight' },
+          sep,
+          { label: '行内代码', shortcut: 'Mod+Shift+`', checked: !!activeFormats['inline-code'], command: 'format:inline-code' },
+          { label: '行内公式', checked: !!activeFormats.math, command: 'format:math' },
+          { label: '超链接', shortcut: 'Mod+K', command: 'format:link' },
+          sep,
+          { label: '清除格式', command: 'format:clear-format' },
+        ],
+      },
+      {
+        label: '段落',
+        disabled: readOnly,
+        children: [
+          ...[1, 2, 3, 4, 5, 6].map((n) => ({ label: `${n} 级标题`, shortcut: `Mod+${n}`, command: `heading:${n}` })),
+          { label: '段落', shortcut: 'Mod+0', command: 'format:paragraph' },
+          sep,
+          { label: '引用', shortcut: 'Mod+Shift+Q', command: 'format:quote' },
+          { label: '有序列表', shortcut: 'Mod+Shift+[', command: 'format:ordered-list' },
+          { label: '无序列表', shortcut: 'Mod+Shift+]', command: 'format:list' },
+          { label: '任务列表', shortcut: 'Mod+Shift+X', command: 'format:check' },
+        ],
+      },
+      {
+        label: '插入',
+        disabled: readOnly,
+        children: [
+          { label: '表格', shortcut: 'Mod+T', command: 'insert-table' },
+          { label: '代码块', shortcut: 'Mod+Shift+K', command: 'format:code-block' },
+          { label: '公式块', shortcut: 'Mod+Shift+M', command: 'format:math-block' },
+          { label: '水平分割线', shortcut: 'Mod+Shift+-', command: 'format:line' },
+        ],
+      },
+      sep,
       { label: '撤销', shortcut: 'Mod+Z', command: 'undo', disabled: readOnly || !canUndo },
       { label: '重做', shortcut: 'Mod+Y', command: 'redo', disabled: readOnly || !canRedo },
       sep,
@@ -21,7 +62,6 @@
       { label: '复制', shortcut: 'Mod+C', command: 'copy', disabled: !hasSelection },
       { label: '粘贴', shortcut: 'Mod+V', command: 'paste', disabled: readOnly },
       { label: '粘贴为纯文本', shortcut: 'Mod+Shift+V', command: 'paste-plain', disabled: readOnly },
-      sep,
       { label: '全选', shortcut: 'Mod+A', command: 'select-all' },
     ];
   }
@@ -44,16 +84,13 @@
 
   /**
    * @param {{ host: HTMLElement, editor: () => object, readOnly: () => boolean, openLink: (url: string) => void,
-   *   onStatus: (text: string) => void, nativePaste?: () => Promise<void> }} o
+   *   onInsertTable?: () => void, onStatus: (text: string) => void, nativePaste?: () => Promise<void> }} o
    *   nativePaste：macOS 上“粘贴”交给系统（与 ⌘V 相同），避免 WebKit 读剪贴板时弹出确认按钮（specs/015）
    */
-  function attach({ host, editor, readOnly, openLink, onStatus, nativePaste }) {
-    const show = (x, y, items, run) =>
-      ContextMenu.show(
-        x,
-        y,
-        items.map((i) => (i === sep ? i : { ...i, action: () => run(i.command) })),
-      );
+  function attach({ host, editor, readOnly, openLink, onInsertTable, onStatus, nativePaste }) {
+    const bind = (list, run) =>
+      list.map((i) => (i === sep ? i : i.children ? { ...i, children: bind(i.children, run) } : { ...i, action: () => run(i.command) }));
+    const show = (x, y, items, run) => ContextMenu.show(x, y, bind(items, run));
     // fn 须同步调用：剪贴板写入要在点击的同一时刻发生（WebKit，specs/015 T1521）
     const guarded = (fn, done) =>
       new Promise((resolve) => resolve(fn())).then(
@@ -94,7 +131,16 @@
 
     function editorMenu(x, y, target) {
       const ed = editor();
-      const { from, to } = ed.view.state.selection.main;
+      const { state } = ed.view;
+      const { from, to } = state.selection.main;
+      const line = state.doc.lineAt(from);
+      const sameLine = state.doc.lineAt(to).number === line.number;
+      const activeFormats = {};
+      if (sameLine && root.CellFormat) {
+        for (const k of Object.keys(CellFormat.WRAPS)) {
+          activeFormats[k] = CellFormat.isActive(line.text, from - line.from, to - line.from, k);
+        }
+      }
       const link = target?.closest('.im-link')?.dataset.href;
       const math = target?.closest('.im-math')?.dataset.source;
       const mermaid = target?.closest('.im-mermaid');
@@ -106,10 +152,14 @@
         link,
         math,
         mermaid: mermaid?.dataset.source,
+        activeFormats,
       };
       show(x, y, editorItems(ctx), (cmd) => {
         ed.focus();
+        if (cmd.startsWith('format:')) return ed.format[cmd.slice(7)]();
+        if (cmd.startsWith('heading:')) return ed.format.heading(Number(cmd.slice(8)));
         const run = {
+          'insert-table': () => (onInsertTable ? onInsertTable() : ed.format.table()),
           'open-link': () => openLink(link),
           'copy-link': () => writeText(link, '已复制链接地址'),
           'copy-math': () => writeText(math, '已复制公式'),
