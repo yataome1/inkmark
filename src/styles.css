@@ -943,7 +943,7 @@ button:focus-visible {
 }
 .im-table-wrap {
   position: relative;
-  padding: 8px 0;
+  padding: 8px 0 2px;
   text-align: left;
 }
 .im-table-toolbar {
@@ -1226,16 +1226,31 @@ button:focus-visible {
   cursor: default;
   white-space: nowrap;
 }
-.im-menu-item.selected {
+.im-menu-item.selected,
+.im-menu-item.sub-open {
   background: var(--hover);
 }
 .im-menu-item.disabled {
   color: var(--muted);
   opacity: 0.6;
 }
+.im-menu-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
 .im-menu-item .shortcut {
   color: var(--muted);
   font-size: 12px;
+}
+.im-menu-check {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.im-menu-arrow {
+  color: var(--muted);
+  font-size: 11px;
 }
 .im-menu-sep {
   height: 1px;

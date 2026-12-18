@@ -1,6 +1,6 @@
 // 表格操作界面（FR-201..207、FR-216）：工具条、尺寸选择器、右键菜单、快捷键、行列拖动。
 // 每次操作只替换这张表格的文字，一步撤销；其他内容不重新渲染。
-/* global CM, ContextMenu, TableUtils */
+/* global CM, ContextMenu, TableUtils, CellFormat */
 'use strict';
 
 (function (root) {
@@ -9,10 +9,67 @@
 
   const tableOf = (wrap) => wrap.firstChild;
 
-  function focusCell(wrap, r, c) {
+  const cellElement = (wrap, r, c) => {
     const table = tableOf(wrap);
     const row = table.rows[Math.min(r, table.rows.length - 1)];
-    const td = row.cells[Math.min(c, row.cells.length - 1)];
+    return row?.cells[Math.min(c, row.cells.length - 1)] || null;
+  };
+
+  function getCellSelection(td) {
+    const sel = getSelection();
+    if (!sel || !sel.rangeCount || !td.contains(sel.anchorNode) || !td.contains(sel.focusNode)) {
+      const len = td.textContent.length;
+      return { from: len, to: len };
+    }
+    const range = sel.getRangeAt(0);
+    const pre = document.createRange();
+    pre.selectNodeContents(td);
+    pre.setEnd(range.startContainer, range.startOffset);
+    const from = pre.toString().length;
+    pre.setEnd(range.endContainer, range.endOffset);
+    const to = pre.toString().length;
+    return from <= to ? { from, to } : { from: to, to: from };
+  }
+
+  function setCellSelection(td, from, to) {
+    td.focus({ preventScroll: true });
+    const sel = getSelection();
+    if (!td.firstChild) {
+      sel.selectAllChildren(td);
+      sel.collapseToEnd();
+      return;
+    }
+    const node = td.firstChild;
+    const max = node.nodeValue ? node.nodeValue.length : 0;
+    const range = document.createRange();
+    range.setStart(node, Math.max(0, Math.min(from, max)));
+    range.setEnd(node, Math.max(0, Math.min(to, max)));
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+
+  function formatCell(wrap, kind, snapshot) {
+    const table = tableOf(wrap);
+    if (table.view.state.readOnly) return;
+    const { r, c } = wrap.cell;
+    const td = cellElement(wrap, r, c);
+    if (!td) return;
+    if (document.activeElement !== td) focusCell(wrap, r, c);
+    const text = td.textContent;
+    const sel = snapshot || getCellSelection(td);
+    const res = CellFormat.applyFormat(text, sel.from, sel.to, kind);
+    if (res.text !== text) {
+      td.textContent = res.text;
+      setCellSelection(td, res.from, res.to);
+      td.dispatchEvent(new Event('input', { bubbles: true }));
+    } else {
+      setCellSelection(td, res.from, res.to);
+    }
+  }
+
+  function focusCell(wrap, r, c) {
+    const td = cellElement(wrap, r, c);
+    if (!td) return;
     td.focus({ preventScroll: true });
     td.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     const sel = getSelection();
@@ -135,34 +192,119 @@
 
   // ---------------------------------------------------------------- 菜单与工具条
 
-  function menuItems(wrap) {
+  function menuItems(wrap, snapshot) {
+    const table = tableOf(wrap);
+    const readOnly = table.view.state.readOnly;
     const m = modelOf(wrap);
     const { r, c } = wrap.cell;
     const last = m.rows.length - 1;
     const columns = m.align.length;
+    const td = cellElement(wrap, r, c);
+    const cellText = td && document.activeElement === td ? td.textContent : m.rows[r]?.[c] || '';
+    const sel = snapshot || (td && document.activeElement === td ? getCellSelection(td) : { from: cellText.length, to: cellText.length });
+    const hasSel = sel.from !== sel.to;
+    const curAlign = m.align[c] || null;
     const edit = (transform, target) => () => applyEdit(wrap, transform, target);
+    const fmt = (kind) => () => formatCell(wrap, kind, sel);
+    const cellExec = (cmd) => () => {
+      if (!td) return;
+      setCellSelection(td, sel.from, sel.to);
+      document.execCommand(cmd);
+    };
+    const cellPaste = () => {
+      if (!td || readOnly) return;
+      setCellSelection(td, sel.from, sel.to);
+      if (root.PlatformKeys?.currentOs() === 'macos' && root.inkmark?.pasteNative) {
+        root.inkmark.pasteNative();
+        return;
+      }
+      navigator.clipboard?.readText().then((text) => {
+        if (!text) return;
+        setCellSelection(td, sel.from, sel.to);
+        document.execCommand('insertText', false, text);
+        td.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    };
+
     return [
-      { label: '上方插入行', disabled: r === 0, action: edit((x) => T.insertRow(x, r), { r, c }) },
-      { label: '下方插入行', shortcut: 'Mod+Enter', action: edit((x) => T.insertRow(x, r + 1), { r: r + 1, c }) },
-      { label: '左侧插入列', action: edit((x) => T.insertCol(x, c), { r, c }) },
-      { label: '右侧插入列', action: edit((x) => T.insertCol(x, c + 1), { r, c: c + 1 }) },
+      {
+        label: '文本格式',
+        disabled: readOnly,
+        children: [
+          { label: '加粗', shortcut: 'Mod+B', checked: CellFormat.isActive(cellText, sel.from, sel.to, 'bold'), action: fmt('bold') },
+          { label: '斜体', shortcut: 'Mod+I', checked: CellFormat.isActive(cellText, sel.from, sel.to, 'italic'), action: fmt('italic') },
+          {
+            label: '下划线',
+            shortcut: 'Mod+U',
+            checked: CellFormat.isActive(cellText, sel.from, sel.to, 'underline'),
+            action: fmt('underline'),
+          },
+          {
+            label: '删除线',
+            shortcut: 'Alt+Shift+5',
+            checked: CellFormat.isActive(cellText, sel.from, sel.to, 'strike'),
+            action: fmt('strike'),
+          },
+          { label: '高亮', checked: CellFormat.isActive(cellText, sel.from, sel.to, 'highlight'), action: fmt('highlight') },
+          '-',
+          {
+            label: '行内代码',
+            shortcut: 'Mod+Shift+`',
+            checked: CellFormat.isActive(cellText, sel.from, sel.to, 'inline-code'),
+            action: fmt('inline-code'),
+          },
+          { label: '行内公式', checked: CellFormat.isActive(cellText, sel.from, sel.to, 'math'), action: fmt('math') },
+          { label: '超链接', shortcut: 'Mod+K', action: fmt('link') },
+          '-',
+          { label: '清除格式', action: fmt('clear') },
+        ],
+      },
       '-',
-      { label: '上移行', disabled: r <= 1, action: edit((x) => T.moveRow(x, r, r - 1), { r: r - 1, c }) },
-      { label: '下移行', disabled: r === 0 || r === last, action: edit((x) => T.moveRow(x, r, r + 1), { r: r + 1, c }) },
-      { label: '左移列', disabled: c === 0, action: edit((x) => T.moveCol(x, c, c - 1), { r, c: c - 1 }) },
-      { label: '右移列', disabled: c === columns - 1, action: edit((x) => T.moveCol(x, c, c + 1), { r, c: c + 1 }) },
+      { label: '剪切', shortcut: 'Mod+X', disabled: readOnly || !hasSel, action: cellExec('cut') },
+      { label: '复制', shortcut: 'Mod+C', disabled: !hasSel, action: cellExec('copy') },
+      { label: '粘贴', shortcut: 'Mod+V', disabled: readOnly, action: cellPaste },
+      { label: '粘贴为纯文本', shortcut: 'Mod+Shift+V', disabled: readOnly, action: cellPaste },
+      { label: '全选', shortcut: 'Mod+A', action: () => td && setCellSelection(td, 0, td.textContent.length) },
       '-',
       {
-        label: '删除行',
-        shortcut: 'Mod+Shift+Backspace',
-        disabled: !T.canDeleteRow(m, r),
-        action: edit((x) => T.deleteRow(x, r), { r: Math.min(r, last - 1), c }),
+        label: '行',
+        disabled: readOnly,
+        children: [
+          { label: '上方插入行', action: edit((x) => T.insertRow(x, r), { r, c }) },
+          { label: '下方插入行', shortcut: 'Mod+Enter', action: edit((x) => T.insertRow(x, r + 1), { r: r + 1, c }) },
+          '-',
+          { label: '上移行', disabled: r <= 1, action: edit((x) => T.moveRow(x, r, r - 1), { r: r - 1, c }) },
+          { label: '下移行', disabled: r === 0 || r === last, action: edit((x) => T.moveRow(x, r, r + 1), { r: r + 1, c }) },
+          '-',
+          {
+            label: '删除行',
+            shortcut: 'Mod+Shift+Backspace',
+            disabled: !T.canDeleteRow(m, r),
+            action: edit((x) => T.deleteRow(x, r), { r: Math.min(r, last - 1), c }),
+          },
+        ],
       },
-      { label: '删除列', disabled: !T.canDeleteCol(m), action: edit((x) => T.deleteCol(x, c), { r, c: Math.min(c, columns - 2) }) },
+      {
+        label: '列',
+        disabled: readOnly,
+        children: [
+          { label: '左侧插入列', action: edit((x) => T.insertCol(x, c), { r, c }) },
+          { label: '右侧插入列', action: edit((x) => T.insertCol(x, c + 1), { r, c: c + 1 }) },
+          '-',
+          { label: '左移列', disabled: c === 0, action: edit((x) => T.moveCol(x, c, c - 1), { r, c: c - 1 }) },
+          { label: '右移列', disabled: c === columns - 1, action: edit((x) => T.moveCol(x, c, c + 1), { r, c: c + 1 }) },
+          '-',
+          ...ALIGNS.map(([label, align]) => ({
+            label,
+            checked: curAlign === align,
+            action: edit((x) => T.setAlign(x, c, align), { r, c }),
+          })),
+          '-',
+          { label: '删除列', disabled: !T.canDeleteCol(m), action: edit((x) => T.deleteCol(x, c), { r, c: Math.min(c, columns - 2) }) },
+        ],
+      },
       '-',
-      ...ALIGNS.map(([label, align]) => ({ label, action: edit((x) => T.setAlign(x, c, align), { r, c }) })),
-      '-',
-      { label: '删除表格', action: edit(() => null) },
+      { label: '删除表格', disabled: readOnly, action: edit(() => null) },
     ];
   }
 
@@ -327,8 +469,12 @@
       const td = e.target.closest('td,th');
       if (!td) return;
       e.preventDefault();
-      focusCell(wrap, Number(td.dataset.r), Number(td.dataset.c));
-      ContextMenu.show(e.clientX, e.clientY, menuItems(wrap));
+      const r = Number(td.dataset.r);
+      const c = Number(td.dataset.c);
+      if (document.activeElement !== td) focusCell(wrap, r, c);
+      else wrap.cell = { r, c };
+      const snapshot = getCellSelection(td);
+      ContextMenu.show(e.clientX, e.clientY, menuItems(wrap, snapshot));
     });
     table.addEventListener('keydown', (e) => {
       if (e.key !== 'Tab' || e.ctrlKey || e.altKey) return;
@@ -384,5 +530,10 @@
     });
   }
 
-  root.TableUi = { attach, restoreFocus, command, isActive: () => !!activeWrap(), openPicker, focusTableAt };
+  function format(kind) {
+    const wrap = activeWrap();
+    if (wrap) formatCell(wrap, kind);
+  }
+
+  root.TableUi = { attach, restoreFocus, command, format, isActive: () => !!activeWrap(), openPicker, focusTableAt };
 })(this);
