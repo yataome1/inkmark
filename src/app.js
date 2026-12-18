@@ -1130,11 +1130,16 @@ ImageMenu.attach({
   onStatus: showStatus,
 });
 
+// 表格单元格内可用的行内格式命令（specs/021 FR-2103）
+const CELL_INLINE_FORMATS = new Set(['bold', 'italic', 'underline', 'strike', 'inline-code', 'link']);
+
 function run(cmd, arg) {
   if (!editor || dialogOpen()) return;
   if (isStart() && (FORMAT[cmd] || DOCUMENT_COMMANDS.has(cmd))) return;
   if (tabs.current.readOnly && (FORMAT[cmd] || READ_ONLY_BLOCKED.has(cmd))) return readOnlyHint();
-  if (FORMAT[cmd]) {
+  if (CELL_INLINE_FORMATS.has(cmd) && TableUi.isActive()) {
+    TableUi.format(cmd);
+  } else if (FORMAT[cmd]) {
     if (!modeElement().contains(getSelection().anchorNode)) editor.focus();
     FORMAT[cmd](arg);
   } else if (COMMANDS[cmd]) {
@@ -1204,7 +1209,8 @@ window.addEventListener(
     if (!hit || !editor || dialogOpen()) return;
     if (hit[0] === 'paste-plain' && (isTextInput(e.target) || e.target.closest?.('.im-table'))) return;
     if (hit[0].startsWith('table-') && !TableUi.isActive()) return; // 只在表格单元格内生效
-    if (FORMAT[hit[0]] && (!modeElement().contains(e.target) || e.target.closest('.im-table'))) return;
+    if (FORMAT[hit[0]] && (!modeElement().contains(e.target) || (e.target.closest('.im-table') && !CELL_INLINE_FORMATS.has(hit[0]))))
+      return;
     e.preventDefault();
     e.stopPropagation();
     run(...hit);
@@ -1320,6 +1326,7 @@ async function quitApp() {
     editor: () => editor,
     readOnly: () => !!tabs.current?.readOnly,
     openLink,
+    onInsertTable: insertTable,
     onStatus: showStatus,
     nativePaste: OS === 'macos' ? api.pasteNative : undefined,
   });

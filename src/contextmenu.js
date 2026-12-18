@@ -1,96 +1,204 @@
-// 通用右键菜单（FR-203、FR-211）：Inkmark 所有右键菜单的外观与键盘操作；入口见 edit-menu.js（specs/014）。
+// 通用右键菜单（FR-203、FR-211、FR-2101）：支持二级子菜单、勾选态、键盘导航与视口避让；入口见 edit-menu.js / table.js。
 'use strict';
 
 (function (root) {
   let close = null;
 
   /**
+   * @typedef {Object} MenuItem
+   * @property {string} label
+   * @property {string} [shortcut]
+   * @property {boolean} [disabled]
+   * @property {boolean} [checked]
+   * @property {() => void} [action]
+   * @property {Array<'-' | MenuItem>} [children]
+   */
+
+  /**
    * @param {number} x
    * @param {number} y
-   * @param {Array<'-' | { label: string, shortcut?: string, disabled?: boolean, action: () => void }>} items
+   * @param {Array<'-' | MenuItem>} items
    */
   function show(x, y, items) {
     close?.();
-    const menu = document.createElement('div');
-    menu.className = 'im-menu';
-    menu.setAttribute('role', 'menu');
-    menu.tabIndex = -1;
-
-    const enabled = [];
-    let selected = -1;
-    const select = (i) => {
-      enabled[selected]?.el.classList.remove('selected');
-      selected = i;
-      enabled[selected]?.el.classList.add('selected');
-    };
-    const run = (item) => {
-      close();
-      item.action();
-    };
-
-    for (const item of items) {
-      if (item === '-') {
-        const sep = document.createElement('div');
-        sep.className = 'im-menu-sep';
-        menu.append(sep);
-        continue;
-      }
-      const el = document.createElement('div');
-      el.className = `im-menu-item${item.disabled ? ' disabled' : ''}`;
-      el.setAttribute('role', 'menuitem');
-      if (item.disabled) el.setAttribute('aria-disabled', 'true');
-      const label = document.createElement('span');
-      label.textContent = item.label;
-      el.append(label);
-      if (item.shortcut) {
-        const shortcut = document.createElement('span');
-        shortcut.className = 'shortcut';
-        // 逻辑快捷键（Mod+…）按平台显示（specs/015）
-        shortcut.textContent = root.PlatformKeys ? root.PlatformKeys.label(item.shortcut, root.PlatformKeys.currentOs()) : item.shortcut;
-        el.append(shortcut);
-      }
-      if (!item.disabled) {
-        const index = enabled.length;
-        enabled.push({ el, item });
-        el.addEventListener('mouseenter', () => select(index));
-        el.addEventListener('click', () => run(item));
-      }
-      menu.append(el);
-    }
-
-    menu.addEventListener('keydown', (e) => {
-      e.stopPropagation();
-      if (e.key === 'Escape') close();
-      else if (e.key === 'ArrowDown' && enabled.length) select((selected + 1) % enabled.length);
-      else if (e.key === 'ArrowUp' && enabled.length) select((Math.max(selected, 0) - 1 + enabled.length) % enabled.length);
-      else if (e.key === 'Enter' && enabled[selected]) run(enabled[selected].item);
-      else return;
-      e.preventDefault();
-    });
-
+    const host = document.querySelector('dialog[open]') || document.body;
+    const panels = [];
     const previousFocus = document.activeElement;
+
+    const closeMenu = () => close?.();
     const onOutside = (e) => {
-      if (!menu.contains(e.target)) close();
+      if (!panels.some((p) => p.contains(e.target))) close?.();
     };
     close = () => {
       close = null;
-      menu.remove();
+      while (panels.length) panels.pop().remove();
       document.removeEventListener('pointerdown', onOutside, true);
       document.removeEventListener('scroll', closeMenu, true);
       window.removeEventListener('blur', closeMenu);
       // WebKit 中 focus() 会把可编辑区滚到选区处（macOS 上编辑区跳回顶部，specs/015 T1521）
       previousFocus?.focus?.({ preventScroll: true });
     };
-    const closeMenu = () => close?.();
 
-    menu.style.left = '0';
-    menu.style.top = '0';
-    // 模态对话框打开时页面其余部分不可点击，菜单放进对话框（specs/014 US2-3）
-    (document.querySelector('dialog[open]') || document.body).append(menu);
-    const { width, height } = menu.getBoundingClientRect();
-    menu.style.left = `${Math.max(0, Math.min(x, innerWidth - width))}px`;
-    menu.style.top = `${Math.max(0, Math.min(y, innerHeight - height))}px`;
-    menu.focus();
+    function buildPanel(list, parentPanel = null) {
+      const menu = document.createElement('div');
+      menu.className = 'im-menu';
+      menu.setAttribute('role', 'menu');
+      menu.tabIndex = -1;
+
+      const enabled = [];
+      let selected = -1;
+      let activeSub = null;
+      let activeSubOwner = null;
+
+      const closeSub = () => {
+        if (!activeSub) return;
+        const idx = panels.indexOf(activeSub);
+        if (idx !== -1) panels.splice(idx, 1);
+        activeSub.remove();
+        activeSub = null;
+        activeSubOwner?.classList.remove('sub-open');
+        activeSubOwner = null;
+      };
+
+      const select = (i) => {
+        enabled[selected]?.el.classList.remove('selected');
+        selected = i;
+        enabled[selected]?.el.classList.add('selected');
+      };
+
+      const openSub = (el, item, focusSub = false) => {
+        if (activeSubOwner === el && activeSub) {
+          if (focusSub) activeSub._focusFirst();
+          return;
+        }
+        closeSub();
+        const sub = buildPanel(item.children, menu);
+        sub.style.left = '0';
+        sub.style.top = '0';
+        host.append(sub);
+        panels.push(sub);
+        const pRect = el.getBoundingClientRect();
+        const sRect = sub.getBoundingClientRect();
+        const left = pRect.right + sRect.width - 2 <= innerWidth ? pRect.right - 2 : Math.max(0, pRect.left - sRect.width + 2);
+        const top = Math.max(0, Math.min(pRect.top - 4, innerHeight - sRect.height));
+        sub.style.left = `${left}px`;
+        sub.style.top = `${top}px`;
+        activeSub = sub;
+        activeSubOwner = el;
+        el.classList.add('sub-open');
+        if (focusSub) sub._focusFirst();
+      };
+
+      const run = (item) => {
+        close();
+        item.action?.();
+      };
+
+      for (const item of list) {
+        if (item === '-') {
+          const sep = document.createElement('div');
+          sep.className = 'im-menu-sep';
+          menu.append(sep);
+          continue;
+        }
+        const el = document.createElement('div');
+        el.className = `im-menu-item${item.disabled ? ' disabled' : ''}`;
+        el.setAttribute('role', 'menuitem');
+        if (item.disabled) el.setAttribute('aria-disabled', 'true');
+        if (item.children) el.setAttribute('aria-haspopup', 'menu');
+        const label = document.createElement('span');
+        label.textContent = item.label;
+        el.append(label);
+
+        if (item.shortcut || item.checked || item.children) {
+          const right = document.createElement('span');
+          right.className = 'im-menu-right';
+          if (item.shortcut) {
+            const shortcut = document.createElement('span');
+            shortcut.className = 'shortcut';
+            // 逻辑快捷键（Mod+…）按平台显示（specs/015）
+            shortcut.textContent = root.PlatformKeys
+              ? root.PlatformKeys.label(item.shortcut, root.PlatformKeys.currentOs())
+              : item.shortcut;
+            right.append(shortcut);
+          }
+          if (item.checked) {
+            const check = document.createElement('span');
+            check.className = 'im-menu-check';
+            check.textContent = '✓';
+            right.append(check);
+          }
+          if (item.children) {
+            const arrow = document.createElement('span');
+            arrow.className = 'im-menu-arrow';
+            arrow.textContent = '▸';
+            right.append(arrow);
+          }
+          el.append(right);
+        }
+
+        if (!item.disabled) {
+          const index = enabled.length;
+          enabled.push({ el, item });
+          el.addEventListener('mouseenter', () => {
+            select(index);
+            if (item.children) openSub(el, item, false);
+            else closeSub();
+          });
+          el.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (item.children) openSub(el, item, true);
+            else run(item);
+          });
+        } else {
+          el.addEventListener('mouseenter', closeSub);
+        }
+        menu.append(el);
+      }
+
+      menu._focusFirst = () => {
+        menu.focus();
+        if (enabled.length) select(0);
+      };
+      menu._closeSub = closeSub;
+
+      menu.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Escape') {
+          close();
+        } else if (e.key === 'ArrowDown' && enabled.length) {
+          closeSub();
+          select((selected + 1) % enabled.length);
+        } else if (e.key === 'ArrowUp' && enabled.length) {
+          closeSub();
+          select((Math.max(selected, 0) - 1 + enabled.length) % enabled.length);
+        } else if (e.key === 'ArrowRight' && enabled[selected]?.item.children) {
+          openSub(enabled[selected].el, enabled[selected].item, true);
+        } else if (e.key === 'ArrowLeft' && parentPanel) {
+          parentPanel._closeSub();
+          parentPanel.focus();
+        } else if (e.key === 'Enter' && enabled[selected]) {
+          const { el, item } = enabled[selected];
+          if (item.children) openSub(el, item, true);
+          else run(item);
+        } else {
+          return;
+        }
+        e.preventDefault();
+      });
+
+      return menu;
+    }
+
+    const rootMenu = buildPanel(items);
+    rootMenu.style.left = '0';
+    rootMenu.style.top = '0';
+    host.append(rootMenu);
+    panels.push(rootMenu);
+    const { width, height } = rootMenu.getBoundingClientRect();
+    rootMenu.style.left = `${Math.max(0, Math.min(x, innerWidth - width))}px`;
+    rootMenu.style.top = `${Math.max(0, Math.min(y, innerHeight - height))}px`;
+    rootMenu.focus();
 
     document.addEventListener('pointerdown', onOutside, true);
     document.addEventListener('scroll', closeMenu, true);

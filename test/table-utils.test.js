@@ -52,10 +52,14 @@ test('排版后再解析内容不变', () => {
 
 const base = () => T.parseTable('| h1 | h2 |\n| --- | --- |\n| a | b |\n| c | d |');
 
-test('insertRow: 在指定位置插入空行；表头之上不插入', () => {
+test('insertRow: 在指定位置插入空行；支持在表头上方插入新表头（FR-2106）', () => {
   assert.deepEqual(T.insertRow(base(), 2).rows[2], ['', '']);
   assert.equal(T.insertRow(base(), 2).rows.length, 4);
-  assert.equal(T.insertRow(base(), 0).rows.length, 3);
+  const withNewHeader = T.insertRow(base(), 0);
+  assert.equal(withNewHeader.rows.length, 4);
+  assert.deepEqual(withNewHeader.rows[0], ['', '']);
+  assert.deepEqual(withNewHeader.rows[1], ['h1', 'h2']);
+  assert.equal(T.insertRow(base(), -1).rows.length, 3);
 });
 
 test('deleteRow: 不能删除表头，至少保留 1 行数据（FR-207）', () => {

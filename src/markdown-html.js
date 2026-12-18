@@ -11,6 +11,27 @@
     return true;
   }
 
+  /** 仅白名单放行成对且无属性的 <u>...</u>，用于表格单元格下划线安全渲染（specs/021 FR-2105） */
+  function uInlineRule(state, silent) {
+    const rest = state.src.slice(state.pos, state.posMax);
+    if (!/^<u>/i.test(rest)) return false;
+    const closeIdx = rest.slice(3).search(/<\/u>/i);
+    if (closeIdx === -1) return false;
+    if (!silent) {
+      const start = state.pos;
+      const max = state.posMax;
+      state.push('u_open', 'u', 1);
+      state.pos = start + 3;
+      state.posMax = start + 3 + closeIdx;
+      state.md.inline.tokenize(state);
+      state.pos = start;
+      state.posMax = max;
+      state.push('u_close', 'u', -1);
+    }
+    state.pos += 3 + closeIdx + 4;
+    return true;
+  }
+
   /** 与编辑器相同的行内公式规则：$ 后不能是空白或数字，闭合 $ 前不能是空白 */
   function mathInlineRule(state, silent) {
     const { src, pos, posMax } = state;
@@ -103,7 +124,7 @@
     return (markdown) => md.render(markdown);
   }
 
-  const api = { create, mathInlineRule, brInlineRule, validateLink };
+  const api = { create, mathInlineRule, brInlineRule, uInlineRule, validateLink };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MarkdownHtml = api;
 })(this);

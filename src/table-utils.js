@@ -82,8 +82,8 @@
   const canDeleteRow = (m, r) => r >= 1 && m.rows.length > 2;
   const canDeleteCol = (m) => columnsOf(m) > 1;
 
-  /** at 为新行的下标，表头之上不能插入 */
-  const insertRow = (m, at) => (at < 1 ? m : { ...m, rows: inserted(m.rows, at, emptyRow(m)) });
+  /** at 为新行的下标；支持 at === 0 在表头上方插入新表头（specs/021 FR-2106） */
+  const insertRow = (m, at) => (at < 0 || at > m.rows.length ? m : { ...m, rows: inserted(m.rows, at, emptyRow(m)) });
   const deleteRow = (m, r) => (canDeleteRow(m, r) ? { ...m, rows: removed(m.rows, r) } : m);
   const moveRow = (m, from, to) => (from < 1 || to < 1 || to >= m.rows.length ? m : { ...m, rows: moved(m.rows, from, to) });
   const insertCol = (m, at) => ({ ...m, align: inserted(m.align, at, null), rows: m.rows.map((r) => inserted(r, at, '')) });
