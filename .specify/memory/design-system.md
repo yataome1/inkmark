@@ -1,6 +1,6 @@
 # Inkmark 设计系统 (Design System)
 
-版本: 1.2.0 | 创建日期: 2026-11-30 | 最近修订: 2026-11-30
+版本: 1.3.0 | 创建日期: 2026-11-30 | 最近修订: 2026-12-18
 
 本文件定义 Inkmark 的统一视觉语言、设计变量（Design Tokens）与核心组件规范。所有后续 UI 迭代（规格、计划与实现）必须遵循本设计系统，优先级仅次于 [项目宪章](constitution.md)。
 
@@ -95,9 +95,14 @@
 
 ![品牌应用图标与专属 Markdown 文件关联图标规范](assets/icons-spec.png)
 
-- **应用图标**：圆角正方形白底 + 品牌蓝 `#2F6BEA` `#` + 活力橙 `#FF9F0A` 光标 `|`。
-- **文件关联图标**：竖版折角白纸 + 品牌蓝 `M↓` 徽章（方案 A），形态上与正方形应用图标清晰区分。
-- **多尺寸策略**：所有系统图标均由纯几何离线 SVG 生成（不依赖系统字体），`16 / 24 / 32px` 使用小图简化版，`48 / 64 / 128 / 256px` 使用大图完整版。
+![macOS Dock 应用图标尺寸规范（优化前后对比）](assets/macos-dock-icon-spec.png)
+
+- **应用图标**：圆角正方形白底 + 品牌蓝 `#2F6BEA` `#` + 活力橙 `#FF9F0A` 光标 `|`；安装程序与主程序默认均使用 `inkmark.svg`。
+- **文件关联图标**：竖版折角白纸 + 品牌蓝 `M↓` 徽章（方案 A，`doc-md.svg`），形态上与正方形应用图标清晰区分。
+- **多尺寸策略**：所有系统图标均由纯几何离线 SVG 生成（不依赖系统字体），`16 / 24 / 32px` 使用小图简化版（`*-small.svg`），`48 / 64 / 128 / 256px` 使用大图完整版。
+- **跨平台画布与注册规范**：
+  - **Windows**：应用图标（`icon.ico` / `icon.png`）100% 铺满画布；主程序图标位于 Tauri 默认 PE 资源 ID `32512`，专属文档图标（`doc-md.ico`）必须使用大于 `32512` 的资源 ID（`32513`），避免抢占 PE 索引 0；NSIS 钩子与程序内注册同步覆写 `Software\Classes\Markdown\DefaultIcon` 与 `Software\Classes\Inkmark.Markdown\DefaultIcon`。
+  - **macOS（Apple HIG）**：应用图标源图仍共用单一真相源 `scripts/icon/inkmark.svg`，但由 `scripts/icons.mjs` 在生成 `icon.icns` 时自动缩放至 `824×824`（`1024×1024` 画布四周各留 **`100px`** 透明安全边距，比例约 80.5%）并添加柔和底部投影，确保在 Dock 与启动台中与原生应用齐平；文档图标 `doc-md.icns` 随包置于 `Contents/Resources/`，并在 `src-tauri/Info.plist` 中同时声明 `CFBundleDocumentTypes` 与 `UTImportedTypeDeclarations`。
 
 ---
 
