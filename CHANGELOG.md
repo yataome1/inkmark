@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-18
+
+### 修复
+
+- 修复即时渲染模式下在表格不同列间切换光标时列宽剧烈抖动的问题：改为固定等宽布局（`width: 100%; table-layout: fixed`），编辑任意列时表格列宽始终稳定
+- 修复表格单元格内 `<br>` 换行出现多余空白行的问题：单元格显式设为 `white-space: normal` 且 `hardbreak` 输出纯 `<br>`（不再附带尾随 `\n`）
+
 ## [0.12.0] - 2026-12-18
 
 实现规格 [020-paste-excel-table](specs/020-paste-excel-table/spec.md)。
