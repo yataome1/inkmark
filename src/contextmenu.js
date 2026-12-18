@@ -1,4 +1,5 @@
-// 通用右键菜单（FR-203、FR-211、FR-2101）：支持二级子菜单、勾选态、键盘导航与视口避让；入口见 edit-menu.js / table.js。
+// 通用右键菜单（FR-203、FR-211、FR-2101）：支持二级子菜单、勾选态、键盘导航与视口避让；
+// 不抢走编辑区/表格单元格焦点，弹出期间保持原有文本选区高亮可见。
 'use strict';
 
 (function (root) {
@@ -23,27 +24,35 @@
     close?.();
     const host = document.querySelector('dialog[open]') || document.body;
     const panels = [];
-    const previousFocus = document.activeElement;
+    let activePanel = null;
 
     const closeMenu = () => close?.();
     const onOutside = (e) => {
       if (!panels.some((p) => p.contains(e.target))) close?.();
     };
+    const onKeydown = (e) => {
+      if (!activePanel) return;
+      if (activePanel._handleKey(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
     close = () => {
       close = null;
+      activePanel = null;
       while (panels.length) panels.pop().remove();
       document.removeEventListener('pointerdown', onOutside, true);
       document.removeEventListener('scroll', closeMenu, true);
+      window.removeEventListener('keydown', onKeydown, true);
       window.removeEventListener('blur', closeMenu);
-      // WebKit 中 focus() 会把可编辑区滚到选区处（macOS 上编辑区跳回顶部，specs/015 T1521）
-      previousFocus?.focus?.({ preventScroll: true });
     };
 
     function buildPanel(list, parentPanel = null) {
       const menu = document.createElement('div');
       menu.className = 'im-menu';
       menu.setAttribute('role', 'menu');
-      menu.tabIndex = -1;
+      // 阻止点击菜单项时让当前单元格或编辑区失焦，从而保持文本选区高亮不消失
+      menu.addEventListener('mousedown', (e) => e.preventDefault());
 
       const enabled = [];
       let selected = -1;
@@ -58,6 +67,7 @@
         activeSub = null;
         activeSubOwner?.classList.remove('sub-open');
         activeSubOwner = null;
+        activePanel = menu;
       };
 
       const select = (i) => {
@@ -141,6 +151,7 @@
           const index = enabled.length;
           enabled.push({ el, item });
           el.addEventListener('mouseenter', () => {
+            activePanel = menu;
             select(index);
             if (item.children) openSub(el, item, false);
             else closeSub();
@@ -157,35 +168,41 @@
       }
 
       menu._focusFirst = () => {
-        menu.focus();
+        activePanel = menu;
         if (enabled.length) select(0);
       };
       menu._closeSub = closeSub;
-
-      menu.addEventListener('keydown', (e) => {
-        e.stopPropagation();
+      menu._handleKey = (e) => {
         if (e.key === 'Escape') {
           close();
-        } else if (e.key === 'ArrowDown' && enabled.length) {
+          return true;
+        }
+        if (e.key === 'ArrowDown' && enabled.length) {
           closeSub();
           select((selected + 1) % enabled.length);
-        } else if (e.key === 'ArrowUp' && enabled.length) {
+          return true;
+        }
+        if (e.key === 'ArrowUp' && enabled.length) {
           closeSub();
           select((Math.max(selected, 0) - 1 + enabled.length) % enabled.length);
-        } else if (e.key === 'ArrowRight' && enabled[selected]?.item.children) {
+          return true;
+        }
+        if (e.key === 'ArrowRight' && enabled[selected]?.item.children) {
           openSub(enabled[selected].el, enabled[selected].item, true);
-        } else if (e.key === 'ArrowLeft' && parentPanel) {
+          return true;
+        }
+        if (e.key === 'ArrowLeft' && parentPanel) {
           parentPanel._closeSub();
-          parentPanel.focus();
-        } else if (e.key === 'Enter' && enabled[selected]) {
+          return true;
+        }
+        if (e.key === 'Enter' && enabled[selected]) {
           const { el, item } = enabled[selected];
           if (item.children) openSub(el, item, true);
           else run(item);
-        } else {
-          return;
+          return true;
         }
-        e.preventDefault();
-      });
+        return false;
+      };
 
       return menu;
     }
@@ -195,13 +212,14 @@
     rootMenu.style.top = '0';
     host.append(rootMenu);
     panels.push(rootMenu);
+    activePanel = rootMenu;
     const { width, height } = rootMenu.getBoundingClientRect();
     rootMenu.style.left = `${Math.max(0, Math.min(x, innerWidth - width))}px`;
     rootMenu.style.top = `${Math.max(0, Math.min(y, innerHeight - height))}px`;
-    rootMenu.focus();
 
     document.addEventListener('pointerdown', onOutside, true);
     document.addEventListener('scroll', closeMenu, true);
+    window.addEventListener('keydown', onKeydown, true);
     window.addEventListener('blur', closeMenu);
   }
 
