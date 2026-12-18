@@ -1051,6 +1051,8 @@ button:focus-visible {
   font: inherit;
 }
 .im-table {
+  width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
 }
 .im-table th,
@@ -1059,6 +1061,8 @@ button:focus-visible {
   padding: 4px 12px;
   border: 1px solid var(--border);
   outline: none;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 .im-table th {
   background: var(--code-bg);
