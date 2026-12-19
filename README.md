@@ -104,7 +104,7 @@ npm run dist:mac # macOS：构建通用 .dmg
 
 ## 致谢
 
-- [leoshone](https://github.com/leoshone)
+- [leoshone](https://github.com/leoshone)（我最好的初代同事，也是种子用户）
 - [CodeMirror 6](https://codemirror.net/)（MIT）
 - [markdown-it](https://github.com/markdown-it/markdown-it)（MIT）、[KaTeX](https://katex.org/)（MIT）、[Mermaid](https://mermaid.js.org/)（MIT）、[highlight.js](https://highlightjs.org/)（BSD-3-Clause）
 - [Tauri](https://tauri.app/)（MIT / Apache-2.0）
