@@ -56,7 +56,7 @@ specs/<NNN>-<kebab-name>/
 
 ## 4. 提交与分支
 
-- 分支：`<NNN>-<kebab-name>`（与 spec 目录同名），修复用 `fix/<描述>`。
+- 分支：`<NNN>-<kebab-name>`（与 spec 目录同名），修复用 `fix/<描述>`；只改文档、不改应用代码的（如同时提交多份 spec 供评审、修订宪章或规则）用 `docs/<描述>`。
 - 提交信息：[Conventional Commits](https://www.conventionalcommits.org/zh-hans/)，如 `feat(editor): 支持打字机模式 (T018)`、`fix(export): …`、`docs(spec): …`。
 - 版本：语义化版本，按 [版本规则](.specify/memory/versioning.md) 执行（自 022 起）：
   - 次版本号对应一个**里程碑**（可含多个 spec），不再一个 spec 一个次版本号；spec 头部写明 **目标版本**。
