@@ -158,3 +158,4 @@ jobs:
         with:
           files: out/*
           generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }} # 带 -beta.N 的标签为预发行版（.specify/memory/versioning.md）

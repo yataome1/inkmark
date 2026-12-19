@@ -58,7 +58,11 @@ specs/<NNN>-<kebab-name>/
 
 - 分支：`<NNN>-<kebab-name>`（与 spec 目录同名），修复用 `fix/<描述>`。
 - 提交信息：[Conventional Commits](https://www.conventionalcommits.org/zh-hans/)，如 `feat(editor): 支持打字机模式 (T018)`、`fix(export): …`、`docs(spec): …`。
-- 版本：语义化版本；发布时同步更新 `package.json` 与 `src-tauri/Cargo.toml` 的版本和 `CHANGELOG.md`，打 `vX.Y.Z` 标签，CI 自动构建并发布安装包。
+- 版本：语义化版本，按 [版本规则](.specify/memory/versioning.md) 执行（自 022 起）：
+  - 次版本号对应一个**里程碑**（可含多个 spec），不再一个 spec 一个次版本号；spec 头部写明 **目标版本**。
+  - 修订号只用于修复；一般修复每周最多发一次，数据丢失、无法打开或保存、启动崩溃、安全问题随时发布。
+  - 里程碑开发期间可发 `X.Y.0-beta.N` 预发行版；里程碑内全部 `checklist.md`（含真机项）通过后才发正式版。
+  - 发布时同步更新 `package.json` 与 `src-tauri/Cargo.toml` 的版本和 `CHANGELOG.md`，打 `vX.Y.Z` 标签，CI 自动构建并发布安装包。
 
 ## 5. 必须通过的检查
 
