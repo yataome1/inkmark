@@ -11,7 +11,7 @@
 
 - [x] **T2302** [US1] `src/text-utils.js`：新增 `frontMatter(text)`（YAML `---`…`---`/`...`、TOML `+++`…`+++`，前 64KB，`keys`、`title`）；`parseHeadings`、`countWords` 跳过 Front Matter；`test/text-utils.test.js` 补测试（FR-2301、FR-2302）
 - [x] **T2303** [P] [US3] `src/markdown-html.js`：新增 `slugify`、`createSlugger`（GitHub 规则，重复加 `-N`）；新增 `test/slug.test.js` 20 个样例（FR-2305、SC-003）
-- [ ] **T2304** [US1][US2][US3] `src/markdown-html.js`、`src/render.js`：`frontMatterRule`（输出为空）、`alertRule`（5 种提示块，标题中文常量、自绘 SVG 图标）、`tocRule` 改用 slug 设置标题 `id`、`create()` 返回值附加 `headings(markdown)`；`render.js` 注入 `TextUtils.frontMatter` 并暴露 `Render.headings`；`test/markdown-html.test.js` 补测试（FR-2301、FR-2303、FR-2305、NFR-2302）
+- [x] **T2304** [US1][US2][US3] `src/markdown-html.js`、`src/render.js`：`frontMatterRule`（输出为空）、`alertRule`（5 种提示块，标题中文常量、自绘 SVG 图标）、`tocRule` 改用 slug 设置标题 `id`、`create()` 返回值附加 `headings(markdown)`；`render.js` 注入 `TextUtils.frontMatter` 并暴露 `Render.headings`；`test/markdown-html.test.js` 补测试（FR-2301、FR-2303、FR-2305、NFR-2302）
 
 ## 阶段 3：用户故事 1 —— Front Matter (P1)
 
