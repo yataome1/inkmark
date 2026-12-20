@@ -26,6 +26,9 @@ pub struct SnapIn {
     pub order: u32,
     #[serde(default)]
     pub active: bool,
+    /// 光标位置（UTF-16 偏移，specs/022）；旧快照没有此项
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<u64>,
     #[serde(default)]
     pub bom: bool,
     #[serde(default = "default_eol")]
@@ -176,6 +179,7 @@ mod tests {
             untitled_no: if path.is_none() { 2 } else { 0 },
             order,
             active: order == 0,
+            cursor: Some(u64::from(order) * 3),
             bom: false,
             eol: "\r\n".into(),
             content: content.into(),
@@ -215,6 +219,7 @@ mod tests {
         assert_eq!(list[1].snap.content, "edited");
         assert_eq!(list[1].snap.eol, "\r\n");
         assert_eq!(list[1].saved_at, 100);
+        assert_eq!(list[1].snap.cursor, Some(3), "光标位置原样保存（specs/022）");
         assert_eq!(list[1].disk.as_deref(), Some("disk"));
         assert!(!list[1].disk_changed && !list[1].disk_missing);
         assert_eq!(fs::read_to_string(&doc).unwrap(), "disk", "原文件不变（FR-2204）");
@@ -241,6 +246,18 @@ mod tests {
         assert_eq!(list[0].disk.as_deref(), Some("new from elsewhere"));
         assert!(list[1].disk_missing && !list[1].disk_changed);
         assert_eq!(list[1].snap.content, "mine too");
+    }
+
+    #[test]
+    fn reads_snapshots_without_cursor() {
+        let d = tmpdir("nocursor");
+        // 加入光标位置之前写入的快照
+        let old = r#"{"v":1,"path":null,"untitledNo":1,"order":0,"active":true,"bom":false,"eol":"\n","content":"x","savedAt":5,"diskHash":null}"#;
+        fs::write(d.join(format!("{ID}.json")), old).unwrap();
+        let list = list(&d, hex);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].snap.cursor, None);
+        assert_eq!(list[0].saved_at, 5);
     }
 
     #[test]

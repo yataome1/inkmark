@@ -344,10 +344,10 @@
       return fm ? EditorSelection.cursor(Math.min(fm.end + 1, doc.length)) : undefined;
     };
 
-    const newState = (doc, readOnly, source = false) =>
+    const newState = (doc, readOnly, source = false, caret = null) =>
       EditorState.create({
         doc,
-        selection: initialCaret(doc),
+        selection: caret === null ? initialCaret(doc) : EditorSelection.cursor(caret),
         extensions: [
           // 只读文档（specs/013 FR-1304）：changeFilter 兜底拦截菜单命令等直接派发的修改
           readOnly ? [EditorState.readOnly.of(true), EditorState.changeFilter.of(() => false)] : [],
@@ -404,9 +404,12 @@
       });
 
     /** 一个标签的编辑进度：EditorState 含文档、选区和撤销历史（FR-803） */
-    function createDoc(text, readOnly = false, source = false) {
-      const state = newState(text, readOnly, source);
-      return { state, saved: state.doc, source, scroll: null, dark: isDark(), focusOn, typewriterOn };
+    /** caret：恢复快照时的光标位置（specs/022），首次显示时滚动到该处 */
+    function createDoc(text, readOnly = false, source = false, caret = null) {
+      const at = Number.isInteger(caret) && caret >= 0 ? Math.min(caret, text.length) : null;
+      const state = newState(text, readOnly, source, at);
+      const scroll = at === null ? null : EditorView.scrollIntoView(at, { y: 'center' });
+      return { state, saved: state.doc, source, scroll, dark: isDark(), focusOn, typewriterOn };
     }
 
     let current = createDoc('');
@@ -476,6 +479,8 @@
       },
       /** 文档内容的版本：CodeMirror 的 Text 不可变，内容未变时为同一对象（specs/022 快照去重） */
       docRevision: (doc) => docOf(doc),
+      /** 光标位置（写入恢复快照，specs/022） */
+      docCursor: (doc) => (doc === current ? view.state : doc.state).selection.main.head,
       /** 以 text 为已保存基准（specs/022：恢复的标签以磁盘当前内容为基准）；null 表示始终未保存 */
       setSavedText(doc, text) {
         doc.saved = text === null ? null : EditorState.create({ doc: text }).doc;

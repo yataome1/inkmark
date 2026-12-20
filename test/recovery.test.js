@@ -94,6 +94,34 @@ test('未开启恢复上次的标签时只恢复快照（FR-2203）', () => {
   assert.equal(r.active, 1, '激活上次的活动标签');
 });
 
+test('会话的活动标签优先于快照中过时的 active（真机验收：激活了最左边的旧快照）', () => {
+  // a 先编辑（当时活动）后切到 c 编辑；a 的快照没有再写，仍标为活动
+  const r = mergeTabs(
+    { paths: ['/x/a.md', '/x/b.md', '/x/c.md'], active: 2 },
+    [rec('/x/a.md', 0, { active: true, savedAt: 100 }), rec('/x/c.md', 2, { active: true, savedAt: 200 })],
+    (p) => pathKey(p, 'macos'),
+  );
+  assert.equal(r.active, 2);
+});
+
+test('会话中没有活动标签时取写入最晚的活动快照', () => {
+  const recs = [
+    rec('/x/a.md', 0, { active: true, savedAt: 100 }),
+    rec(null, 1, { active: true, savedAt: 300 }),
+    rec('/x/c.md', 2, { active: true, savedAt: 200 }),
+  ];
+  // 未开启恢复上次的标签
+  assert.equal(mergeTabs({ paths: [], active: 0 }, recs, (p) => pathKey(p, 'macos')).active, 1);
+  // 上次活动的是未命名文档：会话中 active 为 -1
+  const r = mergeTabs({ paths: ['/x/a.md', '/x/c.md'], active: -1 }, recs, (p) => pathKey(p, 'macos'));
+  assert.deepEqual(paths(r), ['/x/a.md*', 'untitled*', '/x/c.md*']);
+  assert.equal(r.active, 1);
+});
+
+test('会话与快照都没有活动标签时激活第一个', () => {
+  assert.equal(mergeTabs({ paths: ['/x/a.md'], active: -1 }, [rec('/x/a.md', 0)], (p) => pathKey(p, 'macos')).active, 0);
+});
+
 test('没有会话也没有快照', () => {
   assert.deepEqual(mergeTabs({ paths: [], active: 0 }, [], pathKey), { tabs: [], active: 0 });
 });
