@@ -53,7 +53,7 @@
 
 ```
 src-tauri/src/workspace.rs     新：根目录状态与越界校验、遍历、搜索读取（Channel）、新建/改名/移动/回收站、名称校验
-src-tauri/src/sys/mod.rs       改：声明 trash(path)
+src-tauri/src/sys/mod.rs       改：声明 trash(path)、rename_new(from, to)（不覆盖的改名）
 src-tauri/src/sys/windows.rs   改：trash —— SHFileOperationW(FO_DELETE, FOF_ALLOWUNDO|FOF_NOCONFIRMATION|FOF_SILENT|FOF_WANTNUKEWARNING)
 src-tauri/src/sys/macos.rs     改：trash —— NSFileManager.trashItemAtURL
 src-tauri/Cargo.toml           改：objc2-foundation 增加 NSFileManager、NSError feature
@@ -72,7 +72,7 @@ src/file-tree-ops.js           新：文件树内联命名框、右键菜单项�
 src/app.js                     改：KEYMAP 三项；COMMANDS 增加 quick-open / command-palette / search-in-folder；
                                     抽出 paletteEnabled(cmd)（与菜单启用规则一致）；文件树接入操作与选中状态；dir-changed 刷新；
                                     applyMoves(pairs) 更新标签、收藏、最近文件、022 恢复快照
-src/platform.js                改：暴露 workspace* / fs* 接口与 confirmTrash；dir-changed 沿用已有的 onFileChanged
+src/platform.js                改：暴露 workspace* / fs* 接口与 confirmTrash；openFolderDialog 改为调用 pick_folder；dir-changed 沿用已有的 onFileChanged
 src/shortcuts.js               改：新增快速打开、命令面板、在文件夹中搜索、文件树中的 F2 / Delete
 src/platform-keys.js           改：MAC 例外表增加 F2 → Enter、Delete → Mod+Backspace（与 menu.rs MAC_KEYS 同步）
 src/index.html                 改：侧边栏“搜索”页签与面板；#palette；引入新脚本
@@ -91,12 +91,15 @@ test/workspace-search.test.js  新：结果分组、2000 截断、未保存标�
 ### 1. 工作区根目录与越界校验（NFR-2402）
 
 - `AppState` 增加 `workspace: Mutex<Option<PathBuf>>`，保存 `canonicalize` 后的根目录。
-- 前端 `showFolder(folder)` 调用 `workspace_open(root)`。Rust 校验它是存在的目录，然后保存。这同时覆盖启动时从设置恢复，以及从收藏打开文件夹的情况。
-- 每个文件操作都调用 `inside(path) -> Result<PathBuf>`：
-  1. 规范化路径。对目标还不存在的新建和改名，规范化其父目录再拼接名称。
-  2. 拒绝 `..` 段和绝对路径的名称。
-  3. 结果必须 `starts_with(root)`，且不能等于 `root`（根目录本身不能改名、移动、删除）。
-  4. 规范化会解析符号链接，所以经链接指向工作区外的路径会被拒绝。
+- 前端 `showFolder(folder)` 调用 `workspace_open(root)`。Rust 校验它是存在的目录，并且**是允许的根目录或在其中**，然后保存（审查意见 2）。允许的根目录（`AppState.allowed_roots`，规范化后保存）：
+  - 启动时从设置读取的 `folder` 与收藏中的文件夹（`workspace::startup_roots`）；
+  - 本次运行中用户在“打开文件夹…”对话框中选择的文件夹。对话框改由 Rust 命令 `pick_folder` 显示（原为前端 `dialog.open`），选择结果同时写入设置的 `folder`。
+  - 运行中新加的收藏文件夹都来自已打开的工作区，自然在允许的根目录之中。被攻破的渲染进程因此无法 `workspace_open("/")` 后改名或删除任意文件。
+- 每个文件操作都经过 `Root::locate`：
+  1. 拒绝相对路径和 `..` 段。
+  2. 路径本身规范化后等于根目录时视为根目录（`dir` 允许，`item` 拒绝：根目录本身不能改名、移动、删除）。
+  3. 否则**只规范化父目录**，再拼回最后一段，结果必须 `starts_with(root)`，且该项存在（`symlink_metadata`，不跟随链接）。
+  4. 因此工作区外指向工作区内的链接（`/outside/link -> /ws/sub`）不会通过检查（审查意见 1）；工作区内的链接只代表链接本身，`dir` 不接受符号链接作为文件夹，经它指向外部的路径也被拒绝。
 - 名称校验 `validate_name(name)` 是纯函数，可单元测试。规则：
   - 不能为空、不能全是空白；
   - 不能含 `/ \ : * ? " < > |` 和控制字符；
@@ -163,7 +166,7 @@ test/workspace-search.test.js  新：结果分组、2000 截断、未保存标�
 **分工**：
 
 - **Rust**：`workspace_search(query, skip, channel)` 遍历工作区（规则同快速打开），读取每个 Markdown 文件（UTF-8 lossy，单文件超过 10MB 跳过），用 `Channel` 逐个推送 `{ kind: 'file', path, content }`，最后推送 `{ kind: 'done', scanned }`。
-  - 非正则模式下，Rust 先做子串预筛（区分大小写时直接比较，不区分时双方转小写比较），只推送可能命中的文件，减少 IPC 数据量。
+  - 非正则模式下，Rust 先做子串预筛，只推送可能命中的文件，减少 IPC 数据量。区分大小写时直接比较；不区分大小写时只对纯 ASCII 查询词预筛（ASCII 小写化，另把 `ſ`、开尔文符号 `K` 视为 `s`、`k`，与 JS `iu` 的简单大小写折叠一致），非 ASCII 查询词不预筛、全部交给前端（审查意见 3）。
   - 正则模式不预筛，推送全部文件。
   - `skip` 为已打开且有未保存修改的标签路径，这些文件不从磁盘读。
 - **前端**：用 `SearchQuery.compile({ text, caseSensitive, wholeWord, regex })` 得到 `RegExp`，逐个文件匹配。命中的行记入 `{ path, line, text, ranges }`。
@@ -172,7 +175,7 @@ test/workspace-search.test.js  新：结果分组、2000 截断、未保存标�
 
 **前后端正则差异**：只在前端编译和执行正则，所以搜索与编辑区查找（025）使用同一个引擎（WebView 的 JS RegExp，`u` 标志），语义完全一致。Rust 的预筛只做普通子串比较：
 
-- 预筛宁可放过不会漏掉。“不区分大小写”时，Unicode 小写化后长度不同的字符可能导致预筛偏宽，但不会漏判，因为最终判定在前端。
+- 预筛宁可放过不会漏掉。Rust 的 `to_lowercase` 使用完整的小写规则（如词尾 σ→ς），与 JS 的简单大小写折叠不同，可能漏判，所以不区分大小写时只对 ASCII 查询词预筛。
 - 全词匹配时预筛只看子串，全词判断由前端完成。
 
 **`search-query.js` 与 025 共用**：接口为 `compile(opts) -> { re } | { error }`，`error` 是“正则表达式有误”时的提示文字。
@@ -227,8 +230,8 @@ test/workspace-search.test.js  新：结果分组、2000 截断、未保存标�
 |---|---|
 | 新建文件 | `OpenOptions::new().write(true).create_new(true)`，空文件；已存在即报“已有同名文件” |
 | 新建文件夹 | `fs::create_dir`，已存在即报错 |
-| 改名 | `fs::rename(old, parent.join(new))`。**只改大小写**（`a.md` → `A.md`）时目标在不区分大小写的文件系统上“已存在”：若两条路径只有大小写不同，就判定为同一文件，允许改名；如果系统拒绝，就先改成临时名，再改为目标名 |
-| 移动 | 同上，目标为 `target_dir.join(name)`；目标已存在时拒绝；跨卷（`EXDEV` / `ERROR_NOT_SAME_DEVICE`）时提示“无法移动到其他磁盘”，不复制 |
+| 改名 | `sys::rename_new(old, parent.join(new))`：系统调用保证目标已存在时失败、不覆盖（macOS `renamex_np(RENAME_EXCL)`，不支持时退回为先检查再改名；Windows `MoveFileExW` 不带 `MOVEFILE_REPLACE_EXISTING`），没有“先检查再改名”的竞态（审查意见 5；`fs::rename` 在 Windows 上会覆盖）。**只改大小写**（`a.md` → `A.md`）时目标在不区分大小写的文件系统上“已存在”：若两条路径只有大小写不同，就判定为同一文件，允许改名；如果系统拒绝，就先改成临时名，再改为目标名 |
+| 移动 | 同上（`sys::rename_new`），目标为 `target_dir.join(name)`；目标已存在时拒绝；跨卷（`EXDEV` / `ERROR_NOT_SAME_DEVICE`）时提示“无法移动到其他磁盘”，不复制 |
 | 删除 | `sys::trash(path)` 移到回收站或废纸篓；失败时不永久删除，提示原因 |
 
 **同步已打开的标签**（FR-2405），改名、移动、删除都在一次 Rust 调用中完成：
@@ -295,7 +298,8 @@ test/workspace-search.test.js  新：结果分组、2000 截断、未保存标�
 
 | 方法 | 方向 | 说明 |
 |---|---|---|
-| `workspace_open(root: String) -> String` | 前端 → 后端 | 校验并记住工作区根目录（规范化后返回）；同时 `watcher.set_dirs([root])`。错误：不存在或不是目录 |
+| `pick_folder() -> String \| null` | 前端 → 后端 | 在 Rust 端显示“打开文件夹”对话框，记下选择的文件夹为允许的工作区根目录并写入设置的 `folder`；取消时返回 `null` |
+| `workspace_open(root: String) -> String` | 前端 → 后端 | 校验并记住工作区根目录；同时 `watcher.set_dirs([root])`。错误：不存在、不是目录、不是允许的根目录（见设计要点 1） |
 | `workspace_files() -> { files: [{ path, rel, mtime }], truncated: bool }` | 前端 → 后端 | 遍历当前工作区的 Markdown 文件，最多 50000 个；`path` 与 `workspace_open` 传入的写法一致，供前端直接打开、与标签比较 |
 | `workspace_search(query: { text, caseSensitive, regex }, skip: Vec<String>, onEvent: Channel<SearchEvent>) -> u32` | 前端 → 后端 | 返回搜索 id。事件：`{ kind: 'file', path, content }` / `{ kind: 'progress', scanned }`（每 200 个文件）/ `{ kind: 'done', scanned, truncated }`。全词只在前端判定（预筛对全词不起作用）；读不了的文件跳过，不单独报错 |
 | `workspace_search_cancel(id: u32)` | 前端 → 后端 | 置取消标志，id 不存在时忽略 |
@@ -313,7 +317,7 @@ test/workspace-search.test.js  新：结果分组、2000 截断、未保存标�
 
 **Rust 单元测试**：
 
-- `workspace.rs`：`validate_name`（非法字符、保留名、结尾的点和空格、以 `.` 开头、自动补 `.md`）；`inside`（`..`、绝对路径名、指向外部的符号链接、根目录本身）；`create_new` 不覆盖已有文件；只改大小写的改名；移入自身子文件夹被拒绝；遍历跳过隐藏项、`node_modules` 和符号链接目录，且 50000 上限生效；搜索预筛的大小写；取消后停止推送；`moved` 和 `removed` 的计算。
+- `workspace.rs`：`validate_name`（非法字符、保留名、结尾的点和空格、以 `.` 开头、自动补 `.md`）；`Root::locate`（`..`、相对路径、指向外部的符号链接、工作区外指向工作区内的符号链接、根目录本身）；允许的根目录（`startup_roots`、`permitted`）；`create_new` 不覆盖已有文件；`sys::rename_new` 目标已存在时不覆盖（两个平台）；只改大小写的改名；移入自身子文件夹被拒绝；遍历跳过隐藏项、`node_modules` 和符号链接目录，且 50000 上限生效；搜索预筛的大小写；取消后停止推送；`moved` 和 `removed` 的计算。
 - `watcher.rs`：`dir-changed` 的防抖；`rename_paths` 后对旧路径不报 deleted、对新路径保持监测；`forget_under`。
 - `sys::trash`：在临时目录中创建文件后移到回收站，断言原路径已不存在。只在本平台运行，Windows 部分由 CI 覆盖。
 
@@ -390,6 +394,7 @@ test/workspace-search.test.js  新：结果分组、2000 截断、未保存标�
 6. 设计系统新增 `--danger` 变量（名称错误提示、删除按钮），以及“3.7 文件树编辑态”一节。
 7. `editor.js` 增加 `revealRange`，搜索结果跳转时选中命中的文字。
 8. Windows 的 `SHFileOperationW` 在 CI 中只测路径编码与参数校验，不真正删除（避免无人值守时弹出系统对话框），真实删除留待真机验证。
+9. 代码审查后（2026-12-20）修订：越界校验只规范化父目录（设计要点 1）；工作区根目录限于用户选择过的文件夹，新增 `pick_folder`；预筛只对 ASCII 查询词不区分大小写；改名与移动改用不覆盖的系统调用 `sys::rename_new`；搜索页的取消状态改用本次搜索的对象判断，`done` 先于搜索 id 到达时不再残留。
 
 ## 发现的 spec 问题（需确认）
 
