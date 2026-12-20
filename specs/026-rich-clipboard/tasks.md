@@ -35,6 +35,15 @@
 - [x] T2619 `npm run lint`、`npm test`、`cargo fmt --check`、`cargo clippy`、`cargo test`
 - [x] T2620 按 spec 验收场景验证，记录于 `checklist.md`（目标应用、Windows 项待真机）
 
+## 阶段 5：PR #14 审查修复
+
+- [x] T2621 [US1] 转义：`<`、`[`、`]` 一律转义，表格单元格文字转义（含 020 的表格粘贴）；会跳出定界符的 TeX 写为代码（审查 H1、H2、M3，FR-2605）
+- [x] T2622 [US1] 强调标记按 CommonMark 定界规则检查，不成立时写为 HTML 标签；列表项多段、相邻同种列表（审查 M1、L6）
+- [x] T2623 [US1] `TextUtils.mapPasteRange`：等待图片期间用户输入的文字不被替换（审查 M2）
+- [x] T2624 [US2] `read_image` 先查 metadata，非普通文件或超过上限不读取；`clipboard_write_rich` 改为 async；Windows 纯文本 CRLF（审查 M4、L5、L4）
+- [x] T2625 [US2] 富文本带 `data-inkmark`，粘贴回 Inkmark 按纯文本；Mermaid 失败时回退为源码（审查 L1、L3）
+- [x] T2626 使用指南说明超过 2MB 的内容按纯文本粘贴；plan 写明 `save_clip_image` 的防护范围；checklist 增加 macOS 12 真机项（审查 L7、L8、L2）
+
 ## 依赖
 
 - T2604 → T2605；T2603 → T2609；T2605–T2608 → T2609 → T2611。

@@ -27,6 +27,8 @@ Chromium 156（应用内浏览器）对照：`data:` 地址的 `foreignObject` S
 - Mermaid 直接用导出流程中已渲染的 SVG（HTML 文字标签，浅色主题），经 `data:` 地址栅格化，不再另外以纯 SVG 文字重新渲染；`ImageMenu.toPng` 不改。
 - 测量公式尺寸时容器须 `white-space: nowrap; width: max-content`，块级公式按行内块测量，否则 KaTeX 会在关系符处折行，导致图片被裁切（原型第一轮即出现此问题）。
 - **公式逐个栅格化，不并发**：实现阶段在开发版应用中实测，应用刚启动后第一次复制整篇示例文档时，并发 4 生成的行内 `\frac{a}{b}` 图片只有分数线、分子分母缺失（WebKit 在 SVG 图片内嵌字体未就绪时已触发 `onload`）；改为逐个生成后，两次冷启动复制均正常。串行本身也不慢于并发（见上表）。Mermaid 与本地图片仍并发 4。
+- 栅格化失败（公式或 Mermaid 的 SVG 无法载入）时回退为源码：PR #14 审查后改为从 `Render.renderDocument` 收集图表源码，此前回退的是 SVG 中的标签文字。开发版应用中模拟图片载入失败验证：Mermaid 与公式均以源码复制。
+- **macOS 12 未实测**：本机为 macOS 27，含 `foreignObject` 的 SVG 在较旧 WebKit 上是否同样不污染画布、失败时回退是否正常，列入 checklist 待真机验证（审查 L2）。
 - 公式 SVG 每个约 370KB（内联了全部 KaTeX 字体），只在内存中短暂存在，不进入剪贴板；剪贴板中只有 PNG。
 
 ## R2 来源剪贴板 HTML 样本
@@ -65,6 +67,7 @@ Chromium 156（应用内浏览器）对照：`data:` 地址的 `foreignObject` S
 - 只有图片、没有文字的 HTML 且 `files` 中有图片时（浏览器“复制图片”），交给现有的粘贴图片流程（specs/011），保存到图片文件夹，与改动前一致（SC-003）。
 - 应用的 CSP `connect-src` 不含 `blob:`，`fetch(blob:)` 会被拒绝；无需为此放宽 CSP。
 - CodeMirror 6 的复制处理器清空剪贴板数据后只写 `text/plain`（`@codemirror/view` 的 `onCopy`），因此从 Inkmark 复制再粘贴走纯文本分支，不被二次转换。
+- “复制为富文本”写入的 HTML 最外层带 `data-inkmark` 属性，粘贴时据此按纯文本处理（PR #14 审查 L1）。开发版应用中以合成粘贴事件验证（得到原 Markdown）；WebKit 跨应用粘贴清洗 HTML 时是否保留该属性未用原生 `⌘V` 实测，**待真机验证**。
 
 ## R4 目标应用是否接受 `data:` 图片
 
