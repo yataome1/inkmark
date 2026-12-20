@@ -215,6 +215,8 @@
     const view = editor.view;
     result.lines = view.state.doc.lines;
     result.mode = editor.isSource() ? 'source' : 'live';
+    const bar = document.querySelector('#external-bar');
+    result.banner = bar.hidden ? null : bar.textContent;
     // 等后台解析与图表首次渲染安静下来
     for (let i = 0; i < 60; i++) await frame();
     const all = [];

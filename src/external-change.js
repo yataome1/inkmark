@@ -26,7 +26,7 @@
 
   /**
    * 提示条的文案与按钮（设计系统 3.3：每种最多两个按钮，主按钮最多一个）
-   * @returns {{ message: string, buttons: Array<{ label: string, action: string, primary?: boolean }> } | null}
+   * @returns {{ message: string, buttons: Array<{ label: string, action: string, primary?: boolean, link?: boolean }> } | null}
    */
   function bannerContent(state, saveShortcut) {
     const recovered = '已恢复上次未保存的修改';
@@ -55,23 +55,33 @@
           message: `${recovered}，原文件已不存在，按 ${saveShortcut} 可保存回原路径。`,
           buttons: [{ label: '知道了', action: 'dismiss' }],
         };
+      // specs/025 FR-2502：超过 5MB 的文件以源代码模式打开
+      case 'large-file':
+        return {
+          message: '文件较大，已用源代码模式打开以保证流畅。',
+          buttons: [
+            { label: '仍切换到即时渲染', action: 'live' },
+            { label: '知道了', action: 'dismiss', link: true },
+          ],
+        };
       default:
         return null;
     }
   }
 
   /**
-   * 编辑区顶部非阻塞提示条（FR-1806、FR-1808、FR-2202）
+   * 编辑区顶部非阻塞提示条（FR-1806、FR-1808、FR-2202、FR-2502）
    * @param {{ bar: HTMLElement, onReload: () => void, onKeep: () => void, onDismiss: () => void,
-   *   onDiff: () => void, onDiscard: () => void, saveShortcut: string }} options
+   *   onDiff: () => void, onDiscard: () => void, onLive: () => void, saveShortcut: string }} options
    */
-  function createBanner({ bar, onReload, onKeep, onDismiss, onDiff, onDiscard, saveShortcut }) {
-    const handlers = { reload: onReload, keep: onKeep, dismiss: onDismiss, diff: onDiff, discard: onDiscard };
+  function createBanner({ bar, onReload, onKeep, onDismiss, onDiff, onDiscard, onLive, saveShortcut }) {
+    const handlers = { reload: onReload, keep: onKeep, dismiss: onDismiss, diff: onDiff, discard: onDiscard, live: onLive };
 
-    function button({ label, action, primary }) {
+    function button({ label, action, primary, link }) {
       const btn = document.createElement('button');
       btn.type = 'button';
       if (primary) btn.className = 'primary';
+      else if (link) btn.className = 'link';
       btn.textContent = label;
       btn.addEventListener('click', () => handlers[action]());
       return btn;

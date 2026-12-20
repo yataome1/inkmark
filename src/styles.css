@@ -1363,6 +1363,12 @@ button:focus-visible {
 #external-bar button.primary:hover {
   opacity: 0.9;
 }
+#external-bar button.link {
+  padding: 3px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+}
 #findbar:not(.with-replace) #replace-input,
 #findbar:not(.with-replace) #replace-all {
   display: none;

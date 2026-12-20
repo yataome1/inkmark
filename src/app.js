@@ -1,4 +1,4 @@
-/* global PlatformKeys, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, DefaultEditor, ImageMenu, EditMenu, StatusMessage, ExternalChange, Recovery, HistoryDialog */
+/* global PlatformKeys, FindUtils, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, DefaultEditor, ImageMenu, EditMenu, StatusMessage, ExternalChange, Recovery, HistoryDialog */
 'use strict';
 
 const api = window.inkmark;
@@ -221,7 +221,7 @@ function showTab(tab) {
   // 先切换当前标签：换入文档时图片按 state.path 解析相对路径，必须是新文档的目录
   tabs.select(tab);
   editor.activate(tab.doc);
-  externalBar.show(tab.externalState || null);
+  externalBar.show(bannerState(tab));
   updateTitle();
   updatePanels();
   highlightTreeCurrent();
@@ -247,20 +247,28 @@ const startFields = () => ({
   externalState: null,
 });
 
+// 超过 5MB 的文件以源代码模式打开并提示（specs/025 FR-2502）；阈值固定，不提供设置项
+const LARGE_FILE_BYTES = 5 * 1024 * 1024;
+const isLargeText = (text) => FindUtils.exceedsBytes(text, LARGE_FILE_BYTES);
+/** 提示条显示的状态：外部修改与恢复提示优先，大文件提示最后 */
+const bannerState = (tab) => tab.externalState || (tab.largeNotice ? 'large-file' : null);
+
 /** bundled 为内置的使用指南（'guide'，只读）或示例文档（'demo'）（specs/013） */
 function docFields(doc, bundled = null) {
   const { body, bom, eol } = DocFormat.split(doc ? doc.content : '');
   const readOnly = bundled === 'guide';
+  const large = !!doc && isLargeText(body);
   return {
     kind: 'doc',
     path: doc ? TabUtils.normalizePath(doc.path) : null,
     untitledNo: doc ? 0 : TabUtils.nextUntitled(tabs.list.map((t) => t.untitledNo)),
     format: { bom, eol },
-    doc: editor.createDoc(body, readOnly),
+    doc: editor.createDoc(body, readOnly, large),
     dirty: false,
     bundled,
     readOnly,
     externalState: null,
+    largeNotice: large,
   };
 }
 
@@ -350,7 +358,7 @@ async function saveTab(tab, as = false) {
   removeSnapshot(tab); // specs/022 US2-2
   tab.externalState = null;
   if (tab === tabs.current) {
-    externalBar.show(null);
+    externalBar.show(bannerState(tab));
     updateTitle();
   }
   syncWatchFiles();
@@ -483,12 +491,14 @@ async function restoreSession() {
 /** 由快照建立恢复的标签：已保存基准为磁盘当前内容，标签显示为未保存（plan 设计要点 4） */
 function recoveredTab(rec) {
   const path = rec.path ? TabUtils.normalizePath(rec.path) : null;
+  const large = isLargeText(rec.content);
   const tab = {
     kind: 'doc',
     path,
     untitledNo: path ? 0 : rec.untitledNo || 1,
     format: { bom: rec.bom, eol: rec.eol },
-    doc: editor.createDoc(rec.content),
+    doc: editor.createDoc(rec.content, false, large),
+    largeNotice: large,
     dirty: true,
     bundled: null,
     readOnly: false,
@@ -659,10 +669,15 @@ function applyExternalReload(tab, content, statusText) {
   const { body, bom, eol } = DocFormat.split(content);
   tab.format = { bom, eol };
   tab.externalState = null;
+  if (!tab.doc.source && isLargeText(body)) {
+    tab.doc.source = true; // 重载后超过 5MB：同样改用源代码模式（FR-2502）
+    tab.largeNotice = true;
+  }
   editor.reloadDoc(tab.doc, body);
   syncDirty(tab);
   if (tab === tabs.current) {
-    externalBar.show(null);
+    externalBar.show(bannerState(tab));
+    updateStatus();
     updateTitle();
     updatePanels();
     if (!findbar.hidden) refreshFind();
@@ -685,9 +700,16 @@ async function reloadCurrentFromDisk() {
 function dismissExternalBar() {
   const tab = tabs.current;
   if (!tab) return;
-  tab.externalState = null;
-  externalBar.show(null);
+  if (tab.externalState) tab.externalState = null;
+  else tab.largeNotice = false;
+  externalBar.show(bannerState(tab));
   if (!isStart()) editor.focus();
+}
+
+/** 大文件提示条“仍切换到即时渲染”（US2-2） */
+function largeFileToLive() {
+  if (editor.isSource()) toggleSourceMode();
+  else dismissExternalBar();
 }
 
 const externalBar = ExternalChange.createBanner({
@@ -697,6 +719,7 @@ const externalBar = ExternalChange.createBanner({
   onDismiss: dismissExternalBar,
   onDiff: diffRecovered,
   onDiscard: discardRecovered,
+  onLive: largeFileToLive,
   saveShortcut: keyLabel('Mod+S'),
 });
 
@@ -714,12 +737,12 @@ function handleFileChanged({ path, kind, content }) {
     applyExternalReload(tab, content, decision.status);
   } else if (decision.action === 'prompt') {
     tab.externalState = decision.externalState;
-    if (tab === tabs.current) externalBar.show(tab.externalState);
+    if (tab === tabs.current) externalBar.show(bannerState(tab));
   } else if (decision.action === 'deleted') {
     editor.markUnsaved(tab.doc);
     syncDirty(tab);
     tab.externalState = decision.externalState;
-    if (tab === tabs.current) externalBar.show(tab.externalState);
+    if (tab === tabs.current) externalBar.show(bannerState(tab));
   }
 }
 
@@ -867,6 +890,11 @@ function updateStatus() {
 }
 
 function toggleSourceMode() {
+  const tab = tabs.current;
+  if (tab?.largeNotice) {
+    tab.largeNotice = false; // 切换过模式即不再提示（US2-2）
+    externalBar.show(bannerState(tab));
+  }
   editor.toggleSource();
   refreshFind();
   updateStatus();
