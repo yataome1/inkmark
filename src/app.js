@@ -1,4 +1,4 @@
-/* global PlatformKeys, FindUtils, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, DefaultEditor, ImageMenu, EditMenu, StatusMessage, ExternalChange, Recovery, HistoryDialog */
+/* global Commands, FileTreeOps, Palette, WorkspaceSearch, PlatformKeys, FindUtils, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, DefaultEditor, ImageMenu, EditMenu, StatusMessage, ExternalChange, Recovery, HistoryDialog */
 'use strict';
 
 const api = window.inkmark;
@@ -634,6 +634,8 @@ function applySidebar() {
   $('#pane-files').classList.toggle('active', tab === 'files');
   $('#pane-favorites').classList.toggle('active', tab === 'favorites');
   $('#pane-outline').classList.toggle('active', tab === 'outline');
+  $('#pane-search').classList.toggle('active', tab === 'search');
+  if (tab === 'search') workspaceSearch.sync();
   if (tab === 'favorites') favorites.render(); // 重新检查路径是否存在
 }
 
@@ -723,6 +725,7 @@ const externalBar = ExternalChange.createBanner({
 });
 
 function handleFileChanged({ path, kind, content }) {
+  if (kind === 'dir-changed') return refreshDir(path); // specs/024 FR-2406
   if (!editor) return;
   const tab = tabs.find(TabUtils.pathKey(path));
   if (!tab || !tab.doc || tab.bundled) return;
@@ -949,7 +952,11 @@ function scrollToHeading(i) {
   editor.scrollToLine(headings[i].line);
 }
 
-// ---------------------------------------------------------------- 文件树（FR-007）
+// ---------------------------------------------------------------- 文件树（FR-007、specs/024 FR-2404–FR-2406）
+
+/** 当前工作区根目录（用户打开时的写法）；Rust 端校验通过后才有值，文件操作只在其中执行 */
+let treeRoot = null;
+const BIN = OS === 'macos' ? '废纸篓' : '回收站';
 
 async function showFolder(folder) {
   const header = $('#folder-name');
@@ -958,10 +965,14 @@ async function showFolder(folder) {
   header.dataset.path = folder;
   header.querySelector('.name').textContent = basename(folder);
   setStar(header.querySelector('.star'), folder);
+  treeRoot = await api.workspaceOpen(folder).catch(() => null);
+  workspaceFiles = [];
+  workspaceSearch.reset();
   const tree = $('#tree');
   tree.replaceChildren();
   await fillDir(tree, folder);
   highlightTreeCurrent();
+  syncWatchDirs();
 }
 
 async function fillDir(ul, dir) {
@@ -982,6 +993,7 @@ async function fillDir(ul, dir) {
       const row = document.createElement('div');
       row.className = 'row';
       row.dataset.path = e.path;
+      row.dataset.dir = e.dir ? '1' : '';
       row.style.paddingLeft = `${14 + depth * 14}px`;
       row.title = e.path;
       const icon = document.createElement('span');
@@ -991,28 +1003,203 @@ async function fillDir(ul, dir) {
       name.className = 'name';
       name.textContent = e.name;
       row.append(icon, name, starButton(e.path, e.dir));
-      row.addEventListener('contextmenu', (ev) => favoriteMenu(ev, e.path, e.dir));
+      treeOps.attachRow(row);
       li.append(row);
       if (e.dir) {
         const sub = document.createElement('ul');
         sub.dataset.depth = depth + 1;
         sub.hidden = true;
         li.append(sub);
-        row.addEventListener('click', async () => {
-          sub.hidden = !sub.hidden;
-          icon.textContent = sub.hidden ? '▸' : '▾';
-          if (!sub.hidden && !sub.childElementCount) {
-            await fillDir(sub, e.path);
-            highlightTreeCurrent();
-          }
-        });
-      } else {
-        row.addEventListener('click', () => openPath(e.path));
       }
       return li;
     }),
   );
 }
+
+const treeRow = (p) =>
+  [...document.querySelectorAll('#tree .row[data-path]')].find((r) => TabUtils.pathKey(r.dataset.path) === TabUtils.pathKey(p));
+
+/** 展开或收起文件夹；展开时才读取子项 */
+async function toggleDir(row, open = !row.classList.contains('open'), sync = true) {
+  const sub = row.nextElementSibling;
+  sub.hidden = !open;
+  row.classList.toggle('open', open);
+  row.querySelector('.icon').textContent = open ? '▾' : '▸';
+  if (open && !sub.childElementCount) {
+    await fillDir(sub, row.dataset.path);
+    highlightTreeCurrent();
+  }
+  if (sync) syncWatchDirs();
+}
+
+/** 文件夹的子列表：根目录为 #tree，其他为该行之后的 ul；不在树中时为 null */
+function dirList(dir) {
+  if (treeRoot && TabUtils.pathKey(dir) === TabUtils.pathKey(treeRoot)) return $('#tree');
+  return treeRow(dir)?.nextElementSibling || null;
+}
+
+let lastWatchedDirs = '';
+/** 监测工作区根目录与已展开的文件夹（FR-2406） */
+function syncWatchDirs() {
+  const dirs = treeRoot ? [treeRoot, ...[...document.querySelectorAll('#tree .row.open')].map((r) => r.dataset.path)] : [];
+  const key = JSON.stringify(dirs);
+  if (key === lastWatchedDirs) return;
+  lastWatchedDirs = key;
+  api.watchDirs(dirs);
+}
+
+const pendingDirs = new Set();
+/**
+ * 重新填充一个文件夹的子列表，保持其下已展开的文件夹与选中行（FR-2406）；pairs 为刚发生的改名、移动，
+ * 用于把展开状态带到新路径。命名框在其中时推迟到命名结束，正在改名的项已不存在时取消改名（边界情况）
+ */
+async function refreshDir(dir, pairs = []) {
+  const ul = dirList(dir);
+  if (!ul) return;
+  const input = document.querySelector('#tree .tree-input');
+  if (input && ul.contains(input)) {
+    const renaming = treeOps.editingRowPath();
+    if (renaming && !(await api.pathInfo([renaming]))[0].exists) {
+      treeOps.cancelEdit();
+    } else {
+      pendingDirs.add(dir);
+      return;
+    }
+  }
+  if (ul !== $('#tree') && ul.hidden) {
+    ul.replaceChildren(); // 收起的文件夹下次展开时重新读取
+    return;
+  }
+  const moved = (p) => pairs.map(([from, to]) => FileTreeOps.mapPath(p, from, to, OS)).find(Boolean) || p;
+  const open = [...ul.querySelectorAll('.row.open')].map((r) => moved(r.dataset.path));
+  const selected = treeOps.selectedPath();
+  await fillDir(ul, dir);
+  for (const p of open) {
+    const row = treeRow(p);
+    if (row && !row.classList.contains('open')) await toggleDir(row, true, false);
+  }
+  if (selected) treeOps.selectPath(moved(selected));
+  highlightTreeCurrent();
+  syncWatchDirs();
+}
+
+/** 改名、移动后（FR-2405）：标签、恢复快照、收藏、最近文件与关闭标签记录随之指向新路径，未保存内容保留 */
+async function applyMoves(pairs) {
+  if (!pairs.length) return;
+  const map = (p) => (p ? pairs.map(([from, to]) => FileTreeOps.mapPath(p, from, to, OS)).find(Boolean) || null : null);
+  for (const tab of tabs.list) {
+    const next = map(tab.path);
+    if (!next) continue;
+    tab.path = TabUtils.normalizePath(next);
+    // 快照记录新路径：清除版本号，否则内容未变时不会重写（specs/022）
+    if (tab.hasSnapshot) {
+      tab.snapshotRev = null;
+      flushSnapshot(tab);
+    }
+  }
+  for (const c of closedTabs) c.path = map(c.path) || c.path;
+  tabs.render();
+  updateTitle();
+  syncWatchFiles();
+  saveSessionSoon();
+  state.settings = await api.setSettings({
+    favorites: state.settings.favorites.map((f) => ({ ...f, path: map(f.path) || f.path })),
+    recent: state.settings.recent.map((p) => map(p) || p),
+  });
+  favorites.render();
+  refreshStars();
+  highlightTreeCurrent();
+}
+
+/** 删除到回收站后（FR-2405）：已打开的对应标签按 specs/018 的“文件已被删除”处理，内容不丢失 */
+function applyRemoved(paths) {
+  for (const tab of tabs.list) {
+    if (tab.path && paths.some((p) => FileTreeOps.under(tab.path, p, OS))) handleFileChanged({ path: tab.path, kind: 'deleted' });
+  }
+}
+
+const errorText = (e) => String(e?.message || e);
+
+const treeOps = FileTreeOps.create({
+  tree: $('#tree'),
+  pane: $('#pane-files'),
+  header: $('#folder-name'),
+  os: OS,
+  root: () => treeRoot,
+  revealLabel: REVEAL_LABEL,
+  activate: (row) => (row.dataset.dir === '1' ? toggleDir(row) : openPath(row.dataset.path)),
+  expand: async (dir) => {
+    const ul = dirList(dir);
+    if (ul && ul !== $('#tree')) await toggleDir(ul.previousElementSibling, true);
+    return ul;
+  },
+  ops: {
+    create: async (dir, name, kind) => {
+      let path;
+      try {
+        path = await api.fsCreate(dir, name, kind);
+      } catch (e) {
+        return errorText(e);
+      }
+      // 命名框关闭之后再刷新
+      setTimeout(async () => {
+        await refreshDir(dir);
+        treeOps.selectPath(path);
+        if (kind === 'file') await openPath(path);
+      });
+      return null;
+    },
+    rename: async (path, name) => {
+      let moved;
+      try {
+        ({ moved } = await api.fsRename(path, name));
+      } catch (e) {
+        return errorText(e);
+      }
+      setTimeout(async () => {
+        await applyMoves(moved);
+        await refreshDir(dirname(path), moved);
+      });
+      return null;
+    },
+    move: async (path, target) => {
+      let moved;
+      try {
+        ({ moved } = await api.fsMove(path, target));
+      } catch (e) {
+        showStatus(`无法移动：${errorText(e)}`);
+        return;
+      }
+      await applyMoves(moved);
+      await refreshDir(dirname(path), moved);
+      await refreshDir(target, moved);
+      if (moved.length) treeOps.selectPath(moved[0][1]);
+    },
+    trash: async (path, dir) => {
+      if (!(await api.confirmTrash(basename(path), dir, BIN))) return;
+      try {
+        const { removed } = await api.fsTrash(path);
+        applyRemoved(removed);
+      } catch (e) {
+        alert(`无法删除：\n${path}\n${errorText(e)}`);
+        return;
+      }
+      await refreshDir(dirname(path));
+    },
+  },
+  favoriteItem: (path, dir) => ({ label: favorites.has(path) ? '从收藏中移除' : '添加到收藏', action: () => favorites.toggle(path, dir) }),
+  reveal: (path) => api.revealPath(path).catch((e) => showStatus(`操作失败：${errorText(e)}`)),
+  copy: (text) =>
+    navigator.clipboard.writeText(text).then(
+      () => showStatus('已复制'),
+      (e) => showStatus(`操作失败：${errorText(e)}`),
+    ),
+  onEditEnd: () => {
+    const dirs = [...pendingDirs];
+    pendingDirs.clear();
+    dirs.forEach((d) => refreshDir(d));
+  },
+});
 
 // ---------------------------------------------------------------- 收藏夹（FR-210..214）
 
@@ -1063,19 +1250,11 @@ function refreshStars() {
   updateFavoriteMenu();
 }
 
-function favoriteMenu(e, path, dir) {
-  e.preventDefault();
-  ContextMenu.show(e.clientX, e.clientY, [
-    { label: favorites.has(path) ? '从收藏中移除' : '添加到收藏', action: () => favorites.toggle(path, dir) },
-  ]);
-}
-
 function updateFavoriteMenu() {
   api.setFavoriteMenu(!!state.path && favorites.has(state.path), !!state.path);
 }
 
 $('#folder-name .star').addEventListener('click', () => favorites.toggle($('#folder-name').dataset.path, true));
-$('#folder-name').addEventListener('contextmenu', (e) => favoriteMenu(e, $('#folder-name').dataset.path, true));
 
 function highlightTreeCurrent() {
   favorites.markCurrent();
@@ -1356,6 +1535,9 @@ const COMMANDS = {
   },
   'open-path': openPath,
   'open-bundled': (name) => openBundled(name),
+  'quick-open': () => openPalette(''),
+  'search-in-folder': openSearch,
+  'command-palette': () => openPalette('>'),
   'open-folder': async () => {
     const folder = await api.openFolderDialog();
     if (!folder) return;
@@ -1502,10 +1684,18 @@ ImageMenu.attach({
 // 表格单元格内可用的行内格式命令（specs/021 FR-2103）
 const CELL_INLINE_FORMATS = new Set(['bold', 'italic', 'underline', 'strike', 'inline-code', 'link']);
 
+/** 命令在当前标签上为何不可用：'start'（起始页不是文档）、'read-only'（只读文档），可用时为 null */
+function commandBlock(cmd) {
+  if (isStart() && (FORMAT[cmd] || DOCUMENT_COMMANDS.has(cmd))) return 'start';
+  if (tabs.current.readOnly && (FORMAT[cmd] || READ_ONLY_BLOCKED.has(cmd))) return 'read-only';
+  return null;
+}
+
 function run(cmd, arg) {
   if (!editor || dialogOpen()) return;
-  if (isStart() && (FORMAT[cmd] || DOCUMENT_COMMANDS.has(cmd))) return;
-  if (tabs.current.readOnly && (FORMAT[cmd] || READ_ONLY_BLOCKED.has(cmd))) return readOnlyHint();
+  const block = commandBlock(cmd);
+  if (block === 'start') return;
+  if (block === 'read-only') return readOnlyHint();
   if (CELL_INLINE_FORMATS.has(cmd) && TableUi.isActive()) {
     TableUi.format(cmd);
   } else if (FORMAT[cmd]) {
@@ -1524,6 +1714,9 @@ const KEYMAP = PlatformKeys.keymap({
   'Mod+N': ['new'],
   'Mod+O': ['open'],
   'Mod+Shift+O': ['open-folder'],
+  'Mod+P': ['quick-open'],
+  'Mod+Shift+P': ['command-palette'],
+  'Mod+Shift+F': ['search-in-folder'],
   'Mod+S': ['save'],
   'Mod+Shift+S': ['save-as'],
   'Mod+Alt+S': ['save-all'],
@@ -1591,6 +1784,188 @@ window.addEventListener(
   },
   true,
 );
+
+// ---------------------------------------------------------------- 快速打开与命令面板（specs/024 FR-2401、FR-2403）
+
+let workspaceFiles = []; // 上次遍历的工作区文件清单 [{ path, rel, mtime }]
+let workspaceScan = null;
+
+/** 后台重新遍历工作区，完成后刷新面板（stale-while-revalidate，plan 设计要点 2） */
+function rescanWorkspace() {
+  if (!treeRoot) {
+    workspaceFiles = [];
+    return;
+  }
+  if (workspaceScan) return;
+  const root = treeRoot;
+  workspaceScan = api
+    .workspaceFiles()
+    .then(({ files }) => {
+      if (root === treeRoot) workspaceFiles = files;
+      palette.refresh();
+    })
+    .catch(() => {})
+    .finally(() => (workspaceScan = null));
+}
+
+const displayRel = (p) => (treeRoot && FileTreeOps.under(p, treeRoot, OS) ? FileTreeOps.relative(p, treeRoot, OS) : p);
+
+/** 候选文件：工作区文件、已打开的标签、最近文件、收藏的文件；内置文档不列入（边界情况） */
+function fileCandidates() {
+  const seen = new Set();
+  const out = [];
+  const add = (path, rel = displayRel(path)) => {
+    const key = TabUtils.pathKey(path);
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ path, name: basename(path), rel });
+  };
+  workspaceFiles.forEach((f) => add(f.path, f.rel));
+  tabs.list.forEach((t) => t.path && !t.bundled && add(t.path));
+  state.settings.recent.forEach((p) => add(p));
+  state.settings.favorites.forEach((f) => !f.dir && add(f.path));
+  return out;
+}
+
+/** 命令面板中的可用状态与菜单一致（menu.rs 的 sync） */
+function paletteEnabled(id) {
+  const [cmd] = id.split(':');
+  if (commandBlock(cmd)) return false;
+  const start = isStart();
+  switch (cmd) {
+    case 'save-all':
+      return tabs.list.some((t) => t.dirty);
+    case 'close-others':
+    case 'next-tab':
+    case 'prev-tab':
+    case 'move-tab':
+    case 'goto-tab':
+      return !start && tabs.list.length > 1;
+    case 'reopen-tab':
+      return closedTabs.length > 0;
+    case 'version-history':
+      return !start && !!tabs.current.path && !tabs.current.bundled;
+    case 'toggle-favorite-current':
+      return !!state.path;
+    case 'close-tab':
+    case 'close-all':
+      return !start;
+    default:
+      return true;
+  }
+}
+
+function runFromPalette(id) {
+  state.settings.paletteRecent = Palette.pushRecent(state.settings.paletteRecent || [], id);
+  api.setSettings({ paletteRecent: state.settings.paletteRecent }).then((s) => (state.settings = s));
+  if (!isStart()) editor.focus();
+  if (id.startsWith('link:')) return api.openLink(id.slice(5));
+  const i = id.indexOf(':');
+  i === -1 ? run(id) : run(id.slice(0, i), id.slice(i + 1));
+}
+
+function paletteItems({ mode, text }) {
+  if (mode === 'headings') {
+    if (isStart()) return [];
+    return Palette.rankHeadings(text, TextUtils.parseHeadings(editor.getValue())).map(({ item: h, nameRanges }) => ({
+      title: h.text || '（空标题）',
+      titleRanges: h.text ? nameRanges : [],
+      hint: `H${h.level}`,
+      run: () => {
+        editor.jumpToLine(h.line);
+        editor.focus();
+      },
+    }));
+  }
+  if (mode === 'commands') {
+    const favorited = !!state.path && favorites.has(state.path);
+    const list = Commands.forOs(OS).map((c) => ({
+      ...c,
+      label: c.id === 'toggle-favorite-current' && favorited ? '取消收藏当前文件' : c.label,
+      enabled: paletteEnabled(c.id),
+    }));
+    return Palette.rankCommands(text, list, state.settings.paletteRecent || []).map(({ item: c, nameRanges }) => ({
+      title: c.label,
+      titleRanges: nameRanges,
+      hint: c.menu,
+      keys: c.keys ? keyLabel(c.keys) : '',
+      disabled: !c.enabled,
+      run: () => runFromPalette(c.id),
+    }));
+  }
+  const open = new Set(tabs.list.filter((t) => t.path).map((t) => TabUtils.pathKey(t.path)));
+  return Palette.rankFiles(text, fileCandidates(), { key: TabUtils.pathKey, open, recent: state.settings.recent }).map(
+    ({ item: f, nameRanges, relRanges }) => ({
+      title: f.name,
+      titleRanges: nameRanges,
+      detail: f.rel,
+      detailRanges: relRanges,
+      hint: open.has(TabUtils.pathKey(f.path)) ? '已打开' : '',
+      run: () => openPath(f.path),
+    }),
+  );
+}
+
+let paletteFocus = null; // 打开面板前的焦点，不执行而关闭时恢复（US1-4）
+const palette = Palette.create({
+  el: $('#palette'),
+  items: paletteItems,
+  empty: ({ mode, text }) =>
+    mode === 'commands'
+      ? '没有匹配的命令'
+      : mode === 'headings'
+        ? '没有匹配的标题'
+        : text
+          ? '没有匹配的文件'
+          : treeRoot
+            ? '输入文件名查找工作区中的文件'
+            : '没有最近打开的文件',
+  restoreFocus: () => {
+    if (paletteFocus && editor.dom.contains(paletteFocus)) editor.focus();
+    else paletteFocus?.focus?.();
+  },
+});
+
+function openPalette(prefix) {
+  if (!palette.isOpen()) paletteFocus = document.activeElement;
+  palette.open(prefix);
+  if (!prefix) rescanWorkspace();
+}
+
+// ---------------------------------------------------------------- 在文件夹中搜索（specs/024 FR-2402）
+
+/** 打开的文件可能尚未成为当前文档：最多等 5 秒，成为当前文档后执行 fn */
+async function whenCurrent(path, fn) {
+  for (let i = 0; i < 100; i++) {
+    if (!tabs.find(TabUtils.pathKey(path))) return;
+    const tab = tabs.current;
+    if (tab?.doc && tab.path && TabUtils.pathKey(tab.path) === TabUtils.pathKey(path)) return fn();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+const workspaceSearch = WorkspaceSearch.create({
+  pane: $('#pane-search'),
+  api,
+  root: () => treeRoot,
+  // 已打开且有未保存修改的文件按编辑区当前内容搜索（US2-5）
+  unsaved: () =>
+    tabs.list
+      .filter((t) => t.path && !t.bundled && t.doc && editor.isDocDirty(t.doc) && treeRoot && FileTreeOps.under(t.path, treeRoot, OS))
+      .map((t) => ({ path: t.path, content: editor.docText(t.doc) })),
+  key: TabUtils.pathKey,
+  basename,
+  relative: displayRel,
+  reveal: (path, line, from, to) => openPath(path).then(() => whenCurrent(path, () => editor.revealRange(line, from, to))),
+  openFolder: () => run('open-folder'),
+  copy: (text) => navigator.clipboard.writeText(text).then(() => showStatus('已复制')),
+});
+
+async function openSearch() {
+  const selected = isStart() ? '' : editor.getSelectionText();
+  await setSidebar({ visible: true, tab: 'search' });
+  workspaceSearch.show(selected && !selected.includes('\n') ? selected : '');
+}
 
 // ---------------------------------------------------------------- 链接、拖放（FR-001/016）
 

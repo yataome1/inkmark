@@ -14,7 +14,7 @@ pub struct Settings {
 
 /// `find`：查找栏的三个选项（specs/025 FR-2504）
 fn defaults() -> Value {
-    json!({ "theme": "system", "recent": [], "sidebar": { "visible": true, "tab": "outline", "width": 260 }, "folder": null, "favorites": [], "tabs": { "paths": [], "active": 0 }, "restoreTabs": true, "imageFolder": null, "zoom": 1, "find": { "caseSensitive": false, "wholeWord": false, "regex": false } })
+    json!({ "theme": "system", "recent": [], "sidebar": { "visible": true, "tab": "outline", "width": 260 }, "folder": null, "favorites": [], "tabs": { "paths": [], "active": 0 }, "restoreTabs": true, "imageFolder": null, "zoom": 1, "paletteRecent": [], "find": { "caseSensitive": false, "wholeWord": false, "regex": false } })
 }
 
 impl Settings {

@@ -15,11 +15,13 @@ const POLL_INTERVAL: Duration = Duration::from_millis(350);
 const MAX_DEBOUNCE: Duration = Duration::from_millis(1000);
 /// 尚未加入监测表的快照缓存上限
 const MAX_RECENT_SNAPSHOTS: usize = 64;
+/// 监测目录超过此数目时每 3 个周期轮询一次目录（specs/024 plan 风险“轮询目录的开销”）
+const MANY_DIRS: usize = 64;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct FileChange {
     pub path: String,
-    /// `"modified"` | `"deleted"`
+    /// `"modified"` | `"deleted"` | `"dir-changed"`（specs/024 FR-2406）
     pub kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,
@@ -55,9 +57,21 @@ struct Entry {
     pending: Option<Pending>,
 }
 
+/// 监测的文件夹（specs/024 FR-2406）：签名只看文件树显示的项的名称与类型
+#[derive(Debug)]
+struct DirEntry {
+    path: String,
+    path_buf: PathBuf,
+    sig: Option<u64>,
+    /// 上一轮看到的新签名，下一轮相同才确认（两轮稳定，约 700ms）
+    pending: Option<Option<u64>>,
+}
+
 struct Inner {
     entries: HashMap<String, Entry>,
     recent_snapshots: HashMap<String, Snapshot>,
+    dirs: HashMap<String, DirEntry>,
+    cycle: u64,
     stopped: bool,
 }
 
@@ -102,6 +116,30 @@ fn hash_bytes(bytes: &[u8]) -> Option<[u8; 32]> {
     crate::sys::sha256(bytes).ok()
 }
 
+/// 键是否等于 prefix 或位于其下
+fn key_under(key: &str, prefix: &str) -> bool {
+    let sep = if cfg!(windows) { '\\' } else { '/' };
+    key == prefix || (key.starts_with(prefix) && key[prefix.len()..].starts_with(sep))
+}
+
+/// 文件夹签名：文件树会显示的项（名称、是否目录）排序后的哈希；读不了时为 None
+fn dir_sig(path: &Path) -> Option<u64> {
+    use std::hash::{Hash, Hasher};
+    let mut items: Vec<(String, bool)> = fs::read_dir(path)
+        .ok()?
+        .filter_map(Result::ok)
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let is_dir = e.file_type().ok()?.is_dir();
+            crate::workspace::visible(&name, is_dir).then_some((name, is_dir))
+        })
+        .collect();
+    items.sort();
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    items.hash(&mut h);
+    Some(h.finish())
+}
+
 impl Watcher {
     pub fn new() -> Self {
         Self {
@@ -109,6 +147,8 @@ impl Watcher {
                 Mutex::new(Inner {
                     entries: HashMap::new(),
                     recent_snapshots: HashMap::new(),
+                    dirs: HashMap::new(),
+                    cycle: 0,
                     stopped: false,
                 }),
                 Condvar::new(),
@@ -177,6 +217,114 @@ impl Watcher {
             );
         }
         cvar.notify_all();
+    }
+
+    /// 同步需要监测的文件夹（specs/024 FR-2406）：工作区根目录与已展开的文件夹
+    pub fn set_dirs(&self, dirs: Vec<String>) {
+        let wanted: HashMap<String, String> = dirs
+            .into_iter()
+            .filter(|d| !d.is_empty())
+            .map(|d| (path_key(&d), d))
+            .collect();
+        let new: Vec<(String, String)> = {
+            let inner = self.shared.0.lock().unwrap();
+            wanted
+                .iter()
+                .filter(|(k, _)| !inner.dirs.contains_key(*k))
+                .map(|(k, p)| (k.clone(), p.clone()))
+                .collect()
+        };
+        let initialized: Vec<_> = new
+            .into_iter()
+            .map(|(k, p)| {
+                let path_buf = PathBuf::from(&p);
+                let sig = dir_sig(&path_buf);
+                (k, p, path_buf, sig)
+            })
+            .collect();
+        let (lock, cvar) = &*self.shared;
+        let mut inner = lock.lock().unwrap();
+        inner.dirs.retain(|k, _| wanted.contains_key(k));
+        for (key, path, path_buf, sig) in initialized {
+            inner.dirs.entry(key).or_insert(DirEntry {
+                path,
+                path_buf,
+                sig,
+                pending: None,
+            });
+        }
+        cvar.notify_all();
+    }
+
+    /// Inkmark 自身改名或移动后（specs/024 FR-2405）：等于旧路径或位于其下的监测项改到新路径，
+    /// 保留基准，不把自身操作报成“已删除”
+    pub fn rename_paths(&self, from: &str, to: &str) {
+        let old = path_key(from);
+        let mut inner = self.shared.0.lock().unwrap();
+        let moved: Vec<String> = inner.entries.keys().filter(|k| key_under(k, &old)).cloned().collect();
+        for key in moved {
+            let Some(mut entry) = inner.entries.remove(&key) else {
+                continue;
+            };
+            let new_path = format!("{to}{}", &entry.path[from.len().min(entry.path.len())..]);
+            entry.path_buf = PathBuf::from(&new_path);
+            entry.path = new_path;
+            entry.pending = None;
+            inner.entries.insert(path_key(&entry.path), entry);
+        }
+        inner.recent_snapshots.retain(|k, _| !key_under(k, &old));
+        inner.dirs.retain(|k, _| !key_under(k, &old));
+    }
+
+    /// Inkmark 自身删除到回收站后（specs/024 FR-2405）：其下的监测项直接记为已删除，不再发事件；
+    /// 之后在原路径重新出现的文件仍按外部修改检测
+    pub fn forget_under(&self, path: &str) {
+        let prefix = path_key(path);
+        let mut inner = self.shared.0.lock().unwrap();
+        for (_, entry) in inner.entries.iter_mut().filter(|(k, _)| key_under(k, &prefix)) {
+            entry.exists = false;
+            entry.known_sig = None;
+            entry.known_hash = None;
+            entry.pending = None;
+        }
+        inner.recent_snapshots.retain(|k, _| !key_under(k, &prefix));
+        inner.dirs.retain(|k, _| !key_under(k, &prefix));
+    }
+
+    /// 轮询监测的文件夹，返回签名稳定变化的 `dir-changed` 事件
+    fn poll_dirs(&self) -> Vec<FileChange> {
+        let dirs: Vec<(String, PathBuf)> = {
+            let mut inner = self.shared.0.lock().unwrap();
+            inner.cycle = inner.cycle.wrapping_add(1);
+            if inner.dirs.len() > MANY_DIRS && !inner.cycle.is_multiple_of(3) {
+                return Vec::new();
+            }
+            inner
+                .dirs
+                .iter()
+                .map(|(k, d)| (k.clone(), d.path_buf.clone()))
+                .collect()
+        };
+        let mut events = Vec::new();
+        for (key, path_buf) in dirs {
+            let sig = dir_sig(&path_buf);
+            let mut inner = self.shared.0.lock().unwrap();
+            let Some(dir) = inner.dirs.get_mut(&key) else { continue };
+            if sig == dir.sig {
+                dir.pending = None;
+            } else if dir.pending == Some(sig) {
+                dir.sig = sig;
+                dir.pending = None;
+                events.push(FileChange {
+                    path: dir.path.clone(),
+                    kind: "dir-changed",
+                    content: None,
+                });
+            } else {
+                dir.pending = Some(sig);
+            }
+        }
+        events
     }
 
     /// 记录 Inkmark 自身读取或保存后的文件快照，防止自身保存误触发外部修改（FR-1804）
@@ -319,10 +467,11 @@ impl Watcher {
                 });
             }
         }
+        events.extend(self.poll_dirs());
         events
     }
 
-    /// 启动后台监测线程：无监测文件时休眠（0% CPU），有文件时每 POLL_INTERVAL 检查一次
+    /// 启动后台监测线程：无监测文件与文件夹时休眠（0% CPU），有文件时每 POLL_INTERVAL 检查一次
     pub fn spawn<F>(&self, on_change: F)
     where
         F: Fn(FileChange) + Send + 'static,
@@ -339,7 +488,7 @@ impl Watcher {
                         if guard.stopped {
                             break;
                         }
-                        if guard.entries.is_empty() {
+                        if guard.entries.is_empty() && guard.dirs.is_empty() {
                             guard = cvar.wait(guard).unwrap();
                             if guard.stopped {
                                 break;
@@ -528,5 +677,86 @@ mod tests {
         fs::write(&f, "modified after close").unwrap();
         assert!(w.poll_once(t0 + Duration::from_millis(350)).is_empty());
         assert!(w.poll_once(t0 + Duration::from_millis(700)).is_empty());
+    }
+
+    #[test]
+    fn reports_dir_changes_after_two_stable_polls() {
+        let d = tmpdir("dirs");
+        fs::create_dir_all(d.join("sub")).unwrap();
+        let w = Watcher::new();
+        w.set_dirs(vec![d.to_string_lossy().into_owned()]);
+        let t0 = Instant::now();
+        assert!(w.poll_once(t0).is_empty());
+        fs::write(d.join("new.md"), "").unwrap();
+        fs::write(d.join("ignored.png"), "").unwrap();
+        assert!(w.poll_once(t0).is_empty(), "第一轮等待确认");
+        let evs = w.poll_once(t0);
+        assert_eq!(evs.len(), 1);
+        assert_eq!(evs[0].kind, "dir-changed");
+        assert!(w.poll_once(t0).is_empty(), "不再重复");
+        fs::write(d.join(".hidden.md"), "").unwrap();
+        fs::write(d.join("new.md"), "changed content").unwrap();
+        fs::write(d.join("x.md.123.tmp"), "").unwrap();
+        assert!(
+            w.poll_once(t0).is_empty() && w.poll_once(t0).is_empty(),
+            "隐藏项、内容变化、临时文件不算"
+        );
+        fs::rename(d.join("sub"), d.join("renamed")).unwrap();
+        w.poll_once(t0);
+        assert_eq!(w.poll_once(t0).len(), 1, "改名");
+        w.set_dirs(vec![]);
+        fs::remove_file(d.join("new.md")).unwrap();
+        assert!(w.poll_once(t0).is_empty() && w.poll_once(t0).is_empty(), "不再监测");
+    }
+
+    #[test]
+    fn rename_paths_keeps_watching_without_false_delete() {
+        let d = tmpdir("rename");
+        fs::create_dir_all(d.join("dir")).unwrap();
+        let f = d.join("dir").join("a.md");
+        fs::write(&f, "hello").unwrap();
+        let w = Watcher::new();
+        w.set_paths(vec![f.to_string_lossy().into_owned()]);
+        let t0 = Instant::now();
+        fs::rename(d.join("dir"), d.join("moved")).unwrap();
+        w.rename_paths(&d.join("dir").to_string_lossy(), &d.join("moved").to_string_lossy());
+        let moved = d.join("moved").join("a.md");
+        let moved_path = moved.to_string_lossy().into_owned();
+        for i in 0..3 {
+            assert!(
+                w.poll_once(t0 + Duration::from_millis(350 * i)).is_empty(),
+                "不报已删除"
+            );
+        }
+        assert!(w.known_hash(&moved_path).is_some(), "基准随之迁移");
+        fs::write(&moved, "hello again").unwrap();
+        w.poll_once(t0 + Duration::from_millis(1400));
+        let evs = w.poll_once(t0 + Duration::from_millis(1750));
+        assert_eq!(evs.len(), 1);
+        assert_eq!(evs[0].path, moved_path, "新路径继续监测");
+    }
+
+    #[test]
+    fn forget_under_suppresses_delete_event_but_detects_recreate() {
+        let d = tmpdir("forget");
+        let f = d.join("a.md");
+        fs::write(&f, "x").unwrap();
+        let path = f.to_string_lossy().into_owned();
+        let w = Watcher::new();
+        w.set_paths(vec![path.clone()]);
+        let t0 = Instant::now();
+        fs::remove_file(&f).unwrap();
+        w.forget_under(&d.to_string_lossy());
+        assert!(w.poll_once(t0).is_empty() && w.poll_once(t0 + Duration::from_millis(350)).is_empty());
+        fs::write(&f, "back").unwrap();
+        w.poll_once(t0 + Duration::from_millis(700));
+        let evs = w.poll_once(t0 + Duration::from_millis(1050));
+        assert_eq!(evs.len(), 1);
+        assert_eq!(evs[0].kind, "modified");
+        assert!(key_under(&path_key(&path), &path_key(&d.to_string_lossy())));
+        assert!(!key_under(
+            &path_key(&format!("{}x", d.to_string_lossy())),
+            &path_key(&d.to_string_lossy())
+        ));
     }
 }
