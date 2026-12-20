@@ -16,10 +16,10 @@
 - [x] T2606 [US1] 转义、空白折叠、“实为纯文本”判定（无结构、`white-space: pre`）、仅一张表格判定、超限（2MB、1 万行）（FR-2602、NFR-2604）
 - [x] T2607 [US1] 图片：网络地址保留；`data:` 与 `file:` 输出占位符并列入 `images`；无地址计为失败；只有图片的 HTML 判为 `image-only`（FR-2603）
 - [x] T2608 [US1] Word `mso-list` 列表、Google 文档外层 `<b style="font-weight:normal">`、等宽字体识别（手写夹具，待真机样本替换）
-- [x] T2609 [US1] `test/html-to-md.test.js`：每条规则、安全清洗、纯文本判定、转义（markdown-it 渲染后文本一致）、往返（`resources/samples` 经 markdown-it 再转回）、超限、夹具对拍（FR-2605）
-- [ ] T2610 [US1] Rust `save_clip_image`：只接受规范化后位于系统临时目录下的图片文件、大小上限 20MB；判定函数单测（宪章 V）
-- [ ] T2611 [US1] `src/platform.js` `saveClipImage`；`src/editor.js` 接入 `tryPasteRich`（Ctrl+V 与右键粘贴两个入口）、行内 / 块级插入、图片保存后一次派发、切换标签取消；`src/app.js` 保存图片回调（FR-2603、FR-2604）
-- [ ] T2612 [US1] `src/index.html` 引入 `html-to-md.js`
+- [x] T2609 [US1] `test/html-to-md.test.js`：每条规则、安全清洗、纯文本判定、转义（markdown-it 渲染后文本一致）、往返（覆盖 spec 范围语法的文档经 markdown-it 再转回；示例文档含脚注、目录、提示块、Mermaid 等不在范围的语法，未直接使用）、超限、夹具对拍（FR-2605）
+- [x] T2610 [US1] Rust `save_clip_image`：只接受规范化后位于系统临时目录下的图片文件、大小上限 20MB；判定函数单测（宪章 V）
+- [x] T2611 [US1] `src/platform.js` `saveClipImage`；`src/editor.js` 接入 `tryPasteRich`（Ctrl+V 与右键粘贴两个入口）、行内 / 块级插入、图片保存后一次派发、切换标签取消；`src/app.js` 保存图片回调（FR-2603、FR-2604）
+- [x] T2612 [US1] `src/index.html` 引入 `html-to-md.js`
 
 ## 阶段 3：用户故事 2 —— 复制为富文本 (P1)
 

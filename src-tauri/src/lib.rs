@@ -708,6 +708,17 @@ fn save_image_from_path(app: AppHandle, src_path: String) -> CmdResult<String> {
     store_image(&app, &name, &std::fs::read(src).map_err(err)?)
 }
 
+/// 富文本粘贴中的本机图片（specs/026 FR-2603）：只接受系统临时目录下的图片，见 fileops::clip_image
+#[tauri::command]
+async fn save_clip_image(app: AppHandle, path: String) -> CmdResult<String> {
+    let src = fileops::clip_image(Path::new(&path), &std::env::temp_dir()).map_err(err)?;
+    let name = src
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    store_image(&app, &name, &std::fs::read(&src).map_err(err)?)
+}
+
 /// 文档中的本地图片：解析（含自动查找）后授权，返回实际路径。只接受图片扩展名。
 #[tauri::command]
 fn allow_image(app: AppHandle, path: String) -> CmdResult<String> {
@@ -989,6 +1000,7 @@ pub fn run() {
             open_default_apps_settings,
             save_image,
             save_image_from_path,
+            save_clip_image,
             allow_image,
             resolve_image,
             image_folder,

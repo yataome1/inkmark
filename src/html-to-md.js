@@ -24,6 +24,7 @@
     /monospace|consolas|courier|menlo|monaco|source code|sf mono|fira (code|mono)|jetbrains|ubuntu mono|roboto mono|inconsolata/i;
   const WORD_CHAR = /[\p{L}\p{N}]/u;
 
+  const kids = (n) => Array.from(n.childNodes || []); // 浏览器中为 NodeList，没有数组方法
   const tagOf = (n) => (n && n.nodeType === 1 ? (n.tagName || '').toUpperCase() : '');
   const attr = (el, name) => (el.getAttribute ? el.getAttribute(name) : null);
   const styleOf = (el) => (attr(el, 'style') || '').toLowerCase();
@@ -157,7 +158,7 @@
   function mediaMd(el, ctx) {
     let src = (attr(el, 'src') || '').trim();
     if (!src) {
-      const source = (el.childNodes || []).find((c) => tagOf(c) === 'SOURCE' && attr(c, 'src'));
+      const source = kids(el).find((c) => tagOf(c) === 'SOURCE' && attr(c, 'src'));
       if (source) src = attr(source, 'src').trim();
     }
     const text = (el.textContent || '').replace(/[\s\u00a0]+/g, ' ').trim();
@@ -320,7 +321,7 @@
   }
 
   function codeLang(pre) {
-    const code = (pre.childNodes || []).find((c) => tagOf(c) === 'CODE');
+    const code = kids(pre).find((c) => tagOf(c) === 'CODE');
     for (const el of [pre, code, pre.parentNode].filter((x) => x && x.nodeType === 1)) {
       const m = /(?:^|\s)(?:language|lang|highlight-source)-([\w#+.-]+)/.exec(attr(el, 'class') || '');
       if (m) return m[1].toLowerCase();
@@ -350,7 +351,7 @@
   function leadingCheckbox(li) {
     let node = li;
     for (let depth = 0; depth < 4 && node; depth++) {
-      const first = (node.childNodes || []).find((c) => (c.nodeType === 3 ? !isBlank(c.nodeValue || '') : c.nodeType === 1));
+      const first = kids(node).find((c) => (c.nodeType === 3 ? !isBlank(c.nodeValue || '') : c.nodeType === 1));
       if (!first || first.nodeType !== 1) return null;
       if (tagOf(first) === 'INPUT') return (attr(first, 'type') || '').toLowerCase() === 'checkbox' ? first : null;
       node = first;
@@ -628,11 +629,9 @@
   function isPreformattedRoot(body) {
     let node = body;
     for (let depth = 0; depth < 6; depth++) {
-      const kids = (node.childNodes || []).filter(
-        (c) => (c.nodeType === 3 && !isBlank(c.nodeValue || '')) || (c.nodeType === 1 && !SKIP.has(tagOf(c))),
-      );
-      if (kids.length !== 1 || kids[0].nodeType !== 1) return false;
-      node = kids[0];
+      const list = kids(node).filter((c) => (c.nodeType === 3 && !isBlank(c.nodeValue || '')) || (c.nodeType === 1 && !SKIP.has(tagOf(c))));
+      if (list.length !== 1 || list[0].nodeType !== 1) return false;
+      node = list[0];
       // 网页中带语言名的代码块仍写为代码块；IDE 复制出的 <pre> 没有语言名
       if (tagOf(node) === 'PRE') return !codeLang(node);
       if (/white-space\s*:\s*pre/.test(styleOf(node))) return true;

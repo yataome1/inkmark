@@ -1879,6 +1879,21 @@ async function insertImage(save, name) {
   }
 }
 
+/** 富文本粘贴中的图片（specs/026 FR-2603）：内嵌数据与临时文件夹中的本机图片保存到图片文件夹，返回插入的地址 */
+async function savePastedImage(img) {
+  if (img.kind === 'data') {
+    const m = /^data:image\/([\w+]+);base64,(.*)$/s.exec(img.src);
+    if (!m) throw new Error('无法读取');
+    const bin = atob(m[2]);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return api.saveImage(`image.${m[1].replace('jpeg', 'jpg')}`, bytes);
+  }
+  const local = img.kind === 'file' ? Render.resolveImage(img.src, null, OS) : null;
+  if (!local?.path) throw new Error('无法读取');
+  return api.saveClipImage(local.path);
+}
+
 async function uploadImages(files) {
   if (tabs.current.readOnly) return readOnlyHint();
   for (const file of files) {
@@ -1936,7 +1951,14 @@ async function quitApp() {
   state.settings = await api.getSettings();
   zoom = TextUtils.normalizeZoom(state.settings.zoom);
   if (zoom !== 1) api.setZoom(zoom);
-  editor = Editor.create(editorEl, { onChange, onPasteImages: uploadImages, imageUrl, onStatus: showStatus, onReadOnly: readOnlyHint });
+  editor = Editor.create(editorEl, {
+    onChange,
+    onPasteImages: uploadImages,
+    savePastedImage,
+    imageUrl,
+    onStatus: showStatus,
+    onReadOnly: readOnlyHint,
+  });
   EditMenu.attach({
     host: editorEl,
     editor: () => editor,

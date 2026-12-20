@@ -20,18 +20,29 @@ function decodeEntities(s) {
   });
 }
 
+/** 与浏览器的 NodeList / HTMLCollection 一样只能按下标与迭代访问，没有数组方法：测试能发现误用 */
+function nodeList(arr) {
+  const list = { length: arr.length, item: (i) => arr[i] ?? null, [Symbol.iterator]: () => arr[Symbol.iterator]() };
+  arr.forEach((n, i) => (list[i] = n));
+  return list;
+}
+
 function makeElement(tagName, attrs = {}) {
+  const kids = [];
   return {
     nodeType: 1,
     tagName: tagName.toUpperCase(),
     attrs,
-    childNodes: [],
+    kids,
     parentNode: null,
+    get childNodes() {
+      return nodeList(kids);
+    },
     get children() {
-      return this.childNodes.filter((n) => n.nodeType === 1);
+      return nodeList(kids.filter((n) => n.nodeType === 1));
     },
     get textContent() {
-      return this.childNodes.map((n) => (n.nodeType === 3 ? n.nodeValue : n.nodeType === 1 ? n.textContent : '')).join('');
+      return kids.map((n) => (n.nodeType === 3 ? n.nodeValue : n.nodeType === 1 ? n.textContent : '')).join('');
     },
     get body() {
       return this.querySelector('body') || this;
@@ -56,7 +67,7 @@ function makeElement(tagName, attrs = {}) {
         }
       };
       walk(this);
-      return out;
+      return out; // 浏览器返回 NodeList；调用方只迭代
     },
   };
 }
@@ -76,7 +87,7 @@ function parseHtml(html) {
   const top = () => stack[stack.length - 1];
   const append = (node) => {
     node.parentNode = top();
-    top().childNodes.push(node);
+    top().kids.push(node);
   };
   const tokenRe =
     /<!--[\s\S]*?-->|<![^>]*>|<\?[^>]*>|<\/([A-Za-z][\w:-]*)\s*>|<([A-Za-z][\w:-]*)((?:"[^"]*"|'[^']*'|[^'">])*?)(\/?)>|([^<]+)|</g;
@@ -110,7 +121,7 @@ function parseHtml(html) {
         const stop = end === -1 ? html.length : end;
         const raw = html.slice(tokenRe.lastIndex, stop);
         if (raw)
-          el.childNodes.push({
+          el.kids.push({
             nodeType: 3,
             nodeValue: el.tagName === 'TEXTAREA' || el.tagName === 'TITLE' ? decodeEntities(raw) : raw,
             parentNode: el,
