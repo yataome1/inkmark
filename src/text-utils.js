@@ -13,9 +13,58 @@
       .trim();
   }
 
-  /** 字数：中日韩按字计，其他按词计；字符：去掉 Markdown 标记后的非空白字符 */
+  const FRONT_MATTER_LIMIT = 65536;
+  const unquote = (v) => v.replace(/^(["'])(.*)\1$/, '$2');
+
+  /**
+   * 文档开头的 YAML（`---` … `---` / `...`）或 TOML（`+++` … `+++`）Front Matter（specs/023 FR-2301）。
+   * 只看前 64KB；没有结束行时返回 null。end 为结束行末尾的位置（不含换行），endLine 为结束行的 0 起始行号。
+   * keys 为第 0 列的 `key:` / `key =` 行数；title 只取第一个 title 行的值并去掉成对引号，不做完整解析。
+   */
+  function frontMatter(text) {
+    const head = text.slice(0, FRONT_MATTER_LIMIT);
+    const nl = head.indexOf('\n');
+    if (nl === -1) return null;
+    const open = head.slice(0, nl).trimEnd();
+    if (open !== '---' && open !== '+++') return null;
+    const lang = open === '---' ? 'yaml' : 'toml';
+    let pos = nl + 1;
+    for (let line = 1; pos <= head.length; line++) {
+      let next = head.indexOf('\n', pos);
+      if (next === -1) {
+        if (head.length < text.length) return null; // 结束行可能被 64KB 截断
+        next = head.length;
+      }
+      const t = head.slice(pos, next).trimEnd();
+      if (lang === 'yaml' ? t === '---' || t === '...' : t === '+++') {
+        const body = head.slice(nl + 1, Math.max(nl + 1, pos - 1));
+        const rows = pos > nl + 1 ? body.split('\n') : [];
+        const keyRe = lang === 'yaml' ? /^[^\s#:-][^:]*:(\s|$)/ : /^[^\s#=[][^=]*=/;
+        const titleRe = lang === 'yaml' ? /^title\s*:\s*(.*)$/ : /^title\s*=\s*(.*)$/;
+        const titleRow = rows.map((r) => titleRe.exec(r.trimEnd())).find(Boolean);
+        return {
+          lang,
+          end: next,
+          endLine: line,
+          body,
+          keys: rows.filter((r) => keyRe.test(r)).length,
+          title: titleRow ? unquote(titleRow[1].trim()) || null : null,
+        };
+      }
+      pos = next + 1;
+    }
+    return null;
+  }
+
+  /** 去掉 Front Matter 后的正文 */
+  const withoutFrontMatter = (markdown) => {
+    const fm = frontMatter(markdown);
+    return fm ? markdown.slice(fm.end) : markdown;
+  };
+
+  /** 字数：中日韩按字计，其他按词计；字符：去掉 Markdown 标记后的非空白字符；不计 Front Matter（FR-2301） */
   function countWords(markdown) {
-    const text = markdown
+    const text = withoutFrontMatter(markdown)
       .split('\n')
       .filter((l) => !FENCE.test(l))
       .map((l) => stripInline(l.replace(/^\s*(#{1,6}\s|>\s?|[-*+]\s(\[[ xX]\]\s)?|\d+[.)]\s|\|)/, '')))
@@ -26,12 +75,13 @@
     return { words: cjk + words, chars: text.replace(/\s/g, '').length };
   }
 
-  /** 解析 ATX 与 Setext 标题，跳过代码围栏；line 为 0 起始行号 */
+  /** 解析 ATX 与 Setext 标题，跳过代码围栏与 Front Matter（FR-2301）；line 为全文的 0 起始行号 */
   function parseHeadings(markdown) {
     const lines = markdown.split('\n');
     const out = [];
     let fence = null;
-    for (let i = 0; i < lines.length; i++) {
+    const fm = frontMatter(markdown);
+    for (let i = fm ? fm.endLine + 1 : 0; i < lines.length; i++) {
       const line = lines[i];
       const f = line.match(FENCE);
       if (f) {
@@ -121,6 +171,7 @@
   }
 
   const api = {
+    frontMatter,
     countWords,
     parseHeadings,
     normalizeZoom,
