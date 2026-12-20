@@ -512,8 +512,6 @@
     if (cell.marks?.length) applyCellMarks(td, cell.marks);
   }
 
-  const escapeCell = (text) => text.replace(/\r?\n/g, ' ').replace(/(^|[^\\])\|/g, '$1\\|');
-
   class TableWidget extends WidgetType {
     constructor(source, model) {
       super();
@@ -533,7 +531,14 @@
     }
     showCell(td, cell) {
       if (document.activeElement === td) {
-        if (td.textContent !== cell.text) td.textContent = cell.text;
+        // 正在编辑：只差首尾空白时不动编辑框；确实不同（如撤销）时重设，光标尽量留在原位置
+        if (root.TableUtils.sameCellText(td.textContent, cell.text)) return;
+        const sel = getSelection();
+        let at = 0;
+        if (sel.rangeCount && sel.focusNode === td) at = sel.focusOffset ? td.textContent.length : 0;
+        else if (sel.rangeCount && td.contains(sel.focusNode)) at = sel.focusOffset;
+        td.textContent = cell.text;
+        if (td.firstChild) sel.collapse(td.firstChild, Math.min(at, cell.text.length));
       } else {
         paintCell(td, cell);
       }
@@ -571,8 +576,8 @@
       const commit = (td) => {
         const cell = cellOf(td);
         if (!cell) return;
-        const text = escapeCell(td.textContent);
-        if (text === cell.text) return;
+        if (root.TableUtils.sameCellText(td.textContent, cell.text)) return;
+        const text = root.TableUtils.cellSource(td.textContent).trim();
         // FR-602：只替换这个单元格的源码，其他单元格的空格排版不动
         const changes =
           cell.gapFrom === undefined

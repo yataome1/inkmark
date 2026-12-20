@@ -25,6 +25,15 @@
     return cells;
   }
 
+  /** 单元格编辑框中的文字写回源码的形式：换行变空格，未转义的 | 加反斜杠 */
+  const cellSource = (text) => text.replace(/\r?\n/g, ' ').replace(/(^|[^\\])\|/g, '$1\\|');
+
+  /**
+   * 编辑框中的文字与源码单元格是否一致。源码按 splitRow 去掉首尾空白，比较时同样忽略：
+   * 否则删到或输入到末尾空格时会判为不同而重设编辑框，光标跳到开头。
+   */
+  const sameCellText = (shown, text) => cellSource(shown).trim() === text;
+
   function alignOf(cell) {
     const left = cell.startsWith(':');
     const right = cell.endsWith(':');
@@ -121,6 +130,8 @@
     setAlign,
     resize,
     createTable,
+    cellSource,
+    sameCellText,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TableUtils = api;

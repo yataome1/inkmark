@@ -111,3 +111,15 @@ test('createTable: 空表格是合法 GFM', () => {
   assert.equal(text, '|     |     |\n| --- | --- |\n|     |     |\n|     |     |');
   assert.equal(T.parseTable(text).rows.length, 3);
 });
+
+test('sameCellText: 只差首尾空白视为相同（编辑单元格时光标不跳到开头）', () => {
+  const { sameCellText, cellSource } = require('../src/table-utils');
+  assert.equal(sameCellText('✅ / ', '✅ /'), true); // 删掉末尾的 ⏳ 后留下空格
+  assert.equal(sameCellText('abc ', 'abc'), true); // 末尾输入空格
+  assert.equal(sameCellText(' abc', 'abc'), true);
+  assert.equal(sameCellText('a|b', 'a\\|b'), true); // 写回时 | 会转义
+  assert.equal(sameCellText('a\nb', 'a b'), true);
+  assert.equal(sameCellText('abc d', 'abc'), false);
+  assert.equal(sameCellText('', 'abc'), false);
+  assert.equal(cellSource('a|b\\|c\r\nd'), 'a\\|b\\|c d');
+});
