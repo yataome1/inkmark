@@ -6,6 +6,7 @@ mod history;
 mod menu;
 mod pdf;
 mod recovery;
+mod registry;
 mod settings;
 mod sys;
 mod watcher;
