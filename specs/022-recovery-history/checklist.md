@@ -1,6 +1,6 @@
 # 验收检查：崩溃恢复与本地版本历史
 
-**版本**: `022-recovery-history`（基于 `v0.13.2`，提交 `882d6b6`） | **日期**: 2026-12-20 | **环境**: macOS 27.2（Apple Silicon，`tauri dev` 调试构建，WebKit）；Windows 未实测
+**版本**: `022-recovery-history`（基于 `v0.13.2`，提交 `d5340ef`） | **日期**: 2026-12-20 | **环境**: macOS 27.2（Apple Silicon，`tauri dev` 调试构建，WebKit）；Windows 未实测
 
 **说明**：本机的自动化工具没有“辅助功能”权限，无法向 Inkmark 窗口发送按键与点击，因此需要输入文字或点击菜单、按钮的场景只能由单元测试覆盖，桌面端操作标为“待手动验证”。下表“桌面实测”只包括不需要输入就能触发的路径：外部修改、外部删除、`kill -9` 强制结束后重启，以及手工放置的快照文件（格式与程序写入的相同）。实测使用独立的 `HOME`，没有读写用户自己的设置与数据。
 
@@ -16,7 +16,7 @@
 | US2-3 快照写入失败只提示一次 | 待手动验证 | ⏳ | 按错误文本去重；未构造磁盘写满环境 |
 | US3-1 版本历史列表（时间、来源、大小，最新在前） | 单元 + 浏览器预览 | ✅ / ⏳ | `history::tests::records_lists_and_reads_newest_first`；对话框排版在浏览器预览（桩数据）中核对；从菜单打开待手动验证 |
 | US3-2 差异（新增、删除行标色）与全文切换 | 单元 + 浏览器预览 | ✅ | `line-diff.test.js`（最短编辑、随机往返、超过上限、折叠）；预览中核对标色与切换 |
-| US3-3 恢复此版本为一步可撤销编辑，不写盘 | 待手动验证 | ⏳ | `editor.replaceDoc` 用 `isolateHistory` 包裹；需要点击 |
+| US3-3 恢复此版本为一步可撤销编辑，不写盘 | 待手动验证 | ⏳ | `editor.replaceDoc` 用 `isolateHistory` 包裹，只替换正文、不改标签格式（评审修正），撤回后标签变干净；需要点击 |
 | US3-4 外部修改重新加载前的内容记入历史 | 桌面实测 | ✅ | 外部程序改写干净标签的文件后，历史中出现来源为 `external` 的版本，正文为重载前的磁盘内容（保留 CRLF，大小 29 字节） |
 | US3-5 提示条“重新加载”放弃的编辑记入历史 | 待手动验证 | ⏳ | 需要先输入再点击 |
 | US3-6 复制全文 | 待手动验证 | ⏳ | |
@@ -38,10 +38,10 @@
 ## 自动化检查汇总
 
 - `npm run lint`（ESLint + Prettier）：✅ 通过
-- `npm test`：✅ 118 / 118 通过（新增 `test/line-diff.test.js`、`test/recovery.test.js`，扩充 `test/external-change.test.js`）
+- `npm test`：✅ 121 / 121 通过（新增 `test/line-diff.test.js`、`test/recovery.test.js`、`test/history-dialog.test.js`，扩充 `test/external-change.test.js`）
 - `cargo fmt --check`：✅ 通过
 - `cargo clippy --all-targets -- -D warnings`：✅ 通过（macOS）
-- `cargo test`：✅ 40 / 40 通过（新增 `recovery::tests` 4 个、`history::tests` 7 个、`watcher::tests::known_hash_follows_reads_saves_and_reloads`）
+- `cargo test`：✅ 42 / 42 通过（新增 `recovery::tests` 4 个、`history::tests` 8 个（含索引读取失败不丢历史）、`tests::save_records_history_before_returning_in_save_order`、`watcher::tests::known_hash_follows_reads_saves_and_reloads`）
 
 ## 使用指南
 
