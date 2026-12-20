@@ -49,6 +49,7 @@ src/edit-menu.js               改：带快捷键的项改为 keysOf(id)；剪�
 src/file-tree-ops.js           改：F2 / Delete 改为 keysOf('tree-rename') / keysOf('tree-delete')
 src/find.js（或 app.js）         改：查找选项按钮的提示文字取 keysOf
 src/index.html                 改：加载 registry.js，去掉 shortcuts.js、commands.js
+src/tabs.js、src/external-change.js 改：快捷键提示文字使用时再取（登记表载入之后）
 src-tauri/src/menu.rs          改：item(id) 从登记表取文字与快捷键；删除 MAC_KEYS；macOS 例外取自记录
 src-tauri/src/registry.rs      新：include_str! + serde_json 解析（OnceLock），按 id 与平台查询（`find`）
 test/registry.test.js          新：FR-2705 的全部检查、派生结果测试；检查函数在 test/helpers/registry-check.js（不随包分发）
