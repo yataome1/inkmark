@@ -50,12 +50,14 @@ src/file-tree-ops.js           改：F2 / Delete 改为 keysOf('tree-rename') / 
 src/find.js（或 app.js）         改：查找选项按钮的提示文字取 keysOf
 src/index.html                 改：加载 registry.js，去掉 shortcuts.js、commands.js
 src-tauri/src/menu.rs          改：item(id) 从登记表取文字与快捷键；删除 MAC_KEYS；macOS 例外取自记录
-src-tauri/src/registry.rs      新：include_str! + serde_json 解析（OnceLock），按 id 与平台查询
-test/registry.test.js          新：FR-2705 的全部检查、派生结果测试
+src-tauri/src/registry.rs      新：include_str! + serde_json 解析（OnceLock），按 id 与平台查询（`find`）
+test/registry.test.js          新：FR-2705 的全部检查、派生结果测试；检查函数在 test/helpers/registry-check.js（不随包分发）
+test/helpers/registry.js       新：Node 中加载登记表
+test/helpers/command-snapshot.js 新：计算前端快照（重构前读旧代码，重构后读登记表）
 test/command-snapshot.test.js  新：NFR-2701 快照对比
 test/fixtures/command-snapshot.json  新：重构前生成的前端快照（两平台）
 src-tauri/src/snapshots/menu-{macos,windows}.txt  新：重构前生成的菜单快照
-test/shortcuts.test.js、test/commands.test.js  删或并入 registry.test.js
+test/shortcuts.test.js、test/commands.test.js  删，检查并入 registry.test.js；test/guide.test.js 的菜单文字改为也取自登记表
 scripts/command-snapshot.mjs   新：生成前端快照（只在重构前运行一次，之后用于再生成比较）
 AGENTS.md §3                   改：快捷键条款（FR-2707）
 .specify/memory/design-system.md  改：命令面板、查找选项提示中“快捷键”的来源说明（FR-2707）
@@ -121,7 +123,7 @@ Registry.load(table); // 填入 PlatformKeys 的 MAC，生成 KEYMAP 等
 - `fetch` 读同源静态文件，`connect-src 'self'` 已允许，不改 CSP。若读取失败（只可能是打包缺文件），启动报错显示在现有的错误提示中，CI 的快照测试保证文件存在。
 - 不使用同步 XHR，也不经 IPC 传登记表：前者已不推荐，后者多一次往返且要新增命令。
 - **先后顺序**：`Registry.load` 之前 `PlatformKeys` 的 macOS 例外表为空，因此顶层代码不得在启动前展开按键。合并后的代码中只有 `FileTreeOps.create`（`app.js` 顶层调用）在创建时计算 `forOs('F2')`、`forOs('Delete')`，改为按键时由 `keysOf` 取得；其余顶层调用（`Mod+N`、`Mod+W`、`Mod+S` 的提示文字）没有 macOS 例外，结果不变。
-- **Node 中**：`registry.js` 被 `require` 时自动读取同目录的 `commands.json` 并填入 `PlatformKeys`，测试与 `edit-menu.js` 等模块不需要另行加载。
+- **Node 中**：与 `src/` 其他模块一样不使用 `require`，测试经 `test/helpers/registry.js` 加载登记表（设置全局 `PlatformKeys`、`Registry` 并调用 `load`），与浏览器中的启动过程相同。
 
 ### 3. 各列表的派生（FR-2702、FR-2703）
 
@@ -210,7 +212,7 @@ fn item<R: Runtime>(app: &AppHandle<R>, id: &str) -> tauri::Result<MenuItem<R>> 
 
 - **Node**：`registry.test.js`（要点 4 的全部检查；`each`、多快捷键、`order`、`list.label` 的派生；参数转数字）；`command-snapshot.test.js`（与固件逐项相等）；`platform-keys.test.js` 改为先 `setMac(Registry.macExceptions())`。
 - **Rust**：`registry.rs`（解析、按平台取值、例外替换、未登记 id 返回错误）；`menu.rs`（`spec()` 与快照文件相等，两平台各在 CI 上跑）。
-- **SC-001**：在测试中构造一份临时登记表（复制 `commands.json` 再加一条带快捷键与 macOS 例外的测试命令），断言 `keymap`、`shortcutGroups`、`paletteCommands` 都包含它、macOS 按键正确；Rust 侧同样用临时表构造 `spec()` 断言菜单含该项。不改其他文件。
+- **SC-001**：在测试中构造一份临时登记表（复制 `commands.json` 再加一条带快捷键与 macOS 例外的测试命令），断言 `keymap`、`shortcutGroups`、`paletteCommands` 都包含它、macOS 按键正确；Rust 侧用临时表按 id 生成菜单项，断言两平台的文字与快捷键正确。菜单项在菜单中的位置仍由 `menu.rs` 编排（FR-2706），新命令在 `menu.rs` 中只写一处 `i("id")`，不写文字与快捷键。
 - **SC-003**：测试中分别注入重复按键、未实现命令、冲突的 macOS 例外，断言校验函数返回的错误列出具体 id 与平台。
 - **SC-004**：在临时 Git 仓库中，从同一提交切两个分支，各在不同菜单分组中插入一条记录，合并无冲突（脚本化为 `test/registry.test.js` 中的一条测试，使用系统 `git`，CI 两平台都有）。
 - **手动**：两个平台对照快照按全部快捷键；菜单显示文字截图对比；命令面板与“键盘快捷键”对话框目视检查。
@@ -242,7 +244,7 @@ fn item<R: Runtime>(app: &AppHandle<R>, id: &str) -> tauri::Result<MenuItem<R>> 
 | `menu.rs` 拆出 `spec()` 的整理本身改变菜单 | 整理在快照生成之前完成，所以用 `commands.test.js` 的解析结果与 macOS 实机截图验证整理前后一致；整理单独提交 |
 | Windows 快照只能在 CI 生成 | 快照缺失时测试打印完整内容并失败，从 CI 日志取回；提交前在 checklist 记录来源运行号 |
 | 参数类型：KEYMAP 传数字、菜单与命令面板传字符串 | 派生 KEYMAP 时把纯数字参数转数字，与现状一致；快照比较参数类型 |
-| `fetch` 读取失败导致启动后无快捷键 | 只可能是打包遗漏。`frontendDist` 为 `../src`，`commands.json` 与其他前端文件一样嵌入可执行文件，产物中没有单独的文件可查（实施时调整：不在 CI 打包步骤中检查）；改为 Node 测试断言 `app.js` 读取的路径在 `src/` 中存在，Rust 的 `include_str!` 在编译期要求同一文件存在；失败时显示错误而不是静默 |
+| `fetch` 读取失败导致启动后无快捷键 | 只可能是打包遗漏。`frontendDist` 为 `../src`，`commands.json` 与其他前端文件一样嵌入可执行文件，产物中没有单独的文件可查（实施时调整：不在 CI 打包步骤中检查）；改为 Node 测试断言 `app.js` 读取的路径在 `src/` 中存在，Rust 的 `include_str!` 在编译期要求同一文件存在；读取失败时启动中止（与 `getSettings` 失败相同），不会以缺少快捷键的状态静默运行 |
 | 与进行中的其他分支冲突 | 本规格在 026 合并后立即实现；实现期间若有其他分支新增命令，合并时把它们的登记迁移到 `commands.json` |
 
 ## 与 026 的关系
