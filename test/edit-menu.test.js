@@ -50,6 +50,15 @@ test('菜单项的快捷键与键盘快捷键一致', () => {
   assert.equal(shortcuts['表格'], 'Mod+T');
 });
 
+test('插入 ▸ 末尾列出 5 种提示块（specs/023 FR-2304）', () => {
+  const insert = editorItems(base).find((i) => i.label === '插入');
+  assert.equal(labels(insert.children), '表格,代码块,公式块,水平分割线,-,提示块：注意,提示块：提示,提示块：重要,提示块：警告,提示块：当心');
+  assert.deepEqual(
+    insert.children.slice(-5).map((i) => i.command),
+    ['alert:note', 'alert:tip', 'alert:important', 'alert:warning', 'alert:caution'],
+  );
+});
+
 test('输入框', () => {
   assert.equal(labels(inputItems({ hasSelection: false, readOnly: false })), '撤销,-,剪切(x),复制(x),粘贴,-,全选');
   assert.equal(labels(inputItems({ hasSelection: true, readOnly: true })), '撤销(x),-,剪切(x),复制,粘贴(x),-,全选');

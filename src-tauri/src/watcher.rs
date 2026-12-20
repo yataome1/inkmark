@@ -201,6 +201,16 @@ impl Watcher {
         }
     }
 
+    /// 最近一次读取、保存或外部重载时该路径的磁盘内容哈希；未知时为 None（specs/022 快照的 diskHash）
+    pub fn known_hash(&self, path: &str) -> Option<[u8; 32]> {
+        let key = path_key(path);
+        let inner = self.shared.0.lock().unwrap();
+        match inner.entries.get(&key) {
+            Some(entry) => entry.known_hash,
+            None => inner.recent_snapshots.get(&key).map(|s| s.hash),
+        }
+    }
+
     /// 执行一次全量检测并推进防抖状态机；返回本次确认的变化事件
     pub fn poll_once(&self, now: Instant) -> Vec<FileChange> {
         let keys: Vec<(String, PathBuf)> = {
@@ -480,6 +490,27 @@ mod tests {
         assert_eq!(evs.len(), 1);
         assert_eq!(evs[0].kind, "modified");
         assert_eq!(evs[0].content.as_deref(), Some("recreated content"));
+    }
+
+    #[test]
+    fn known_hash_follows_reads_saves_and_reloads() {
+        let d = tmpdir("known");
+        let f = d.join("known.md");
+        fs::write(&f, "v1").unwrap();
+        let path = f.to_string_lossy().into_owned();
+
+        let w = Watcher::new();
+        assert_eq!(w.known_hash(&path), None);
+        w.record_snapshot(&path, b"v1");
+        assert_eq!(w.known_hash(&path), hash_bytes(b"v1"));
+        w.set_paths(vec![path.clone()]);
+        assert_eq!(w.known_hash(&path), hash_bytes(b"v1"));
+
+        let t0 = Instant::now();
+        fs::write(&f, "v2 external").unwrap();
+        let _ = w.poll_once(t0 + Duration::from_millis(350));
+        assert_eq!(w.poll_once(t0 + Duration::from_millis(700)).len(), 1);
+        assert_eq!(w.known_hash(&path), hash_bytes(b"v2 external"));
     }
 
     #[test]

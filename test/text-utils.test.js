@@ -91,3 +91,82 @@ test('路径：macOS 只以 / 分隔', () => {
   assert.ok(!T.isAbsolutePath('C:\\a', os));
   assert.equal(T.fileUrl('/Users/a b/中.png', os), 'file:///Users/a%20b/%E4%B8%AD.png');
 });
+
+// ---------------------------------------------------------------- Front Matter（specs/023 FR-2301、FR-2302）
+
+const { frontMatter } = T;
+
+test('frontMatter: YAML 以 --- 或 ... 结束', () => {
+  const fm = frontMatter('---\ntitle: 你好\ndate: 2026-01-01\ntags:\n  - a\n---\n\n# 正文');
+  assert.equal(fm.lang, 'yaml');
+  assert.equal(fm.endLine, 5);
+  assert.equal(fm.end, '---\ntitle: 你好\ndate: 2026-01-01\ntags:\n  - a\n---'.length);
+  assert.equal(fm.keys, 3);
+  assert.equal(fm.title, '你好');
+  assert.equal(frontMatter('---\na: 1\n...\n正文').endLine, 2);
+});
+
+test('frontMatter: TOML 用 +++ 包围', () => {
+  const fm = frontMatter("+++\ntitle = 'Hugo'\n[params]\nx = 1\n+++\n");
+  assert.equal(fm.lang, 'toml');
+  assert.equal(fm.keys, 2);
+  assert.equal(fm.title, 'Hugo');
+  assert.equal(frontMatter('+++\na = 1\n---\n'), null);
+});
+
+test('frontMatter: 不识别的情况', () => {
+  assert.equal(frontMatter('---\ntitle: a\n'), null); // 无结束标记
+  assert.equal(frontMatter('\n---\na: 1\n---\n'), null); // 第一行前有空行
+  assert.equal(frontMatter('# 标题\n\n---\na\n---\n'), null); // 中间的 ---
+  assert.equal(frontMatter('----\na: 1\n----\n'), null);
+  assert.equal(frontMatter('---'), null);
+});
+
+test('frontMatter: 空区段、行尾空白、带引号与不带引号的 title', () => {
+  assert.deepEqual(frontMatter('---\n---\n'), { lang: 'yaml', end: 7, endLine: 1, body: '', keys: 0, title: null });
+  assert.equal(frontMatter('---  \ntitle: "A: B"\n---  \n').title, 'A: B');
+  assert.equal(frontMatter('---\ntitle: 不带引号\n---').title, '不带引号');
+  assert.equal(frontMatter('---\nname: x\n---').title, null);
+  assert.equal(frontMatter('---\ntitle: [坏 YAML\n---').title, '[坏 YAML'); // 语法错误不报错
+});
+
+test('frontMatter: 只看前 64KB', () => {
+  const long = 'a: b\n'.repeat(14000); // 约 70KB
+  assert.equal(frontMatter(`---\n${long}---\n`), null);
+  assert.ok(frontMatter(`---\n${'a: b\n'.repeat(1000)}---\n`));
+});
+
+test('parseHeadings、countWords: 跳过 Front Matter，行号为全文行号', () => {
+  const md = '---\ntitle: 很多字\nsub\n---\n# 正文\n文字';
+  assert.deepEqual(parseHeadings(md), [{ level: 1, text: '正文', line: 4 }]);
+  assert.deepEqual(countWords(md), countWords('\n# 正文\n文字'));
+  assert.deepEqual(parseHeadings('---\n标题\n==='), [{ level: 1, text: '标题', line: 1 }]); // 无结束行：保持原样
+});
+
+test('frontMatter: title 去掉行尾注释与引号（YAML、TOML）', () => {
+  assert.equal(frontMatter('+++\ntitle = "A" # 注释\n+++').title, 'A');
+  assert.equal(frontMatter('---\ntitle: A # 注释\n---').title, 'A');
+  assert.equal(frontMatter("---\ntitle: 'A # 不是注释'\n---").title, 'A # 不是注释');
+  assert.equal(frontMatter('---\ntitle: C#\n---').title, 'C#');
+});
+
+test('matchHeading: 按行号对应；行号对不上时按同文字序号，数目不一致则放弃（FR-2307）', () => {
+  const { matchHeading } = T;
+  const rendered = [
+    { text: 'foo', slug: 'foo', line: 4 },
+    { text: 'foo', slug: 'foo-1', line: 6 },
+  ];
+  const outline = [
+    { level: 1, text: 'foo', line: 4 },
+    { level: 1, text: 'foo', line: 6 },
+  ];
+  assert.equal(matchHeading(outline, rendered, outline[1]).slug, 'foo-1');
+  const shifted = [
+    { level: 1, text: 'foo', line: 5 },
+    { level: 1, text: 'foo', line: 7 },
+  ];
+  assert.equal(matchHeading(shifted, rendered, shifted[1]).slug, 'foo-1');
+  // 公式块中的“# foo”被大纲误认为标题：数目不一致，不复制
+  const extra = [{ level: 1, text: 'foo', line: 1 }, ...shifted];
+  assert.equal(matchHeading(extra, rendered, extra[2]), null);
+});

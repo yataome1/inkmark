@@ -66,6 +66,23 @@ graph LR
 
 ![Inkmark 图标](assets/inkmark.png)
 
+## 提示块
+
+> [!NOTE]
+> 注意：引用块第一行写 `[!NOTE]` 就是提示块，与 GitHub 写法相同。
+
+> [!TIP]
+> 按住 Ctrl 单击 [表格](#表格) 跳到上面的表格一节（Mac 上为 ⌘），标题锚点与 GitHub 一致。
+
+> [!IMPORTANT]
+> 重要：右键“插入”中可以直接插入五种提示块。
+
+> [!WARNING]
+> 警告：类型写错时按普通引用块显示。
+
+> [!CAUTION]
+> 当心：提示块只改变显示，文件内容保持原样。
+
 ## 脚注
 
 Inkmark 使用 CodeMirror 作为编辑内核[^1]。

@@ -1,5 +1,5 @@
 // CodeMirror 6 编辑器（FR-601）：编辑状态即 Markdown 原文，换行统一为 LF（BOM、换行符由 doc-format.js 处理）。
-/* global CM, LivePreview, Finder, TableUtils, PasteTable, CellFormat, Scrollbar */
+/* global CM, LivePreview, Finder, TableUtils, PasteTable, CellFormat, Scrollbar, TextUtils */
 'use strict';
 
 (function (root) {
@@ -167,6 +167,7 @@
     'math-block': () => insertBlock(view, '$$\n', '\n$$'),
     table: ({ rows, cols } = { rows: 3, cols: 3 }) => insertBlock(view, TableUtils.formatTable(TableUtils.createTable(rows, cols)), ''),
     line: () => insertBlock(view, '---', ''),
+    alert: (type) => insertBlock(view, `> [!${type.toUpperCase()}]\n> `, ''), // specs/023 FR-2304
   });
 
   // ---------------------------------------------------------------- 专注 / 打字机（FR-008）
@@ -234,10 +235,29 @@
     );
   }
 
+  // ---------------------------------------------------------------- Front Matter 重新解析（specs/023 research.md）
+
+  const FRONT_MATTER_LIMIT = 65536;
+  const markdownLang = () => markdown({ base: markdownLanguage, extensions: LivePreview.syntax });
+
+  /** Front Matter 由无变有时，lezer 会复用开头旧的分隔线片段；在同一事务中重新配置语言，从头解析 */
+  const frontMatterReparse = (langConf) =>
+    EditorState.transactionExtender.of((tr) => {
+      if (!tr.docChanged) return null;
+      let near = false;
+      tr.changes.iterChangedRanges((fromA) => {
+        if (fromA < FRONT_MATTER_LIMIT) near = true;
+      });
+      if (!near || !/^(---|\+\+\+)\s*$/.test(tr.newDoc.line(1).text)) return null;
+      const has = (doc) => !!TextUtils.frontMatter(doc.sliceString(0, FRONT_MATTER_LIMIT + 1));
+      return has(tr.startState.doc) || !has(tr.newDoc) ? null : { effects: langConf.reconfigure(markdownLang()) };
+    });
+
   function create(parent, { onChange, onPasteImages, imageUrl, onStatus, onReadOnly }) {
     // 源代码模式移除即时渲染，文本与选区不变（FR-607）
     const previewFor = (isSource) => (isSource ? [] : LivePreview.extension({ imageUrl }));
     const mode = new Compartment();
+    const langConf = new Compartment();
     const focusConf = new Compartment();
     const typewriterConf = new Compartment();
     let focusOn = false;
@@ -265,15 +285,23 @@
       return false;
     }
 
+    // 打开时光标放在 Front Matter 之后，属性块默认收起（specs/023 US1-1）
+    const initialCaret = (doc) => {
+      const fm = TextUtils.frontMatter(doc);
+      return fm ? EditorSelection.cursor(Math.min(fm.end + 1, doc.length)) : undefined;
+    };
+
     const newState = (doc, readOnly, source = false) =>
       EditorState.create({
         doc,
+        selection: initialCaret(doc),
         extensions: [
           // 只读文档（specs/013 FR-1304）：changeFilter 兜底拦截菜单命令等直接派发的修改
           readOnly ? [EditorState.readOnly.of(true), EditorState.changeFilter.of(() => false)] : [],
           history({ newGroupDelay: 500 }), // FR-603
           keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
-          markdown({ base: markdownLanguage, extensions: LivePreview.syntax }),
+          langConf.of(markdownLang()),
+          frontMatterReparse(langConf),
           EditorView.lineWrapping,
           placeholder('开始写作…'),
           mode.of(previewFor(source)),
@@ -382,6 +410,17 @@
       markSaved(doc = current) {
         doc.saved = docOf(doc);
       },
+      /** 文档内容的版本：CodeMirror 的 Text 不可变，内容未变时为同一对象（specs/022 快照去重） */
+      docRevision: (doc) => docOf(doc),
+      /** 以 text 为已保存基准（specs/022：恢复的标签以磁盘当前内容为基准）；null 表示始终未保存 */
+      setSavedText(doc, text) {
+        doc.saved = text === null ? null : EditorState.create({ doc: text }).doc;
+      },
+      /** 当前文档整篇替换为 text：一步可撤销的编辑，不改变已保存基准（specs/022 恢复此版本） */
+      replaceDoc(text) {
+        const head = Math.min(view.state.selection.main.head, text.length);
+        isolated(view, () => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, selection: { anchor: head } }));
+      },
       /** 外部删除时标记为未保存，保留当前编辑内容（FR-1808） */
       markUnsaved(doc = current) {
         doc.saved = null;
@@ -465,6 +504,13 @@
       scrollToLine(line) {
         const { from } = view.state.doc.line(Math.min(line + 1, view.state.doc.lines));
         LivePreview.jumpTo(view, from);
+      },
+      /** 滚动到第 line 行（0 起始）并把光标放到行首（specs/023 FR-2306） */
+      jumpToLine(line) {
+        const { from } = view.state.doc.line(Math.min(line + 1, view.state.doc.lines));
+        view.dispatch({ selection: EditorSelection.cursor(from) });
+        LivePreview.jumpTo(view, from);
+        view.focus();
       },
       focus: () => view.focus(),
     };

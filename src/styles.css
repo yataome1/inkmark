@@ -12,6 +12,14 @@
   --font-mono: Consolas, 'Microsoft YaHei', monospace;
   --code-bg: #f3f4f6;
   --mark-bg: #fff3a3;
+  --diff-add-bg: #e3f5e8; /* 版本差异：新增行（specs/022） */
+  --diff-del-bg: #fde8e8; /* 版本差异：删除行 */
+  /* 提示块（specs/023 FR-2303）：边框、图标与标题，对 --bg 的对比度不低于 4.5:1 */
+  --alert-note: #3a6cf0;
+  --alert-tip: #18834a;
+  --alert-important: #8250df;
+  --alert-warning: #9a6516;
+  --alert-caution: #d1453b;
   color-scheme: light;
 }
 
@@ -26,6 +34,13 @@
     --accent: #6b95ff;
     --code-bg: #2a2c30;
     --mark-bg: #6b5900;
+    --diff-add-bg: #1d3a28;
+    --diff-del-bg: #45252a;
+    --alert-note: #6b95ff;
+    --alert-tip: #3fb871;
+    --alert-important: #a37ff0;
+    --alert-warning: #d29a3a;
+    --alert-caution: #f06a5f;
     color-scheme: dark;
   }
 }
@@ -417,7 +432,8 @@ body.resizing {
 /* ---------- 关于（specs/009） ---------- */
 #about,
 #image-folder,
-#default-editor {
+#default-editor,
+#history {
   width: min(720px, calc(100vw - 48px));
   max-height: min(640px, calc(100vh - 48px));
   padding: 0;
@@ -429,7 +445,8 @@ body.resizing {
 }
 #about::backdrop,
 #image-folder::backdrop,
-#default-editor::backdrop {
+#default-editor::backdrop,
+#history::backdrop {
   background: rgba(0, 0, 0, 0.35);
 }
 .about-frame {
@@ -528,6 +545,10 @@ body.resizing {
 .about-button:hover {
   background: var(--hover);
 }
+.about-button:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
 .about-links {
   display: flex;
   flex-wrap: wrap;
@@ -621,9 +642,9 @@ body.resizing {
   gap: 8px;
   margin-top: 16px;
 }
-:is(#about, #image-folder, #default-editor),
-:is(#about, #image-folder, #default-editor) :is(button, summary, a, [tabindex]):focus,
-:is(#about, #image-folder, #default-editor) :is(button, summary, a, [tabindex]):focus-visible,
+:is(#about, #image-folder, #default-editor, #history),
+:is(#about, #image-folder, #default-editor, #history) :is(button, summary, a, [tabindex]):focus,
+:is(#about, #image-folder, #default-editor, #history) :is(button, summary, a, [tabindex]):focus-visible,
 #start-page :is(button, a, [tabindex]):focus,
 #start-page :is(button, a, [tabindex]):focus-visible,
 button:focus,
@@ -651,6 +672,101 @@ button:focus-visible {
 }
 .about-button.primary:hover {
   opacity: 0.9;
+}
+
+/* ---------- 版本历史（specs/022） ---------- */
+.history-layout {
+  display: flex;
+  gap: 12px;
+  height: min(420px, calc(100vh - 230px));
+}
+.history-list {
+  flex: none;
+  width: 200px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  list-style: none;
+}
+.history-item {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 6px 10px 6px 7px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-left: 3px solid transparent;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.history-item:hover,
+.history-item.selected {
+  background: var(--hover);
+}
+.history-item.selected {
+  border-left-color: var(--accent);
+}
+.history-item-time {
+  font-size: 13px;
+}
+.history-item-meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+.history-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.history-toggle {
+  display: flex;
+  gap: 4px;
+}
+.history-toggle .about-button[aria-pressed='true'] {
+  background: var(--hover);
+}
+.history-note {
+  margin: 0;
+}
+.history-body > .history-content {
+  max-height: min(480px, calc(100vh - 200px));
+  margin-top: 8px;
+}
+.history-content {
+  flex: 1;
+  min-height: 0;
+  padding: 8px 0;
+  overflow: auto;
+  border-radius: 5px;
+  background: var(--code-bg);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  user-select: text;
+}
+.diff-line {
+  padding: 0 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.diff-line.add {
+  background: var(--diff-add-bg);
+}
+.diff-line.del {
+  background: var(--diff-del-bg);
+}
+.diff-line.fold {
+  color: var(--muted);
+}
+.history-actions .about-link {
+  margin-left: auto;
 }
 
 #start-page {
@@ -898,11 +1014,69 @@ button:focus-visible {
   padding-left: 14px;
   color: var(--muted);
 }
+/* GitHub 风格提示块（specs/023 FR-2303）：左边框与标题按类型着色，背景不着色 */
+#editor .im-quote.im-alert {
+  color: var(--fg);
+}
+.im-alert-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  vertical-align: top;
+}
+.im-alert-title svg {
+  flex: none;
+}
+#editor .im-alert-note {
+  border-left-color: var(--alert-note);
+}
+.im-alert-note .im-alert-title {
+  color: var(--alert-note);
+}
+#editor .im-alert-tip {
+  border-left-color: var(--alert-tip);
+}
+.im-alert-tip .im-alert-title {
+  color: var(--alert-tip);
+}
+#editor .im-alert-important {
+  border-left-color: var(--alert-important);
+}
+.im-alert-important .im-alert-title {
+  color: var(--alert-important);
+}
+#editor .im-alert-warning {
+  border-left-color: var(--alert-warning);
+}
+.im-alert-warning .im-alert-title {
+  color: var(--alert-warning);
+}
+#editor .im-alert-caution {
+  border-left-color: var(--alert-caution);
+}
+.im-alert-caution .im-alert-title {
+  color: var(--alert-caution);
+}
 #editor .im-code {
   padding: 0 14px;
   background: var(--code-bg);
   font-family: var(--font-mono);
   font-size: 0.9em;
+}
+/* Front Matter 属性块（specs/023 FR-2301）：收起为一行，展开后为 .im-code 原文行 */
+.im-frontmatter-block {
+  padding: 4px 14px;
+  border-radius: 4px;
+  background: var(--code-bg);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  cursor: pointer;
+}
+.im-frontmatter-block:hover {
+  background: var(--hover);
+  color: var(--fg);
 }
 #editor .cm-line.im-fence-hidden {
   height: 0;

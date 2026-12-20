@@ -1,6 +1,6 @@
 // 公式、图表、代码高亮、图片地址：编辑器与导出共用（FR-604、FR-609）。
 // 依赖全局 katex、hljs；mermaid 体积大，首次用到时才加载。Node 中只提供纯函数供测试。
-/* global CM, MarkdownHtml, katex, hljs, mermaid */
+/* global CM, MarkdownHtml, TextUtils, katex, hljs, mermaid */
 (function (root) {
   function renderMath(el, source, displayMode) {
     katex.render(source, el, { displayMode, throwOnError: false });
@@ -48,18 +48,23 @@
   }
 
   let documentRenderer;
-
-  /** 导出：完整文档 → 安全的 HTML（FR-609）；图表按浅色主题渲染，失败时保留源码 */
-  async function renderDocument(markdown) {
-    documentRenderer ??= MarkdownHtml.create({
+  const renderer = () =>
+    (documentRenderer ??= MarkdownHtml.create({
       MarkdownIt: CM.MarkdownIt,
       footnote: CM.markdownItFootnote,
       mark: CM.markdownItMark,
       taskLists: CM.markdownItTaskLists,
       renderMath: (source, displayMode) => katex.renderToString(source, { displayMode, throwOnError: false }),
       highlight: highlightHtml,
-    });
-    const doc = new DOMParser().parseFromString(documentRenderer(markdown), 'text/html'); // 惰性解析，不加载、不执行
+      frontMatter: TextUtils.frontMatter, // specs/023 FR-2301：与编辑区同一判定
+    }));
+
+  /** 文档标题与锚点，与导出一致（specs/023 FR-2305、FR-2306）：[{ level, text, slug, line }] */
+  const headings = (markdown) => renderer().headings(markdown);
+
+  /** 导出：完整文档 → 安全的 HTML（FR-609）；图表按浅色主题渲染，失败时保留源码 */
+  async function renderDocument(markdown) {
+    const doc = new DOMParser().parseFromString(renderer()(markdown), 'text/html'); // 惰性解析，不加载、不执行
     doc.querySelectorAll('script,iframe,object,embed,link,meta,base').forEach((el) => el.remove());
     for (const el of doc.body.querySelectorAll('*')) {
       for (const { name, value } of [...el.attributes]) {
@@ -182,7 +187,7 @@
     return { path: out.join(mac ? '/' : '\\') };
   }
 
-  const api = { renderMath, renderInline, renderDocument, highlightHtml, htmlToRanges, renderMermaid, resolveImage };
+  const api = { renderMath, renderInline, renderDocument, headings, highlightHtml, htmlToRanges, renderMermaid, resolveImage };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Render = api;
 })(this);
