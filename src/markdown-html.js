@@ -70,9 +70,10 @@
   }
 
   // ---------------------------------------------------------------- 标题锚点（specs/023 FR-2305）
-  // 与 GitHub（github-slugger）相同：转小写，删去字母、组合符号、数字、连接符标点、空格和 - 以外的字符，空格逐个换成 -
+  // 与 GitHub 网页相同（SC-003 实测）：转小写，删去字母、组合符号、十进制与字母数字（Nd、Nl）、连接符标点、空格和 - 以外的字符，空格逐个换成 -。
+  // ²、½、① 等其他数字（No）GitHub 会删去，与 github-slugger 不同。
 
-  const SLUG_STRIP = /[^\p{L}\p{M}\p{N}\p{Pc} -]/gu;
+  const SLUG_STRIP = /[^\p{L}\p{M}\p{Nd}\p{Nl}\p{Pc} -]/gu;
   const slugify = (text) => text.toLowerCase().replace(SLUG_STRIP, '').replace(/ /g, '-');
 
   /** 按文档顺序生成锚点：重复时依次加 -1、-2…（与 github-slugger 的计数方式一致） */
