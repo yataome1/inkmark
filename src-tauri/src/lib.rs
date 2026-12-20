@@ -191,22 +191,31 @@ fn read_file(app: AppHandle, state: State<AppState>, path: String) -> CmdResult<
     Ok(Doc { path, content })
 }
 
+/// 保存之间串行化：写盘与记入历史成对完成，历史中最新的版本总是磁盘上最新的内容
+static SAVE_LOCK: Mutex<()> = Mutex::new(());
+
+/// 原子写入并以 `save` 记入版本历史（specs/022 FR-2205）；history 为 None 时不记。
+/// 记入在返回前完成，退出前最后一次保存也不会丢；记入失败只写日志、不影响保存结果
+fn write_and_record(p: &Path, bytes: &[u8], history: Option<&Path>) -> std::io::Result<()> {
+    let _guard = SAVE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    fileops::write_atomic(p, bytes)?;
+    if let Some(root) = history
+        && let Err(e) = history::record(root, &p.to_string_lossy(), bytes, "save", now_ms())
+    {
+        eprintln!("无法记入版本历史：{e}");
+    }
+    Ok(())
+}
+
+/// 异步命令不在主线程执行：落盘同步与记入历史不阻塞界面
 #[tauri::command]
-fn save_file(app: AppHandle, state: State<AppState>, path: String, content: String) -> CmdResult<String> {
+async fn save_file(app: AppHandle, path: String, content: String) -> CmdResult<String> {
     let p = PathBuf::from(&path);
-    fileops::write_atomic(&p, content.as_bytes()).map_err(err)?;
+    let history = history_allowed(&app, &p).then(|| history_dir(&app));
+    write_and_record(&p, content.as_bytes(), history.as_deref()).map_err(err)?;
+    let state = app.state::<AppState>();
     state.watcher.record_snapshot(&path, content.as_bytes());
     remember(&app, &state, &p);
-    // 记入版本历史（specs/022 FR-2205）：在后台线程执行，失败只写日志、不影响保存结果
-    if history_allowed(&app, &p) {
-        let root = history_dir(&app);
-        let saved = path.clone();
-        std::thread::spawn(move || {
-            if let Err(e) = history::record(&root, &saved, content.as_bytes(), "save", now_ms()) {
-                eprintln!("无法记入版本历史：{e}");
-            }
-        });
-    }
     Ok(path)
 }
 
@@ -886,6 +895,33 @@ mod tests {
     fn link_url_only_accepts_known_kinds() {
         assert_eq!(link_url("releases"), Some(format!("{REPO_URL}/releases")));
         assert_eq!(link_url("https://example.com"), None);
+    }
+
+    #[test]
+    fn save_records_history_before_returning_in_save_order() {
+        let dir = std::env::temp_dir().join(format!("inkmark-save-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let root = dir.join("history");
+        let doc = dir.join("a.md");
+        let path = doc.to_string_lossy().into_owned();
+        write_and_record(&doc, b"first", Some(&root)).unwrap();
+        assert_eq!(history::list(&root, &path).unwrap().len(), 1, "返回时已记入");
+
+        let handles: Vec<_> = (0..8)
+            .map(|i| {
+                let (doc, root) = (doc.clone(), root.clone());
+                std::thread::spawn(move || write_and_record(&doc, format!("v{i}").as_bytes(), Some(&root)).unwrap())
+            })
+            .collect();
+        handles.into_iter().for_each(|h| h.join().unwrap());
+        let newest = &history::list(&root, &path).unwrap()[0];
+        assert_eq!(
+            history::read(&root, &path, &newest.id).unwrap(),
+            std::fs::read_to_string(&doc).unwrap(),
+            "最新版本即磁盘上的内容"
+        );
+        write_and_record(&doc, b"no history", None).unwrap();
+        assert_eq!(std::fs::read_to_string(&doc).unwrap(), "no history");
     }
 
     #[test]

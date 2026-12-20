@@ -64,8 +64,16 @@ fn dir_of(root: &Path, path: &str) -> io::Result<PathBuf> {
     Ok(root.join(key(path)?))
 }
 
-fn load(dir: &Path) -> Option<Index> {
-    serde_json::from_slice(&fs::read(dir.join("index.json")).ok()?).ok()
+/// 索引不存在时为 None；存在但读不了或解析失败时报错，绝不当作空索引，
+/// 以免覆盖或删除已有版本（如 Windows 上被杀毒软件、索引器暂时占用）
+fn load(dir: &Path) -> io::Result<Option<Index>> {
+    match fs::read(dir.join("index.json")) {
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map(Some)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 fn save(dir: &Path, index: &Index) -> io::Result<()> {
@@ -110,7 +118,7 @@ pub fn record(root: &Path, path: &str, bytes: &[u8], source: &str, now_ms: u64) 
     let hash = crate::fileops::hex(&crate::sys::sha256(bytes)?);
     let dir = dir_of(root, path)?;
     let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let mut index = load(&dir).unwrap_or_default();
+    let mut index = load(&dir)?.unwrap_or_default();
     if index.versions.last().is_some_and(|v| v.hash == hash) {
         return Ok(Outcome::Duplicate);
     }
@@ -135,7 +143,7 @@ pub fn record(root: &Path, path: &str, bytes: &[u8], source: &str, now_ms: u64) 
 
 /// 最新的在前；不含内容哈希
 pub fn list(root: &Path, path: &str) -> io::Result<Vec<Version>> {
-    let index = load(&dir_of(root, path)?).unwrap_or_default();
+    let index = load(&dir_of(root, path)?)?.unwrap_or_default();
     Ok(index
         .versions
         .into_iter()
@@ -150,7 +158,7 @@ pub fn list(root: &Path, path: &str) -> io::Result<Vec<Version>> {
 /// 版本原始内容（UTF-8 lossy）；id 必须属于该路径的索引
 pub fn read(root: &Path, path: &str, id: &str) -> io::Result<String> {
     let dir = dir_of(root, path)?;
-    let known = valid_version_id(id) && load(&dir).is_some_and(|i| i.versions.iter().any(|v| v.id == id));
+    let known = valid_version_id(id) && load(&dir)?.is_some_and(|i| i.versions.iter().any(|v| v.id == id));
     if !known {
         return Err(io::Error::new(io::ErrorKind::NotFound, "找不到该版本"));
     }
@@ -174,7 +182,11 @@ pub fn sweep(root: &Path, now_ms: u64) {
     };
     for dir in entries.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.is_dir()) {
         let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let mut index = load(&dir).unwrap_or_default();
+        // 索引读取失败时跳过该目录，不删除任何文件
+        let Ok(index) = load(&dir) else {
+            continue;
+        };
+        let mut index = index.unwrap_or_default();
         let before = index.versions.len();
         prune(&mut index, now_ms);
         if index.versions.is_empty() {
@@ -300,6 +312,28 @@ mod tests {
         assert!(!dir.join("123-abcd.md").exists());
         assert_eq!(list(&root, "/n/a.md").unwrap().len(), 1);
         assert!(!orphan_dir.exists());
+    }
+
+    #[test]
+    fn unreadable_index_never_discards_versions() {
+        let root = tmpdir("corrupt-index");
+        record(&root, "/n/a.md", b"v1", "save", 10 * DAY).unwrap();
+        let dir = root.join(key("/n/a.md").unwrap());
+        let body = list(&root, "/n/a.md").unwrap()[0].id.clone() + ".md";
+        let good = fs::read(dir.join("index.json")).unwrap();
+        fs::write(dir.join("index.json"), b"{ truncated").unwrap();
+
+        assert!(
+            record(&root, "/n/a.md", b"v2", "save", 11 * DAY).is_err(),
+            "不覆盖读不了的索引"
+        );
+        assert!(list(&root, "/n/a.md").is_err());
+        sweep(&root, 11 * DAY);
+        assert!(dir.join(&body).is_file(), "清扫跳过索引读取失败的目录");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 2, "没有写入新的正文");
+
+        fs::write(dir.join("index.json"), good).unwrap();
+        assert_eq!(list(&root, "/n/a.md").unwrap().len(), 1, "索引恢复后历史完好");
     }
 
     #[test]
