@@ -14,8 +14,8 @@
 - [x] T2204 [US1/US2] 新增 `src-tauri/src/recovery.rs`：快照写入、删除、清空、列出；id 严格校验（`^[0-9a-f-]{36}$`）；列出时计算 `diskChanged`、`diskMissing` 并附带磁盘内容；损坏的快照移到 `recovery/corrupt/`；Rust 单元测试（FR-2201、FR-2202、FR-2204）
 - [x] T2205 [US1/US2] 修改 `src-tauri/src/lib.rs` 与 `src/platform.js`：注册 `recovery_write`、`recovery_remove`、`recovery_clear`、`recovery_list`，前端暴露对应接口
 - [x] T2206 [P] [US1/US2] 新增 `src/recovery.js`：纯函数 `createScheduler`（2 秒防抖 / 5 秒上限、变干净时转为删除）与 `mergeTabs`（会话标签与恢复项合并排序、活动标签选择）；`test/recovery.test.js`（FR-2201、FR-2203）
-- [ ] T2207 [P] [US1/US3] 修改 `src/editor.js`：新增 `replaceDoc(text)`（一次可撤销的整篇替换）、`docRevision(doc)`、`setSavedText(doc, text)`（以磁盘内容为已保存基准）
-- [ ] T2208 [P] [US1] 修改 `src/external-change.js`：提示条新增 `recovered`、`recovered-changed`、`recovered-deleted` 三种状态；扩充 `test/external-change.test.js`
+- [x] T2207 [P] [US1/US3] 修改 `src/editor.js`：新增 `replaceDoc(text)`（一次可撤销的整篇替换）、`docRevision(doc)`、`setSavedText(doc, text)`（以磁盘内容为已保存基准）
+- [x] T2208 [P] [US1] 修改 `src/external-change.js`：提示条新增 `recovered`、`recovered-changed`、`recovered-deleted` 三种状态；扩充 `test/external-change.test.js`
 - [ ] T2209 [US1/US2] 修改 `src/app.js`（及 `src/index.html` 引入脚本）：标签 `recoveryId`、快照调度与删除时机（保存、关闭、正常退出、撤销回原样）、写入失败一次性提示、启动时恢复并与 FR-811 会话合并、提示条“查看差异”“丢弃恢复内容”
 
 ## 阶段 3：用户故事 3 —— 版本历史 (P1)

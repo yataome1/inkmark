@@ -51,3 +51,40 @@ test('decide: 未知事件类型忽略', () => {
     status: null,
   });
 });
+
+test('bannerContent: 外部修改与删除的文案和按钮不变 (specs/018)', () => {
+  const modified = ExternalChange.bannerContent('modified', 'Ctrl+S');
+  assert.deepEqual(
+    modified.buttons.map((b) => b.label),
+    ['重新加载', '保留当前内容'],
+  );
+  assert.match(ExternalChange.bannerContent('deleted', 'Ctrl+S').message, /按 Ctrl\+S 可重新保存/);
+  assert.equal(ExternalChange.bannerContent(null, 'Ctrl+S'), null);
+  assert.equal(ExternalChange.bannerContent('unknown', 'Ctrl+S'), null);
+});
+
+test('bannerContent: 恢复提示条的三种状态 (specs/022 FR-2202)', () => {
+  const recovered = ExternalChange.bannerContent('recovered', 'Ctrl+S');
+  assert.equal(recovered.message, '已恢复上次未保存的修改。');
+  assert.deepEqual(
+    recovered.buttons.map((b) => [b.label, b.action, !!b.primary]),
+    [
+      ['查看差异', 'diff', true],
+      ['丢弃恢复内容', 'discard', false],
+    ],
+  );
+  const changed = ExternalChange.bannerContent('recovered-changed', 'Ctrl+S');
+  assert.match(changed.message, /磁盘上的文件在此期间已变化/);
+  assert.equal(changed.buttons.length, 2);
+  const deleted = ExternalChange.bannerContent('recovered-deleted', '⌘S');
+  assert.match(deleted.message, /原文件已不存在，按 ⌘S 可保存回原路径/);
+  assert.deepEqual(
+    deleted.buttons.map((b) => b.label),
+    ['知道了'],
+    '没有可比较的磁盘版本，不提供查看差异',
+  );
+  for (const state of ['modified', 'deleted', 'recovered', 'recovered-changed', 'recovered-deleted']) {
+    const { buttons } = ExternalChange.bannerContent(state, 'Ctrl+S');
+    assert.ok(buttons.length <= 2 && buttons.filter((b) => b.primary).length <= 1, state);
+  }
+});
