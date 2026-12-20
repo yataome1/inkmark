@@ -1,6 +1,6 @@
 # 实施计划：富文本粘贴转 Markdown 与复制为富文本
 
-**分支**: `026-rich-clipboard` | **规格**: [spec.md](spec.md) | **创建日期**: 2026-12-20 | **目标版本**: 1.1.0
+**分支**: `026-rich-clipboard` | **规格**: [spec.md](spec.md) | **创建日期**: 2026-12-20 | **目标版本**: 1.0.0（2026-12-20 由 1.1.0 调整，见 .specify/memory/versioning.md）
 
 ## 摘要
 
