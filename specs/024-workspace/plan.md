@@ -235,14 +235,18 @@ test/workspace-search.test.js  新：结果分组、2000 截断、未保存标�
 1. 先计算受影响的已监测路径：等于该路径，或在该文件夹之下。
 2. 执行文件系统操作。
 3. 调用 `watcher.rename_paths(pairs)` 或 `watcher.forget_under(path)`，更新 watcher 中的路径和基准。这样 018 的监测不会把自身操作报成“文件已删除”。
-4. 调用 022 的 `history::rename(old, new)`，把每个受影响文件的版本历史迁移到新路径的键（见“发现的 spec 问题”）。
-5. 返回 `{ moved: [[old, new], …] }` 或 `{ removed: [path, …] }`。
+4. 调用 022 的 `history::rename(old, new)`，把版本历史迁移到新路径的键（见“发现的 spec 问题”）。对照合并后的 022 代码（2026-12-20 复核）：
+   - 版本历史属于文件本身，不只属于已打开的标签。移动或改名文件夹时，在操作**之前**遍历其中的全部 Markdown 文件（规则同快速打开），逐个迁移；
+   - 022 的历史键在两个平台上都把路径转小写，只改大小写的改名键不变，只更新索引中记录的 `path`；
+   - 新键下已有历史（该位置以前有过同名文件）时合并两边的版本，按时间排序后按 022 的保留规则清理；
+   - 迁移失败只记录日志，不回滚文件操作，也不影响返回结果。
+5. 只返回被操作的那一项：`{ moved: [[old, new]] }` 或 `{ removed: [path] }`。前端按“等于该路径或位于其下”做前缀替换，文件夹中的文件由此一并更新，不必逐个列出。
 
 前端 `applyMoves(pairs)` 逐项处理：
 
 - 更新 `tab.path` 和标签名，未保存内容保留；
 - `syncWatchFiles()`；
-- 立即为有未保存修改的标签写一次 022 恢复快照，让快照记录新路径；
+- 立即为有未保存修改的标签重写 022 恢复快照（清除 `snapshotRev` 后 `flushSnapshot`，否则内容未变时调度器会跳过），让快照记录新路径；快照的 `diskHash` 由已迁移的 watcher 基准提供；
 - 更新 `settings.favorites`、`settings.recent`、会话标签中的路径；
 - 刷新文件树。
 
@@ -297,7 +301,7 @@ test/workspace-search.test.js  新：结果分组、2000 截断、未保存标�
 | `fs_create(dir: String, name: String, kind: "file" \| "dir") -> String` | 前端 → 后端 | 返回新路径。错误：越界、名称非法、已存在 |
 | `fs_rename(path: String, name: String) -> { moved: [[old, new]] }` | 前端 → 后端 | 同一文件夹内改名，含只改大小写 |
 | `fs_move(path: String, targetDir: String) -> { moved: [[old, new]] }` | 前端 → 后端 | 错误：越界、移入自身或子文件夹、目标已存在、跨卷 |
-| `fs_trash(path: String) -> { removed: [path] }` | 前端 → 后端 | 移到回收站 / 废纸篓；返回其中已在监测的路径 |
+| `fs_trash(path: String) -> { removed: [path] }` | 前端 → 后端 | 移到回收站 / 废纸篓；返回被删除的路径，前端按前缀找出受影响的标签 |
 | `watch_dirs(dirs: Vec<String>)` | 前端 → 后端 | 同步需要监测的文件夹（工作区根目录与已展开的文件夹，越界的忽略） |
 | 事件 `file-changed`（已有）新增 `kind: "dir-changed"` | 后端 → 前端 | `{ kind: "dir-changed", path }` |
 | `get_settings` / `set_settings`（已有） | — | 新增键 `paletteRecent: string[]` |
