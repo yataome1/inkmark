@@ -1084,15 +1084,42 @@ function highlightTreeCurrent() {
   document.querySelectorAll('#tree .row').forEach((r) => r.classList.toggle('current', r.dataset.path === state.path));
 }
 
-// ---------------------------------------------------------------- 查找替换（FR-013）
+// ---------------------------------------------------------------- 查找替换（FR-013、specs/025）
 
 const findbar = $('#findbar');
 const findInput = $('#find-input');
 const replaceInput = $('#replace-input');
+const findCount = $('#find-count');
 
 let findStale = false; // 查找后文档被修改，匹配位置需要重新计算
 let keepFindNotice = false;
 const findRendered = () => !editor.isSource();
+
+// 三个选项（FR-2504）：状态保存在 settings.json 的 find 字段，关闭查找栏或重启后保持
+const FIND_TOGGLES = {
+  'find-case': { option: 'caseSensitive', name: '区分大小写', keys: 'Alt+C' },
+  'find-word': { option: 'wholeWord', name: '全词匹配', keys: 'Alt+W' },
+  'find-regex': { option: 'regex', name: '正则表达式', keys: 'Alt+R' },
+};
+let findOptions = { caseSensitive: false, wholeWord: false, regex: false };
+const findQuery = () => ({ text: findInput.value, ...findOptions });
+
+function showFindOptions() {
+  for (const [id, { option, name, keys }] of Object.entries(FIND_TOGGLES)) {
+    const btn = $(`#${id}`);
+    btn.setAttribute('aria-pressed', String(findOptions[option]));
+    btn.title = `${name} (${keyLabel(keys)})`;
+  }
+}
+
+function toggleFindOption(id) {
+  if (findbar.hidden) return;
+  const { option } = FIND_TOGGLES[id];
+  findOptions = { ...findOptions, [option]: !findOptions[option] };
+  showFindOptions();
+  api.setSettings({ find: findOptions }).then((s) => (state.settings = s));
+  runFind();
+}
 
 function refreshFind() {
   findStale = false;
@@ -1100,17 +1127,40 @@ function refreshFind() {
     keepFindNotice = false; // 全部替换后保留“已替换”提示
     return;
   }
-  if (!findbar.hidden) showFindResult(Finder.refresh(editor.view, findInput.value, findRendered()));
+  if (!findbar.hidden) Finder.refresh(editor.view, findQuery(), findRendered()).then(showFindResult);
 }
-const refreshFindSoon = debounce(refreshFind, 150);
-
-function showFindResult({ active, total }) {
-  $('#find-count').textContent = !findInput.value ? '' : total ? `${active}/${total}` : '无结果';
+// 长文档中查找刷新的间隔更长（specs/025）
+let refreshFindTimer = null;
+function refreshFindSoon() {
+  clearTimeout(refreshFindTimer);
+  refreshFindTimer = setTimeout(refreshFind, editor.view.state.doc.length >= LARGE_DOC_CHARS ? 600 : 150);
 }
 
-function runFind() {
+/** r 为 null 表示该次查找已过期（被更新的查找取代） */
+function showFindResult(r) {
+  if (!r) return;
+  const bad = !!(r.error || r.timeout);
+  findInput.classList.toggle('error', bad);
+  findCount.classList.toggle('error', bad);
+  let text;
+  if (!findInput.value) text = '';
+  else if (bad) text = r.error || r.timeout;
+  else if (r.total) text = `${r.active}/${r.overflow ? `${Finder.LIMIT}+` : r.total}`;
+  else text = r.notice || '无结果';
+  findCount.textContent = text;
+}
+
+function runFindNow() {
+  clearTimeout(runFindTimer);
   findStale = false;
-  showFindResult(Finder.search(editor.view, findInput.value, findRendered()));
+  return Finder.search(editor.view, findQuery(), findRendered()).then(showFindResult);
+}
+// 正则在 Worker 中执行，输入时稍等再查；普通查找立即执行
+let runFindTimer = null;
+function runFind() {
+  clearTimeout(runFindTimer);
+  if (findOptions.regex) runFindTimer = setTimeout(runFindNow, 150);
+  else runFindNow();
 }
 
 function showFindbar(withReplace) {
@@ -1120,34 +1170,71 @@ function showFindbar(withReplace) {
   if (selected && !selected.includes('\n')) findInput.value = selected;
   findInput.focus();
   findInput.select();
-  runFind();
+  runFindNow();
 }
 
 function hideFindbar() {
   findbar.hidden = true;
+  clearTimeout(runFindTimer);
   Finder.clear(editor.view);
-  $('#find-count').textContent = '';
+  findCount.textContent = '';
+  findInput.classList.remove('error');
+  findCount.classList.remove('error');
   editor.focus();
 }
 
-function findStep(forward) {
-  if (findStale) refreshFind();
+async function findStep(forward) {
+  if (findStale) await runFindRefresh();
   showFindResult(Finder.step(editor.view, forward, findRendered()));
+}
+const runFindRefresh = () => {
+  findStale = false;
+  return Finder.refresh(editor.view, findQuery(), findRendered()).then(showFindResult);
+};
+
+const replaceOpen = () => !findbar.hidden && findbar.classList.contains('with-replace');
+
+/** 替换当前一处并跳到下一处（FR-2505）；只读文档不可用（READ_ONLY_BLOCKED） */
+async function replaceOne() {
+  if (!findInput.value || tabs.current?.readOnly) return;
+  if (findStale) await runFindRefresh();
+  const r = await Finder.replaceOne(editor.view, findQuery(), replaceInput.value, findRendered());
+  if (!r) return;
+  findStale = false;
+  clearTimeout(refreshFindTimer); // 替换后已重新查找
+  showFindResult(r);
+  if (r.skipped) findCount.textContent = `已跳过跨格式匹配 · ${findCount.textContent}`;
+}
+
+async function replaceAll() {
+  if (!findInput.value || tabs.current?.readOnly) return;
+  const r = await Finder.replaceAll(editor.view, findQuery(), replaceInput.value, findRendered());
+  if (!r) return;
+  if (r.error || r.timeout) return showFindResult(r);
+  keepFindNotice = r.replaced > 0;
+  findCount.textContent = `已替换 ${r.replaced} 处${r.skipped ? `，跳过 ${r.skipped} 处跨格式匹配` : ''}`;
 }
 
 findInput.addEventListener('input', runFind);
 findInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') findStep(!e.shiftKey);
 });
+replaceInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.altKey && !e.ctrlKey && !e.metaKey && !e.isComposing) {
+    e.preventDefault();
+    replaceOne();
+  }
+});
+for (const id of Object.keys(FIND_TOGGLES)) {
+  const btn = $(`#${id}`);
+  btn.addEventListener('mousedown', (e) => e.preventDefault()); // 不夺走输入框焦点
+  btn.addEventListener('click', () => toggleFindOption(id));
+}
 $('#find-next').addEventListener('click', () => findStep(true));
 $('#find-prev').addEventListener('click', () => findStep(false));
 $('#find-close').addEventListener('click', hideFindbar);
-$('#replace-all').addEventListener('click', () => {
-  if (!findInput.value) return;
-  const { replaced, skipped } = Finder.replaceAll(editor.view, findInput.value, replaceInput.value, findRendered());
-  keepFindNotice = replaced > 0;
-  $('#find-count').textContent = `已替换 ${replaced} 处${skipped ? `，跳过 ${skipped} 处跨格式匹配` : ''}`;
-});
+$('#replace-one').addEventListener('click', replaceOne);
+$('#replace-all').addEventListener('click', replaceAll);
 findbar.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') hideFindbar();
 });
@@ -1314,6 +1401,11 @@ const COMMANDS = {
   redo: () => (isTextInput(document.activeElement) ? document.execCommand('redo') : editor.redo()),
   find: () => showFindbar(false),
   replace: () => showFindbar(true),
+  // “编辑 → 全部替换”（specs/025 FR-2507）：替换栏未打开时先打开
+  'replace-all': () => (replaceOpen() && findInput.value ? replaceAll() : showFindbar(true)),
+  'find-case': () => toggleFindOption('find-case'),
+  'find-word': () => toggleFindOption('find-word'),
+  'find-regex': () => toggleFindOption('find-regex'),
   'source-mode': toggleSourceMode,
   'toggle-sidebar': () => setSidebar({ visible: !state.settings.sidebar.visible }),
   'sidebar-outline': () => setSidebar({ visible: true, tab: 'outline' }),
@@ -1378,6 +1470,10 @@ const DOCUMENT_COMMANDS = new Set([
   'export-pdf',
   'find',
   'replace',
+  'replace-all',
+  'find-case',
+  'find-word',
+  'find-regex',
   'paste-plain',
   'source-mode',
   'table',
@@ -1387,7 +1483,16 @@ const DOCUMENT_COMMANDS = new Set([
 ]);
 
 // 只读的使用指南上会修改文档或写入图片的命令（specs/013 FR-1304）
-const READ_ONLY_BLOCKED = new Set(['import-images', 'save', 'replace', 'paste-plain', 'table', 'table-insert-row', 'table-delete-row']);
+const READ_ONLY_BLOCKED = new Set([
+  'import-images',
+  'save',
+  'replace',
+  'replace-all',
+  'paste-plain',
+  'table',
+  'table-insert-row',
+  'table-delete-row',
+]);
 
 function readOnlyHint() {
   showStatus('使用指南为只读，可用“另存为”保存副本');
@@ -1473,6 +1578,10 @@ const KEYMAP = PlatformKeys.keymap({
   F11: ['fullscreen'],
   'Mod+F': ['find'],
   'Mod+H': ['replace'],
+  'Mod+Alt+Enter': ['replace-all'], // 只在替换栏打开时生效（specs/025）
+  'Alt+C': ['find-case'], // 以下三项只在查找栏打开时生效；macOS 为 ⌥⌘C/W/R
+  'Alt+W': ['find-word'],
+  'Alt+R': ['find-regex'],
   'Mod+Shift+V': ['paste-plain'],
 });
 
@@ -1483,6 +1592,8 @@ window.addEventListener(
     if (!hit || !editor || dialogOpen()) return;
     if (hit[0] === 'paste-plain' && (isTextInput(e.target) || e.target.closest?.('.im-table'))) return;
     if (hit[0].startsWith('table-') && !TableUi.isActive()) return; // 只在表格单元格内生效
+    if (hit[0] in FIND_TOGGLES && findbar.hidden) return; // 查找栏关闭时交给系统与输入法
+    if (hit[0] === 'replace-all' && !replaceOpen()) return;
     if (FORMAT[hit[0]] && (!modeElement().contains(e.target) || (e.target.closest('.im-table') && !CELL_INLINE_FORMATS.has(hit[0]))))
       return;
     e.preventDefault();
@@ -1627,6 +1738,8 @@ async function quitApp() {
 
 (async () => {
   state.settings = await api.getSettings();
+  findOptions = { ...findOptions, ...state.settings.find };
+  showFindOptions();
   zoom = TextUtils.normalizeZoom(state.settings.zoom);
   if (zoom !== 1) api.setZoom(zoom);
   editor = Editor.create(editorEl, { onChange, onPasteImages: uploadImages, imageUrl, onStatus: showStatus, onReadOnly: readOnlyHint });

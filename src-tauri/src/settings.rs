@@ -12,8 +12,9 @@ pub struct Settings {
     value: Value,
 }
 
+/// `find`：查找栏的三个选项（specs/025 FR-2504）
 fn defaults() -> Value {
-    json!({ "theme": "system", "recent": [], "sidebar": { "visible": true, "tab": "outline", "width": 260 }, "folder": null, "favorites": [], "tabs": { "paths": [], "active": 0 }, "restoreTabs": true, "imageFolder": null, "zoom": 1 })
+    json!({ "theme": "system", "recent": [], "sidebar": { "visible": true, "tab": "outline", "width": 260 }, "folder": null, "favorites": [], "tabs": { "paths": [], "active": 0 }, "restoreTabs": true, "imageFolder": null, "zoom": 1, "find": { "caseSensitive": false, "wholeWord": false, "regex": false } })
 }
 
 impl Settings {
@@ -102,6 +103,10 @@ mod tests {
         let s = Settings::load(temp_file("defaults"));
         assert_eq!(s.value()["favorites"], json!([]));
         assert_eq!(s.value()["sidebar"]["width"], 260);
+        assert_eq!(
+            s.value()["find"],
+            json!({ "caseSensitive": false, "wholeWord": false, "regex": false })
+        );
     }
 
     #[test]

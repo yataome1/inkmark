@@ -35,6 +35,10 @@
         { label: '粘贴为纯文本', keys: 'Mod+Shift+V' },
         { label: '查找', keys: 'Mod+F' },
         { label: '替换', keys: 'Mod+H' },
+        { label: '全部替换', keys: 'Mod+Alt+Enter', where: '替换栏' },
+        { label: '区分大小写', keys: 'Alt+C', where: '查找栏' },
+        { label: '全词匹配', keys: 'Alt+W', where: '查找栏' },
+        { label: '正则表达式', keys: 'Alt+R', where: '查找栏' },
       ],
     },
     {

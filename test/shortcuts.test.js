@@ -105,3 +105,11 @@ test('macOS 上不占用系统快捷键，⌥ 不单独作修饰键', () => {
     [],
   );
 });
+
+test('查找选项与全部替换的快捷键在三处一致（specs/025 FR-2507）', () => {
+  const combos = keymapCombos();
+  for (const c of ['Alt+C', 'Alt+W', 'Alt+R', 'Mod+Alt+Enter']) assert.ok(combos.includes(c), c);
+  assert.ok(menuCombos().includes('Mod+Alt+Enter'));
+  assert.match(read('src-tauri/src/menu.rs'), /"replace-all", "全部替换"/);
+  assert.equal(K.forOs('Alt+C', 'macos'), K.forOs('Alt+Mod+C', 'macos'));
+});

@@ -22,6 +22,10 @@
     F1: 'Shift+Mod+/',
     F11: 'Ctrl+Mod+F', // F11 为系统“显示桌面”
     ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`Alt+${n}`, `Ctrl+${n}`])),
+    // ⌥ 加字母在 Mac 上输入特殊字符（⌥C 为 ç）：查找选项改用 ⌥⌘（specs/025）
+    'Alt+C': 'Alt+Mod+C',
+    'Alt+W': 'Alt+Mod+W',
+    'Alt+R': 'Alt+Mod+R',
   };
 
   const SYMBOL = { Equal: '=', Minus: '-', Slash: '/', BracketLeft: '[', BracketRight: ']', Backquote: '`' };
