@@ -62,8 +62,8 @@
   /** 文档标题与锚点，与导出一致（specs/023 FR-2305、FR-2306）：[{ level, text, slug, line }] */
   const headings = (markdown) => renderer().headings(markdown);
 
-  /** 导出：完整文档 → 安全的 HTML（FR-609）；图表按浅色主题渲染，失败时保留源码 */
-  async function renderDocument(markdown) {
+  /** 导出：完整文档 → 安全的 HTML（FR-609）；图表按浅色主题渲染，失败时保留源码。mermaidSources 按顺序收集图表源码（specs/026） */
+  async function renderDocument(markdown, mermaidSources = []) {
     const doc = new DOMParser().parseFromString(renderer()(markdown), 'text/html'); // 惰性解析，不加载、不执行
     doc.querySelectorAll('script,iframe,object,embed,link,meta,base').forEach((el) => el.remove());
     for (const el of doc.body.querySelectorAll('*')) {
@@ -72,6 +72,7 @@
       }
     }
     for (const el of doc.querySelectorAll('.language-mermaid')) {
+      mermaidSources.push(el.textContent);
       try {
         el.innerHTML = await renderMermaid(el.textContent, 'default');
       } catch {

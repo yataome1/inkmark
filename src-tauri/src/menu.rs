@@ -156,7 +156,9 @@ pub fn sync<R: Runtime>(
     };
     let enabled = |id: &str| match id {
         "save" | "save-as" | "import-images" | "close-tab" | "close-all" | "find" | "replace" | "replace-all"
-        | "paste-plain" | "source-mode" | "menu-export" | "menu-paragraph" | "menu-format" => Some(tab.has_doc),
+        | "paste-plain" | "copy-rich" | "source-mode" | "menu-export" | "menu-paragraph" | "menu-format" => {
+            Some(tab.has_doc)
+        }
         "save-all" => Some(tab.any_dirty),
         "close-others" | "menu-tabs" => Some(tab.can_close_others),
         "reopen-tab" => Some(tab.can_reopen),
@@ -265,6 +267,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let edit = edit
         .item(&PredefinedMenuItem::cut(app, Some("剪切"))?)
         .item(&PredefinedMenuItem::copy(app, Some("复制"))?)
+        .item(&i("copy-rich", "复制为富文本", "Mod+Shift+C")?)
         .item(&PredefinedMenuItem::paste(app, Some("粘贴"))?)
         .item(&i("paste-plain", "粘贴为纯文本", "Mod+Shift+V")?)
         .item(&PredefinedMenuItem::select_all(app, Some("全选"))?)

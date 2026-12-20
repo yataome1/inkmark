@@ -134,6 +134,52 @@ pub fn save_image(dir: &Path, name: &str, bytes: &[u8]) -> io::Result<PathBuf> {
     Ok(full)
 }
 
+/// 富文本粘贴中本机图片的大小上限（specs/026）
+pub const CLIP_IMAGE_MAX: u64 = 20 * 1024 * 1024;
+
+/// 富文本粘贴中的本机图片（Word、WPS 放在临时文件夹的图片，specs/026 FR-2603）：规范化后须位于 temp 之下、
+/// 为图片扩展名的普通文件且不超过上限。网页可在剪贴板 HTML 中放入任意 file:// 地址，不加限制就能把本机任意图片复制进图片文件夹
+pub fn clip_image(path: &Path, temp: &Path) -> io::Result<PathBuf> {
+    let real = fs::canonicalize(path)?;
+    let temp = fs::canonicalize(temp)?;
+    if !real.starts_with(&temp) || !is_image(&real) {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "只接受临时文件夹中的图片",
+        ));
+    }
+    let meta = fs::metadata(&real)?;
+    if !meta.is_file() {
+        return Err(io::Error::other("不是图片文件"));
+    }
+    if meta.len() > CLIP_IMAGE_MAX {
+        return Err(io::Error::other("图片过大"));
+    }
+    Ok(real)
+}
+
+/// 读取图片的大小上限：复制图片与复制为富文本都要把整张图片读入内存（specs/026 审查 M4）
+pub const READ_IMAGE_MAX: u64 = 64 * 1024 * 1024;
+
+/// 先确认是普通文件且不超过 max 再读取，读取时也不多于 max 字节（文件在此期间变大时报错）。
+/// 设备文件、管道（如指向 /dev/zero 的 x.png）与超大文件直接拒绝，不会耗尽内存或卡住
+pub fn read_limited(path: &Path, max: u64) -> io::Result<Vec<u8>> {
+    use std::io::Read;
+    let meta = fs::metadata(path)?;
+    if !meta.is_file() {
+        return Err(io::Error::other("不是图片文件"));
+    }
+    if meta.len() > max {
+        return Err(io::Error::other("图片过大"));
+    }
+    let mut bytes = Vec::with_capacity(meta.len() as usize);
+    fs::File::open(path)?.take(max + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > max {
+        return Err(io::Error::other("图片过大"));
+    }
+    Ok(bytes)
+}
+
 /// 原路径存在则用原路径；否则内容哈希名的图片到 image_dir 中按文件名查找（FR-1104）
 pub fn resolve_image(path: &Path, image_dir: &Path) -> Option<PathBuf> {
     if !is_image(path) {
@@ -249,6 +295,71 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn clip_image_only_accepts_images_under_temp() {
+        let d = tmpdir("clip");
+        let temp = std::env::temp_dir();
+        let png = d.join("clip_image001.png");
+        fs::write(&png, b"png").unwrap();
+        assert_eq!(clip_image(&png, &temp).unwrap(), fs::canonicalize(&png).unwrap());
+        // 临时文件夹中的非图片
+        let txt = d.join("a.txt");
+        fs::write(&txt, b"x").unwrap();
+        assert!(clip_image(&txt, &temp).is_err());
+        // 临时文件夹以外的图片（以 d 为“临时文件夹”，图片在其上一级）
+        let outside = temp.join(format!("inkmark-clip-outside-{}.png", std::process::id()));
+        fs::write(&outside, b"png").unwrap();
+        assert_eq!(
+            clip_image(&outside, &d).unwrap_err().kind(),
+            io::ErrorKind::PermissionDenied
+        );
+        // 用 .. 跳出
+        let escaped = d.join("..").join(outside.file_name().unwrap());
+        assert!(clip_image(&escaped, &d).is_err());
+        // 超过上限
+        let big = d.join("big.png");
+        fs::File::create(&big).unwrap().set_len(CLIP_IMAGE_MAX + 1).unwrap();
+        assert!(clip_image(&big, &temp).is_err());
+        // 以图片扩展名命名的文件夹
+        let dir = d.join("x.png");
+        fs::create_dir_all(&dir).unwrap();
+        assert!(clip_image(&dir, &temp).is_err());
+        let _ = fs::remove_file(&outside);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn clip_image_rejects_symlink_out_of_temp() {
+        let d = tmpdir("clip-link");
+        let target = d.join("real.png");
+        fs::write(&target, b"png").unwrap();
+        let inner = d.join("inner");
+        fs::create_dir_all(&inner).unwrap();
+        let link = inner.join("link.png");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        assert!(clip_image(&link, &inner).is_err());
+    }
+
+    #[test]
+    fn read_limited_rejects_large_and_non_regular_files() {
+        let d = tmpdir("read-limited");
+        let ok = d.join("a.png");
+        fs::write(&ok, b"png").unwrap();
+        assert_eq!(read_limited(&ok, 3).unwrap(), b"png");
+        let err = read_limited(&ok, 2).unwrap_err();
+        assert_eq!(err.to_string(), "图片过大");
+        assert!(read_limited(&d, 10).is_err());
+        #[cfg(unix)]
+        {
+            let link = d.join("zero.png");
+            std::os::unix::fs::symlink("/dev/zero", &link).unwrap();
+            assert_eq!(
+                read_limited(&link, READ_IMAGE_MAX).unwrap_err().to_string(),
+                "不是图片文件"
+            );
+        }
     }
 
     #[test]

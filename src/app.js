@@ -1,4 +1,4 @@
-/* global Commands, FileTreeOps, Palette, WorkspaceSearch, PlatformKeys, FindUtils, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, DefaultEditor, ImageMenu, EditMenu, StatusMessage, ExternalChange, Recovery, HistoryDialog */
+/* global RichCopy, Commands, FileTreeOps, Palette, WorkspaceSearch, PlatformKeys, FindUtils, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, DefaultEditor, ImageMenu, EditMenu, StatusMessage, ExternalChange, Recovery, HistoryDialog */
 'use strict';
 
 const api = window.inkmark;
@@ -1512,8 +1512,27 @@ function insertTable() {
   });
 }
 
+/** 复制为富文本（specs/026 FR-2606、FR-2607）：只读文档也可用；期间界面不冻结（NFR-2601） */
+async function copyRich() {
+  const md = editor.copySource();
+  if (!md.trim()) return showStatus('没有可复制的内容');
+  showStatus('正在复制…');
+  try {
+    const { html, oversized } = await RichCopy.build(md, {
+      docDir: state.path ? dirname(state.path) : null,
+      readImage: (path, max) => api.readImage(path, max),
+      os: OS,
+    });
+    await api.clipboardWriteRich(html, md);
+    showStatus(oversized ? `已复制为富文本，部分图片过大，未嵌入（${oversized} 张）` : '已复制为富文本');
+  } catch (e) {
+    showStatus(`操作失败：${e.message || e}`);
+  }
+}
+
 const COMMANDS = {
   table: insertTable,
+  'copy-rich': copyRich,
   'table-insert-row': () => TableUi.command('table-insert-row'),
   'table-delete-row': () => TableUi.command('table-delete-row'),
   'paste-plain': async () => {
@@ -1647,6 +1666,7 @@ const DOCUMENT_COMMANDS = new Set([
   'find-word',
   'find-regex',
   'paste-plain',
+  'copy-rich',
   'source-mode',
   'table',
   'table-insert-row',
@@ -1766,6 +1786,7 @@ const KEYMAP = PlatformKeys.keymap({
   'Alt+W': ['find-word'],
   'Alt+R': ['find-regex'],
   'Mod+Shift+V': ['paste-plain'],
+  'Mod+Shift+C': ['copy-rich'],
 });
 
 window.addEventListener(
@@ -2047,6 +2068,21 @@ async function insertImage(save, name) {
   }
 }
 
+/** 富文本粘贴中的图片（specs/026 FR-2603）：内嵌数据与临时文件夹中的本机图片保存到图片文件夹，返回插入的地址 */
+async function savePastedImage(img) {
+  if (img.kind === 'data') {
+    const m = /^data:image\/([\w+]+);base64,(.*)$/s.exec(img.src);
+    if (!m) throw new Error('无法读取');
+    const bin = atob(m[2]);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return api.saveImage(`image.${m[1].replace('jpeg', 'jpg')}`, bytes);
+  }
+  const local = img.kind === 'file' ? Render.resolveImage(img.src, null, OS) : null;
+  if (!local?.path) throw new Error('无法读取');
+  return api.saveClipImage(local.path);
+}
+
 async function uploadImages(files) {
   if (tabs.current.readOnly) return readOnlyHint();
   for (const file of files) {
@@ -2106,7 +2142,14 @@ async function quitApp() {
   showFindOptions();
   zoom = TextUtils.normalizeZoom(state.settings.zoom);
   if (zoom !== 1) api.setZoom(zoom);
-  editor = Editor.create(editorEl, { onChange, onPasteImages: uploadImages, imageUrl, onStatus: showStatus, onReadOnly: readOnlyHint });
+  editor = Editor.create(editorEl, {
+    onChange,
+    onPasteImages: uploadImages,
+    savePastedImage,
+    imageUrl,
+    onStatus: showStatus,
+    onReadOnly: readOnlyHint,
+  });
   EditMenu.attach({
     host: editorEl,
     editor: () => editor,
@@ -2114,6 +2157,7 @@ async function quitApp() {
     openLink,
     onInsertTable: insertTable,
     onStatus: showStatus,
+    onCopyRich: copyRich,
     nativePaste: OS === 'macos' ? api.pasteNative : undefined,
   });
   if (!(await restoreSession())) {

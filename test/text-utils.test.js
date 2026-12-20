@@ -170,3 +170,22 @@ test('matchHeading: 按行号对应；行号对不上时按同文字序号，数
   const extra = [{ level: 1, text: 'foo', line: 1 }, ...shifted];
   assert.equal(matchHeading(extra, rendered, extra[2]), null);
 });
+
+test('mapPasteRange：等待图片期间在插入点或选区内输入的文字不会被替换（specs/026 审查 M2）', () => {
+  const { ChangeSet } = require('./cm-harness').load().CM;
+  const map = (range, spec, len) => {
+    return T.mapPasteRange(range, ChangeSet.of(spec, len));
+  };
+  // 空选区：在插入点输入，粘贴内容落在输入之后，范围仍为空
+  assert.deepEqual(map({ from: 3, to: 3 }, { from: 3, insert: 'ab' }, 10), { from: 5, to: 5 });
+  // 选区内输入（替换选区）：范围收缩为输入之后的空点
+  assert.deepEqual(map({ from: 2, to: 6 }, { from: 2, to: 6, insert: 'x' }, 10), { from: 3, to: 3 });
+  // 在选区前后修改：范围整体平移，选区保持
+  assert.deepEqual(map({ from: 2, to: 6 }, { from: 0, insert: 'yy' }, 10), { from: 4, to: 8 });
+  assert.deepEqual(map({ from: 2, to: 6 }, { from: 8, insert: 'z' }, 10), { from: 2, to: 6 });
+  // 在选区边缘输入：输入的文字不进入范围
+  assert.deepEqual(map({ from: 2, to: 6 }, { from: 6, insert: 'q' }, 10), { from: 2, to: 6 });
+  assert.deepEqual(map({ from: 2, to: 6 }, { from: 2, insert: 'q' }, 10), { from: 3, to: 7 });
+  // 删除选区内一部分：同样收缩，不删除用户留下的文字
+  assert.deepEqual(map({ from: 2, to: 6 }, { from: 3, to: 4 }, 10), { from: 5, to: 5 });
+});

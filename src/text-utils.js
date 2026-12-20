@@ -186,7 +186,25 @@
     );
   }
 
+  /**
+   * 富文本粘贴等待图片保存期间，插入范围随文档修改映射（specs/026 审查 M2）。changes 为 CodeMirror 的 ChangeSet。
+   * 空范围与选区边缘的输入留在范围外；修改落在选区内部时（如输入替换了选区），范围收缩为修改之后的空点，
+   * 用户输入的文字都不会被随后插入的内容替换。
+   */
+  function mapPasteRange(range, changes) {
+    let inside = false;
+    changes.iterChangedRanges((fromA, toA) => {
+      if (fromA < range.to && toA > range.from) inside = true;
+    });
+    if (range.from === range.to || inside) {
+      const at = changes.mapPos(range.to, 1);
+      return { from: at, to: at };
+    }
+    return { from: changes.mapPos(range.from, 1), to: changes.mapPos(range.to, -1) };
+  }
+
   const api = {
+    mapPasteRange,
     frontMatter,
     matchHeading,
     countWords,
