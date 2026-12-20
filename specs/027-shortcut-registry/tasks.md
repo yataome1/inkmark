@@ -36,6 +36,13 @@
 - [x] T2717 `npm run lint`、`npm test`、`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`
 - [x] T2718 macOS 冒烟（启动；交互项因无辅助功能权限未做），体积估算；结果记录于 `checklist.md`，真机交互项标“待真机验证”
 
+## 阶段 6：PR #16 审查修复
+
+- [ ] T2719 [US3] 检查补充：有快捷键且 scope 不是 menu/editor 的记录必须有 list；editor 记录的按键必须由有 list 的记录列出；补“缺 list 时失败”的测试
+- [ ] T2720 [US3] `menu.rs` 测试按平台比对 `spec(os)` 的菜单项 id 与登记表（删除 Windows 的 `about` 记录即失败）；AGENTS.md §3 写明由 `cargo test` 检查
+- [ ] T2721 `tabs.js` 提示与外部修改提示条的 `Mod+S` 改为使用时再取；`setMac` 注释说明载入前不得展开按键；删除无调用方的 `PlatformKeys.keymap`
+- [ ] T2722 plan 写明登记表读取失败的后果与保证；checklist 写明 P1 真机项随 beta 合并、1.0.0 正式版前补测
+
 ## 依赖
 
 - T2702–T2704 必须在 T2705 之前完成并提交（快照取自重构前的代码）。

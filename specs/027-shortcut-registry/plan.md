@@ -122,7 +122,7 @@ Registry.load(table); // 填入 PlatformKeys 的 MAC，生成 KEYMAP 等
 - `KEYMAP` 由 `const` 改为启动时赋值的 `let`。启动完成前 `editor` 为空，按键处理本就直接返回，行为不变。
 - `fetch` 读同源静态文件，`connect-src 'self'` 已允许，不改 CSP。若读取失败（只可能是打包缺文件），启动报错显示在现有的错误提示中，CI 的快照测试保证文件存在。
 - 不使用同步 XHR，也不经 IPC 传登记表：前者已不推荐，后者多一次往返且要新增命令。
-- **先后顺序**：`Registry.load` 之前 `PlatformKeys` 的 macOS 例外表为空，因此顶层代码不得在启动前展开按键。合并后的代码中只有 `FileTreeOps.create`（`app.js` 顶层调用）在创建时计算 `forOs('F2')`、`forOs('Delete')`，改为按键时由 `keysOf` 取得；其余顶层调用（`Mod+N`、`Mod+W`、`Mod+S` 的提示文字）没有 macOS 例外，结果不变。
+- **先后顺序**：`Registry.load` 之前 `PlatformKeys` 的 macOS 例外表为空，因此顶层代码不得在启动前展开按键。合并后的代码中 `FileTreeOps.create`（`app.js` 顶层调用）在创建时计算 `forOs('F2')`、`forOs('Delete')`，改为按键时由 `keysOf` 取得；`tabs.js` 的“新建标签”“关闭标签”提示（`Mod+N`、`Mod+W`）与外部修改提示条的 `Mod+S`（`app.js` 传给 `ExternalChange.createBanner`）虽然没有 macOS 例外，也改为使用时再取（PR #16 审查后补充），`setMac` 的注释写明这一约束。`PlatformKeys.keymap` 已无调用方，删除。
 - **Node 中**：与 `src/` 其他模块一样不使用 `require`，测试经 `test/helpers/registry.js` 加载登记表（设置全局 `PlatformKeys`、`Registry` 并调用 `load`），与浏览器中的启动过程相同。
 
 ### 3. 各列表的派生（FR-2702、FR-2703）
@@ -159,7 +159,9 @@ fn item<R: Runtime>(app: &AppHandle<R>, id: &str) -> tauri::Result<MenuItem<R>> 
 | macOS 例外不与其他按键冲突；同一逻辑按键在两条记录中的例外不同 | `test/registry.test.js` |
 | macOS 不占用系统快捷键、⌥ 不单独作修饰键（沿用现有检查；`scope: "menu"` 的 macOS ⌘Q 本就是系统“退出”，跳过） | `test/registry.test.js` |
 | 每个登记的命令在前端有实现（`COMMANDS`、`FORMAT`、`link:`，以及 `scope` 为 `findbar`、`cell`、`tree` 的处理表） | `test/registry.test.js`（沿用 `commands.test.js` 的解析方式） |
-| `menu.rs` 中每个 `i("…")` 的 id 都已登记，且登记表中每条有 `menu` 的记录都出现在 `menu.rs` 中 | `test/registry.test.js`（解析 `menu.rs` 源码） |
+| `menu.rs` 中每个 `i("…")` 的 id 都已登记，且登记表中每条有 `menu` 的记录都出现在 `menu.rs` 中（两平台合并比较） | `test/registry.test.js`（解析 `menu.rs` 源码） |
+| 按平台：`spec(os)` 中的菜单项 id 与登记表中适用于该平台、有 `menu` 的记录一一对应（如删除 Windows 的 `about` 记录即失败） | `src-tauri/src/menu.rs` 的 `#[cfg(test)]`（PR #16 审查后补充） |
+| 有快捷键且 `scope` 不是 `menu`、`editor` 的记录必须有 `list`（在“键盘快捷键”中显示）；`editor` 记录的每个按键必须由某条有 `list` 的记录列出（如 `undo` 由 `list-undo` 列出） | `test/registry.test.js`（PR #16 审查后补充，取代旧 `shortcuts.test.js` 的“KEYMAP / 菜单的快捷键都在列表中”） |
 | 命令名中的汉字都有拼音首字母（沿用 024） | `test/registry.test.js` |
 | 登记表可解析；`item` 取值与例外替换正确 | `src-tauri/src/registry.rs` 的 `#[cfg(test)]` |
 | 菜单快照（见要点 5） | `src-tauri/src/menu.rs` 的 `#[cfg(test)]` |
@@ -244,7 +246,7 @@ fn item<R: Runtime>(app: &AppHandle<R>, id: &str) -> tauri::Result<MenuItem<R>> 
 | `menu.rs` 拆出 `spec()` 的整理本身改变菜单 | 整理在快照生成之前完成，所以用 `commands.test.js` 的解析结果与 macOS 实机截图验证整理前后一致；整理单独提交 |
 | Windows 快照只能在 CI 生成 | 快照缺失时测试打印完整内容并失败，从 CI 日志取回；提交前在 checklist 记录来源运行号 |
 | 参数类型：KEYMAP 传数字、菜单与命令面板传字符串 | 派生 KEYMAP 时把纯数字参数转数字，与现状一致；快照比较参数类型 |
-| `fetch` 读取失败导致启动后无快捷键 | 只可能是打包遗漏。`frontendDist` 为 `../src`，`commands.json` 与其他前端文件一样嵌入可执行文件，产物中没有单独的文件可查（实施时调整：不在 CI 打包步骤中检查）；改为 Node 测试断言 `app.js` 读取的路径在 `src/` 中存在，Rust 的 `include_str!` 在编译期要求同一文件存在；读取失败时启动中止（与 `getSettings` 失败相同），不会以缺少快捷键的状态静默运行 |
+| `fetch` 读取失败导致启动后无快捷键 | 只可能是打包遗漏。`frontendDist` 为 `../src`，`commands.json` 与其他前端文件一样嵌入可执行文件，产物中没有单独的文件可查（实施时调整：不在 CI 打包步骤中检查）；改为 Node 测试断言 `app.js` 读取的路径在 `src/` 中存在，Rust 的 `include_str!` 在编译期要求同一文件存在；读取失败时后果与 `getSettings` 失败相同：启动函数中止，窗口保持空白，不会以缺少快捷键的状态静默运行。只可能因打包缺陷发生，由 `npm test`（路径存在）、`cargo test`（`include_str!` 与快照）以及发布作业依赖的 `check` 作业保证 |
 | 与进行中的其他分支冲突 | 本规格在 026 合并后立即实现；实现期间若有其他分支新增命令，合并时把它们的登记迁移到 `commands.json` |
 
 ## 与 026 的关系
