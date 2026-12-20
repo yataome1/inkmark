@@ -8,7 +8,8 @@
 
   /**
    * macOS 上与系统快捷键冲突或不合习惯的项（键为规范写法），取自命令登记表各记录的 `mac` 字段（specs/027），
-   * 启动时由 Registry.load 经 setMac 填入。
+   * 启动时由 Registry.load 经 setMac 填入。填入之前 forOs、label 拿不到例外，
+   * 因此按键与快捷键文字都要在使用时再展开，不得在模块加载或顶层创建时计算。
    */
   let MAC = {};
 
@@ -77,8 +78,6 @@
     eventCombo,
     label,
     currentOs,
-    /** 逻辑快捷键表 → 当前平台的查找表 */
-    keymap: (table, os = currentOs()) => Object.fromEntries(Object.entries(table).map(([k, v]) => [forOs(k, os), v])),
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PlatformKeys = api;

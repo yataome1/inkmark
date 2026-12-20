@@ -23,7 +23,8 @@
     const add = document.createElement('button');
     add.className = 'tab-add';
     add.textContent = '+';
-    add.title = `新建标签 (${keyLabel('Mod+N')})`;
+    // 提示文字在悬停时再取：登记表在启动后才读入 macOS 例外（specs/027）
+    add.addEventListener('mouseenter', () => (add.title = `新建标签 (${keyLabel('Mod+N')})`));
     add.setAttribute('aria-label', '新建标签');
     add.addEventListener('click', onNew);
     bar.append(strip, add);
@@ -133,7 +134,7 @@
       close.className = 'tab-close';
       close.tabIndex = -1;
       close.textContent = '×';
-      close.title = `关闭标签 (${keyLabel('Mod+W')})`;
+      close.addEventListener('mouseenter', () => (close.title = `关闭标签 (${keyLabel('Mod+W')})`));
       close.setAttribute('aria-label', '关闭标签');
       close.addEventListener('click', (e) => {
         e.stopPropagation();

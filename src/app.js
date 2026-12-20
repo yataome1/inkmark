@@ -721,7 +721,7 @@ const externalBar = ExternalChange.createBanner({
   onDiff: diffRecovered,
   onDiscard: discardRecovered,
   onLive: largeFileToLive,
-  saveShortcut: keyLabel('Mod+S'),
+  saveShortcut: () => keyLabel('Mod+S'), // 显示时再取（specs/027）
 });
 
 function handleFileChanged({ path, kind, content }) {

@@ -72,7 +72,7 @@
   /**
    * 编辑区顶部非阻塞提示条（FR-1806、FR-1808、FR-2202、FR-2502）
    * @param {{ bar: HTMLElement, onReload: () => void, onKeep: () => void, onDismiss: () => void,
-   *   onDiff: () => void, onDiscard: () => void, onLive: () => void, saveShortcut: string }} options
+   *   onDiff: () => void, onDiscard: () => void, onLive: () => void, saveShortcut: () => string }} options
    */
   function createBanner({ bar, onReload, onKeep, onDismiss, onDiff, onDiscard, onLive, saveShortcut }) {
     const handlers = { reload: onReload, keep: onKeep, dismiss: onDismiss, diff: onDiff, discard: onDiscard, live: onLive };
@@ -88,7 +88,7 @@
     }
 
     function show(state) {
-      const content = state ? bannerContent(state, saveShortcut) : null;
+      const content = state ? bannerContent(state, saveShortcut()) : null; // 快捷键文字显示时再取（specs/027）
       if (!content) {
         bar.hidden = true;
         bar.replaceChildren();
