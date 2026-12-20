@@ -79,25 +79,28 @@ html 存在 → HtmlToMd.convert
 | HTML | Markdown |
 |---|---|
 | `h1`–`h6`；Google 文档的 `p role=heading aria-level`；飞书的 `div[data-heading]` 按 R2 实测补充 | `#`…`######` |
-| `b`、`strong`、`font-weight >= 600` 的 span（Google 文档用 span 表示粗体，但最外层是 `<b style="font-weight:normal">`，须先排除） | `**…**` |
-| `i`、`em`、`font-style:italic` | `*…*` |
-| `s`、`del`、`strike`、`line-through` | `~~…~~` |
+| `b`、`strong`、`font-weight >= 600` 的 span（Google 文档用 span 表示粗体，但最外层是 `<b style="font-weight:normal">`，须先排除） | `**…**`；按 CommonMark 定界规则不成立时为 `<strong>…</strong>`（见下文“强调标记”） |
+| `i`、`em`、`font-style:italic` | `*…*`，不成立时 `<em>` |
+| `s`、`del`、`strike`、`line-through` | `~~…~~`，不成立时 `<del>` |
 | `u`、`text-decoration:underline`（链接内除外） | `<u>…</u>` |
 | `sup`、`sub` | `<sup>`、`<sub>` |
 | `code`（不在 `pre` 内）；`font-family` 为等宽字体的 span（R2 确认） | `` `…` ``，内容含反引号时加长定界符 |
 | `pre`，或连续的等宽 `div`；语言取 `class="language-x"`、`lang-x`、`data-language` | ```` ```x ```` |
 | `a[href]`，协议仅限 `http`、`https`、`mailto` 和相对锚点 `#` | `[文字](地址)`；不允许的协议只保留文字 |
 | `img` | 见第 3 节 |
-| `ul`、`ol`（`start`）、`li`；嵌套每级缩进 2 空格（`ol` 内为标记宽度）；`li` 首个子元素为 `input[type=checkbox]` 时 | `- `、`1. `、`- [ ] ` / `- [x] ` |
+| `ul`、`ol`（`start`）、`li`；嵌套每级缩进 2 空格（`ol` 内为标记宽度）；`li` 首个子元素为 `input[type=checkbox]` 时 | `- `、`1. `、`- [ ] ` / `- [x] `；`li` 中的多个段落之间空一行；相邻的两个同种列表之间插入 `<!-- -->`，否则 Markdown 会合成一个列表 |
 | Word 的 `p.MsoListParagraph` 和 `mso-list:l0 level2` | 按 level 还原嵌套列表（R2 实测） |
 | `blockquote` | `> ` |
 | `hr` | `---` |
-| `table` | `PasteTable.gridFromTable` → `TableUtils.formatTable` |
+| `table` | `PasteTable.gridFromTable` → `TableUtils.formatTable`；单元格文字中的 `\`、`<`、`[`、`]` 转义（020 的表格粘贴同样受益） |
+| KaTeX（`annotation[encoding=application/x-tex]`） | `$…$`、`$$…$$`；TeX 会提前结束公式（行内含未转义的 `$`、换行、以数字或空白开头、以反斜杠结尾；块级含单独的 `$$` 行）时写为行内代码或 ```` ```tex ```` 代码块 |
 | `br` | 段落内为 `\` 加换行（硬换行）；表格单元格内交由 020 处理为 `<br>` |
 | `video`、`audio`、`iframe` | 有 `src` 时写为链接 `[文字或地址](src)`，否则只取文字 |
 | 其他（`div`、`span`、`section`、`font`…） | 透明，只取内容；块级元素之间补空行 |
 
-- **转义**：文本中会被误解析的字符按位置最小化转义，包括行首的 `#`、`>`、`-`、`+`、`1.`，以及任意位置的 `*`、`_`、`` ` ``、`[`、`]`、`\`、`|`（仅在表格内）。不对中文标点做任何处理。
+- **转义**：文本中会被误解析的字符按位置最小化转义，包括行首的 `#`、`>`、`-`、`+`、`1.`，以及任意位置的 `*`、`_`、`` ` ``、`\`、`|`（仅在表格内）。`<`、`[`、`]` 一律转义，不看前后文字：转义按单个文本节点进行，相邻节点拼接后可能组成 `<img onerror…>` 或 `[文字](javascript:…)`（PR #14 审查 H1）。不对中文标点做任何处理。
+- **强调标记**：`**`、`*`、`~~`、`==` 先以占位符输出，组装段落时按 CommonMark 的左右定界规则检查前后字符（标点、空白、其他）；任一端不成立（如 `**注意：**内容`、`中文**(注)**中文`）时整对改写为 `<strong>`、`<em>`、`<del>`、`<mark>`。相邻的标记无论写成哪种都以标点开头和结尾，按标点判断（审查 M1）。
+- **自身生成的富文本**：“复制为富文本”的 HTML 最外层带 `data-inkmark` 属性，粘贴时识别后按 `plain` 处理（剪贴板中的纯文本即原 Markdown），不把公式、图表再转为图片（审查 L1）。
 - **空白**：折叠 HTML 排版空白；`&nbsp;` 转为普通空格；全文末尾去掉多余空行；块与块之间只留一个空行（NFR-2604：与工具栏插入的写法一致）。
 - **“实为纯文本”的判定（FR-2602）**：转换中记录是否产出了任何 Markdown 结构，即标题、强调、链接、列表、引用、代码块、表格或图片中的任意一种。一种都没有时返回 `plain`，粘贴 `text/plain`，这样就保留了 VS Code、终端、聊天软件里的原样缩进和空格。VS Code 复制出的 HTML 是 `<div style="white-space:pre">` 加着色 span，属于这种情况。另外，`white-space: pre` 的最外层容器整体视为纯文本。
 - **自身复制（边界情况）**：CodeMirror 的复制只写 `text/plain`，因此走纯文本分支，结果与原文一致。R3 在两个平台上实测确认。
@@ -115,19 +118,20 @@ html 存在 → HtmlToMd.convert
 
 只有图片、没有文字的 HTML，且剪贴板 `files` 中有图片时（浏览器“复制图片”），交给现有的粘贴图片流程（specs/011），与改动前一致。
 
-转换器先输出占位符 `\u0000IMG{n}\u0000`，同时返回 `images[]`。`editor.js` 先 `preventDefault`，再用 `Promise.allSettled` 保存全部图片（与现有粘贴图片保持一致的命名规则），然后替换占位符：失败的图片整行删去，其余替换为完整路径。替换完成后，**把从粘贴开始时选区起经过的变更映射到当前位置**，用一次 `isolated(view, dispatch)` 插入，保证一步撤销（FR-2604）。保存期间若文档切换了标签，放弃插入，并在状态栏提示“粘贴已取消”。有失败的图片时提示一次“N 张图片无法读取，已跳过”。
+转换器先输出占位符 `\u0000IMG{n}\u0000`，同时返回 `images[]`。`editor.js` 先 `preventDefault`，再用 `Promise.allSettled` 保存全部图片（与现有粘贴图片保持一致的命名规则），然后替换占位符：失败的图片整行删去，其余替换为完整路径。替换完成后，**把从粘贴开始时选区起经过的变更映射到当前位置**（`TextUtils.mapPasteRange`：空选区与选区边缘的输入留在范围外；修改落在选区内部时收缩为修改之后的空点，用户在等待期间输入的文字不会被替换，审查 M2），用一次 `isolated(view, dispatch)` 插入，保证一步撤销（FR-2604）。保存期间若文档切换了标签，放弃插入，并在状态栏提示“粘贴已取消”。有失败的图片时提示一次“N 张图片无法读取，已跳过”。
 
 ### 4. 复制为富文本（FR-2606、FR-2607）
 
 ```
 copySource()   选区非空 → 选区文本；否则整篇并去掉 Front Matter（TextUtils.frontMatter）
 ↓
-Render.renderDocument(md)        现有导出流程：已清洗，Mermaid 为 SVG
+Render.renderDocument(md, sources) 现有导出流程：已清洗，Mermaid 为 SVG；sources 按顺序收集图表源码
 ↓ localizeImages                 现有：解析本地图片的实际路径
 RichCopy.build:
   ① 公式 .katex / .katex-display → PNG（R1）
-  ② Mermaid <svg>（导出流程已渲染，浅色）→ rasterizeSvg，2 倍分辨率，白底（research R1）
-  ③ 本地 <img> → api.readImage → data:；单张 > 10MB 或累计 > 30MB 时保留 file 地址并计数
+  ② Mermaid <svg>（导出流程已渲染，浅色）→ rasterizeSvg，2 倍分辨率，白底（research R1）；失败时回退为图表源码（审查 L3）
+  ③ 本地 <img> → api.readImage(path, 10MB) → data:；单张 > 10MB（Rust 不读取，报“图片过大”）或累计 > 30MB 时保留 file 地址并计数
+  ⑤ 最外层 <div data-inkmark="1">，粘贴回 Inkmark 时识别（审查 L1）
   ④ inlineStyles：按 STYLE 表给 h1–h6、p、a、blockquote、ul、ol、li、table、th、td、pre、code、hr、img 写 style；
      hljs-* class → 颜色（来自 github.min.css，构建时不解析，手工转写约 20 个 token 色）；删去全部 class
 ↓
@@ -159,8 +163,9 @@ api.clipboardWriteRich(html, md)   一次性写入 HTML 与纯文本两种格式
 
 | 命令 | 方向 | 参数 → 返回 | 说明 |
 |---|---|---|---|
-| `clipboard_write_rich` | 前端 → Rust | `{ html: String, text: String }` → `()` | 清空剪贴板，同时写入 HTML（macOS 为 `public.html`，Windows 为 CF_HTML）与 Unicode 文本；html 上限 64MB，超过时返回错误 |
-| `save_clip_image` | 前端 → Rust | `{ path: String }` → `String`（保存后的完整路径） | 仅接受规范化后位于系统临时目录下、不超过 20MB 的图片文件；其余同 `save_image_from_path` |
+| `clipboard_write_rich` | 前端 → Rust | `{ html: String, text: String }` → `()` | async 命令，不在主线程阻塞（审查 L5）；清空剪贴板，同时写入 HTML（macOS 为 `public.html`，Windows 为 CF_HTML）与 Unicode 文本（Windows 换行为 CRLF，审查 L4）；html 上限 64MB，超过时返回错误 |
+| `save_clip_image` | 前端 → Rust | `{ path: String }` → `String`（保存后的完整路径） | 仅接受规范化后位于系统临时目录下、不超过 20MB 的图片文件；其余同 `save_image_from_path`。这一限制只防护富文本粘贴流程本身：已有的 `save_image_from_path`（011 拖入图片）本就接受任意图片路径，前端被攻破时不能靠本命令阻止读取本机图片（审查 L8） |
+| `read_image`（012，修改） | 前端 → Rust | `{ path: String, max?: u64 }` → 字节 | 先取 metadata：不是普通文件（设备文件、管道，如指向 `/dev/zero` 的 `x.png`）或超过上限时直接报错，不读取；上限为 `max` 与 64MB 中较小者，超过时错误为“图片过大”。复制为富文本传入单张上限 10MB，据此计入“未嵌入”（审查 M4） |
 
 不改 capabilities；asset 协议的授权范围不变。
 
