@@ -165,7 +165,7 @@
     const body = $('.search-body');
     const options = { caseSensitive: false, wholeWord: false, regex: false };
     let run = 0; // 当前搜索的序号，旧搜索的事件忽略
-    let searchId = null;
+    let active = null; // 进行中的搜索 { id }：id 在 workspaceSearch 返回后才有；完成或取消后为 null
 
     o.pane.querySelectorAll('.search-toggle').forEach((b) => {
       b.addEventListener('click', () => {
@@ -180,7 +180,7 @@
       if (e.key === 'Enter' && !e.isComposing) {
         e.preventDefault();
         start();
-      } else if (e.key === 'Escape' && searchId !== null) {
+      } else if (e.key === 'Escape' && active) {
         e.preventDefault();
         cancel('已取消');
       }
@@ -199,8 +199,8 @@
     }
 
     function stopRust() {
-      if (searchId !== null) o.api.workspaceSearchCancel(searchId).catch(() => {});
-      searchId = null;
+      if (active && active.id !== null) o.api.workspaceSearchCancel(active.id).catch(() => {});
+      active = null;
     }
 
     function cancel(text) {
@@ -266,13 +266,15 @@
       results.replaceChildren();
       error.hidden = true;
       if (!text) return setStatus('');
-      const compiled = root.SearchQuery.compile({ text, ...options });
+      const compiled = (root.SearchQuery || globalThis.SearchQuery).compile({ text, ...options });
       if (compiled.error) {
         error.textContent = compiled.error;
         error.hidden = false;
         return setStatus('');
       }
       const mine = run;
+      const self = { id: null };
+      active = self;
       const collector = createCollector(compiled.re, o.key);
       const queue = [];
       let scanned = 0;
@@ -286,7 +288,7 @@
       };
       const finish = () => {
         if (mine !== run) return;
-        searchId = null;
+        if (active === self) active = null;
         setStatus(summary());
       };
       // 分片处理，每约 8ms 让出主线程，界面不冻结（US2-2）
@@ -332,9 +334,11 @@
             if (!pumping && !queue.length) finish();
           }
         });
-        if (mine === run) searchId = id;
+        // done 可能先于 id 到达：搜索已结束或已取消时不再记下 id，只通知 Rust 停止（对已结束的搜索无影响）
+        if (active === self) self.id = id;
         else o.api.workspaceSearchCancel(id).catch(() => {});
       } catch (e) {
+        if (active === self) active = null;
         if (mine === run) setStatus(`无法搜索：${e?.message || e}`);
       }
     }
@@ -365,7 +369,7 @@
         noFolder.hidden = has;
         body.hidden = !has;
       },
-      cancel: () => searchId !== null && cancel('已取消'),
+      cancel: () => active !== null && cancel('已取消'),
     };
   }
 

@@ -69,3 +69,102 @@ test('createCollector: 默认上限 2000', () => {
   assert.equal(c.total, WS.MAX_MATCHES);
   assert.ok(c.truncated);
 });
+
+// ---------------------------------------------------------------- 搜索页的取消状态（审查意见 4）：最小 DOM 桩
+
+class El {
+  constructor(cls = '') {
+    this.className = cls;
+    this.children = [];
+    this.listeners = {};
+    this.hidden = false;
+    this.value = '';
+    this.dataset = {};
+  }
+  get textContent() {
+    return this.children.map((c) => (typeof c === 'string' ? c : c.textContent)).join('');
+  }
+  set textContent(t) {
+    this.children = [t];
+  }
+  append(...n) {
+    this.children.push(...n);
+  }
+  replaceChildren(...n) {
+    this.children = n;
+  }
+  addEventListener(type, fn) {
+    this.listeners[type] = fn;
+  }
+  setAttribute() {}
+  focus() {}
+  select() {}
+}
+
+function searchPane(api) {
+  const parts = Object.fromEntries(
+    ['search-input', 'search-error', 'search-status', 'search-results', 'search-no-folder', 'search-body', 'search-open-folder'].map(
+      (c) => [c, new El(c)],
+    ),
+  );
+  globalThis.document = { createElement: () => new El() };
+  globalThis.SearchQuery = SearchQuery;
+  const pane = { querySelector: (sel) => parts[sel.slice(1)], querySelectorAll: () => [] };
+  const ui = WS.create({
+    pane,
+    api,
+    root: () => '/w',
+    unsaved: () => [],
+    key: (p) => p,
+    basename: (p) => p.split('/').pop(),
+    relative: (p) => p.slice(3),
+    reveal() {},
+    openFolder() {},
+    copy() {},
+  });
+  const key = (k) => parts['search-input'].listeners.keydown({ key: k, preventDefault() {} });
+  return { ui, parts, key, status: () => parts['search-status'].textContent };
+}
+
+const settle = () => new Promise((r) => setTimeout(r, 20));
+
+test('搜索页：done 先于搜索 id 到达时，之后按 Esc 不会把结果摘要改成“已取消”', async () => {
+  const cancelled = [];
+  const api = {
+    async workspaceSearch(_q, _skip, onEvent) {
+      onEvent({ kind: 'file', path: '/w/a.md', content: 'foo' });
+      onEvent({ kind: 'done', scanned: 1, truncated: false });
+      await settle();
+      return 7;
+    },
+    workspaceSearchCancel: async (id) => cancelled.push(id),
+  };
+  const { ui, parts, key, status } = searchPane(api);
+  parts['search-input'].value = 'foo';
+  key('Enter');
+  await settle();
+  await settle();
+  assert.equal(status(), '1 个文件中有 1 处结果');
+  key('Escape');
+  assert.equal(ui.cancel(), false);
+  assert.equal(status(), '1 个文件中有 1 处结果');
+});
+
+test('搜索页：id 返回前按 Esc 也能取消，迟到的 id 随即通知 Rust 停止', async () => {
+  const cancelled = [];
+  let release;
+  const api = {
+    workspaceSearch: () => new Promise((r) => (release = () => r(9))),
+    workspaceSearchCancel: async (id) => cancelled.push(id),
+  };
+  const { key, parts, status } = searchPane(api);
+  parts['search-input'].value = 'foo';
+  key('Enter');
+  await settle();
+  key('Escape');
+  assert.equal(status(), '已取消');
+  release();
+  await settle();
+  assert.deepEqual(cancelled, [9]);
+  assert.equal(status(), '已取消');
+});

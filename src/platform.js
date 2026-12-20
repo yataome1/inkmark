@@ -38,11 +38,8 @@
       const path = await T.dialog.open({ multiple: false, directory: false, filters: MD_FILTERS });
       return path ? invoke('read_file', { path }) : null;
     },
-    async openFolderDialog() {
-      const folder = await T.dialog.open({ directory: true });
-      if (folder) await invoke('set_settings', { patch: { folder } });
-      return folder;
-    },
+    // 对话框在 Rust 端显示：选择的文件夹才能作为工作区根目录（specs/024 NFR-2402），同时写入设置的 folder
+    openFolderDialog: () => invoke('pick_folder'),
     saveFile: (path, content) => invoke('save_file', { path, content }),
     watchFiles: (paths) => invoke('watch_files', { paths }),
     // 恢复快照（specs/022）
