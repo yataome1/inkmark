@@ -158,6 +158,28 @@ pub fn clip_image(path: &Path, temp: &Path) -> io::Result<PathBuf> {
     Ok(real)
 }
 
+/// 读取图片的大小上限：复制图片与复制为富文本都要把整张图片读入内存（specs/026 审查 M4）
+pub const READ_IMAGE_MAX: u64 = 64 * 1024 * 1024;
+
+/// 先确认是普通文件且不超过 max 再读取，读取时也不多于 max 字节（文件在此期间变大时报错）。
+/// 设备文件、管道（如指向 /dev/zero 的 x.png）与超大文件直接拒绝，不会耗尽内存或卡住
+pub fn read_limited(path: &Path, max: u64) -> io::Result<Vec<u8>> {
+    use std::io::Read;
+    let meta = fs::metadata(path)?;
+    if !meta.is_file() {
+        return Err(io::Error::other("不是图片文件"));
+    }
+    if meta.len() > max {
+        return Err(io::Error::other("图片过大"));
+    }
+    let mut bytes = Vec::with_capacity(meta.len() as usize);
+    fs::File::open(path)?.take(max + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > max {
+        return Err(io::Error::other("图片过大"));
+    }
+    Ok(bytes)
+}
+
 /// 原路径存在则用原路径；否则内容哈希名的图片到 image_dir 中按文件名查找（FR-1104）
 pub fn resolve_image(path: &Path, image_dir: &Path) -> Option<PathBuf> {
     if !is_image(path) {
@@ -318,6 +340,26 @@ mod tests {
         let link = inner.join("link.png");
         std::os::unix::fs::symlink(&target, &link).unwrap();
         assert!(clip_image(&link, &inner).is_err());
+    }
+
+    #[test]
+    fn read_limited_rejects_large_and_non_regular_files() {
+        let d = tmpdir("read-limited");
+        let ok = d.join("a.png");
+        fs::write(&ok, b"png").unwrap();
+        assert_eq!(read_limited(&ok, 3).unwrap(), b"png");
+        let err = read_limited(&ok, 2).unwrap_err();
+        assert_eq!(err.to_string(), "图片过大");
+        assert!(read_limited(&d, 10).is_err());
+        #[cfg(unix)]
+        {
+            let link = d.join("zero.png");
+            std::os::unix::fs::symlink("/dev/zero", &link).unwrap();
+            assert_eq!(
+                read_limited(&link, READ_IMAGE_MAX).unwrap_err().to_string(),
+                "不是图片文件"
+            );
+        }
     }
 
     #[test]

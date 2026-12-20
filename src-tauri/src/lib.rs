@@ -740,10 +740,12 @@ fn found_image(app: &AppHandle, path: &str) -> CmdResult<PathBuf> {
     fileops::resolve_image(Path::new(path), &image_dir(app).0).ok_or_else(|| "找不到图片".to_string())
 }
 
-/// 读取图片原始字节，前端转为 PNG 写入剪贴板
+/// 读取图片原始字节，前端转为 PNG 写入剪贴板或内嵌到富文本；max 为调用方的上限（复制为富文本为单张 10MB），
+/// 超过时报“图片过大”，且始终不超过 READ_IMAGE_MAX（specs/026 审查 M4）
 #[tauri::command]
-fn read_image(app: AppHandle, path: String) -> CmdResult<tauri::ipc::Response> {
-    let bytes = std::fs::read(found_image(&app, &path)?).map_err(err)?;
+fn read_image(app: AppHandle, path: String, max: Option<u64>) -> CmdResult<tauri::ipc::Response> {
+    let limit = max.map_or(fileops::READ_IMAGE_MAX, |m| m.min(fileops::READ_IMAGE_MAX));
+    let bytes = fileops::read_limited(&found_image(&app, &path)?, limit).map_err(err)?;
     Ok(tauri::ipc::Response::new(bytes))
 }
 
@@ -758,8 +760,9 @@ fn copy_image_file(app: AppHandle, window: tauri::WebviewWindow, path: String) -
 const RICH_HTML_MAX: usize = 64 * 1024 * 1024;
 
 /// 复制为富文本（specs/026 FR-2606）：同时写入 HTML 与 Markdown 源码。由 Rust 写入，不受网页“用户操作”时限约束
+/// async：在后台线程写入，不阻塞主线程（审查 L5）
 #[tauri::command]
-fn clipboard_write_rich(window: tauri::WebviewWindow, html: String, text: String) -> CmdResult<()> {
+async fn clipboard_write_rich(window: tauri::WebviewWindow, html: String, text: String) -> CmdResult<()> {
     if html.len() > RICH_HTML_MAX {
         return Err("内容过大".into());
     }

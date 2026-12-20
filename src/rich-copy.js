@@ -5,6 +5,7 @@
 
 (function (root) {
   const IMAGE_MAX = 10 * 1024 * 1024; // 单张本地图片
+  const TOO_LARGE = Symbol('too-large');
   const IMAGES_TOTAL = 30 * 1024 * 1024; // 全部本地图片合计
   const SCALE = 2; // 公式、图表的清晰度不低于屏幕显示（US2-3）
   const CONCURRENCY = 4;
@@ -232,7 +233,8 @@
    * @returns {Promise<{ html: string, oversized: number }>}
    */
   async function build(markdown, { docDir, readImage, os }) {
-    const doc = new DOMParser().parseFromString(await Render.renderDocument(markdown), 'text/html'); // 惰性解析，图片不加载
+    const mermaidSources = []; // 图表渲染后 div 中只剩 SVG，失败回退时要用源码（审查 L3）
+    const doc = new DOMParser().parseFromString(await Render.renderDocument(markdown, mermaidSources), 'text/html'); // 惰性解析，图片不加载
     const body = doc.body;
 
     // 公式：失败时保留源码，不中断（边界情况）
@@ -262,13 +264,14 @@
     }
 
     // Mermaid 图表（导出流程已渲染为浅色 SVG）；语法错误时 div 中只有源码
-    await pool([...body.querySelectorAll('.language-mermaid')], async (el) => {
+    await pool([...body.querySelectorAll('.language-mermaid')], async (el, i) => {
+      const source = mermaidSources[i] ?? el.textContent;
       const svg = el.querySelector('svg');
-      if (!svg) return el.replaceWith(codeFallback(doc, el.textContent, true));
+      if (!svg) return el.replaceWith(codeFallback(doc, source, true));
       try {
         el.replaceChildren(img(doc, { ...(await mermaidImage(svg)), alt: '图表' }));
       } catch {
-        el.replaceChildren(codeFallback(doc, el.textContent, true));
+        el.replaceWith(codeFallback(doc, source, true));
       }
     });
 
@@ -282,13 +285,14 @@
     }
     const loaded = await Promise.all(
       locals.map(({ path }) =>
-        readImage(path).then(
+        // 超过单张上限时 Rust 不读取，报“图片过大”（审查 M4）
+        readImage(path, IMAGE_MAX).then(
           (b) => new Uint8Array(b),
-          () => null,
+          (e) => (/图片过大/.test(String(e)) ? TOO_LARGE : null),
         ),
       ),
     );
-    const plan = planImages(loaded.map((b) => (b ? b.length : 0)));
+    const plan = planImages(loaded.map((b) => (b === TOO_LARGE ? Infinity : b ? b.length : 0)));
     let oversized = 0;
     await pool(locals, async ({ el, path }, i) => {
       const bytes = loaded[i];
@@ -322,7 +326,8 @@
     for (const icon of body.querySelectorAll('svg.markdown-alert-icon')) icon.remove();
 
     inlineStyles(body);
-    return { html: `<div style="${BODY}">${body.innerHTML}</div>`, oversized };
+    // data-inkmark：粘贴回 Inkmark 时识别为自己生成的内容，改用纯文本（Markdown 源码，审查 L1）
+    return { html: `<div data-inkmark="1" style="${BODY}">${body.innerHTML}</div>`, oversized };
   }
 
   const api = { IMAGE_MAX, IMAGES_TOTAL, styleFor, planImages, build };

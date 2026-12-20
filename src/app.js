@@ -1520,7 +1520,7 @@ async function copyRich() {
   try {
     const { html, oversized } = await RichCopy.build(md, {
       docDir: state.path ? dirname(state.path) : null,
-      readImage: (path) => api.readImage(path),
+      readImage: (path, max) => api.readImage(path, max),
       os: OS,
     });
     await api.clipboardWriteRich(html, md);

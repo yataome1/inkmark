@@ -85,7 +85,7 @@
     /** 富文本粘贴中的本机图片（specs/026）：只接受系统临时目录下的图片 */
     saveClipImage: (path) => invoke('save_clip_image', { path }),
     resolveImage: (path) => invoke('resolve_image', { path }),
-    readImage: (path) => invoke('read_image', { path }),
+    readImage: (path, max) => invoke('read_image', { path, max }),
     copyImageFile: (path) => invoke('copy_image_file', { path }),
     /** 复制为富文本（specs/026）：同时写入 HTML 与 Markdown 源码 */
     clipboardWriteRich: (html, text) => invoke('clipboard_write_rich', { html, text }),

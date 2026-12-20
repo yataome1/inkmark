@@ -59,8 +59,17 @@ pub fn put_rich<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, html: &str,
     }
     let mut html_bytes = super::cf_html(html);
     html_bytes.push(0);
-    let text_bytes: Vec<u8> = text.encode_utf16().chain(Some(0)).flat_map(u16::to_le_bytes).collect();
+    let text_bytes = unicode_text(text);
     put_formats(window, &[(format, &html_bytes), (CF_UNICODETEXT, &text_bytes)])
+}
+
+/// CF_UNICODETEXT：换行为 CRLF（记事本等按 Windows 习惯识别，审查 L4），UTF-16LE，NUL 结尾
+fn unicode_text(text: &str) -> Vec<u8> {
+    super::crlf(text)
+        .encode_utf16()
+        .chain(Some(0))
+        .flat_map(u16::to_le_bytes)
+        .collect()
 }
 
 /// 打开剪贴板、清空并依次写入各格式。以本程序的窗口为所有者：以空句柄打开时，系统会让 SetClipboardData 失败。

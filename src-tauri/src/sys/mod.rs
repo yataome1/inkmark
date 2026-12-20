@@ -33,6 +33,12 @@ mod macos;
 #[cfg(target_os = "macos")]
 pub use macos::*;
 
+/// 换行统一为 CRLF（Windows 剪贴板纯文本，specs/026 审查 L4）
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn crlf(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n").replace('\n', "\r\n")
+}
+
 /// Windows 剪贴板的“HTML Format”（CF_HTML，specs/026）：头部以固定 10 位数字记录各部分的 UTF-8 字节偏移
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn cf_html(fragment: &str) -> Vec<u8> {
@@ -61,6 +67,12 @@ mod tests {
     fn offset(doc: &str, key: &str) -> usize {
         let at = doc.find(key).unwrap() + key.len();
         doc[at..at + 10].parse().unwrap()
+    }
+
+    #[test]
+    fn crlf_normalizes_line_endings() {
+        assert_eq!(crlf("a\nb\r\nc\rd"), "a\r\nb\r\nc\r\nd");
+        assert_eq!(crlf("无换行"), "无换行");
     }
 
     #[test]
