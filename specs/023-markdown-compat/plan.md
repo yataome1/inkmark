@@ -115,11 +115,11 @@
 
 ### 3. 标题锚点（FR-2305～FR-2307）
 
-**slug 算法**（`MarkdownHtml.slugify`，与 GitHub 使用的 github-slugger 规则一致）：
+**slug 算法**（`MarkdownHtml.slugify`，与 GitHub 网页一致；2026-12-20 实测后修订第 3 步）：
 
 1. 取标题的纯文本，规则同 GitHub 网页的 `textContent`：保留行内代码内容和链接文字；去掉格式标记；图片不计入（markdown-it 的 `image` token 跳过）；行内公式取源码。
 2. 转小写（`toLowerCase()`）。
-3. 删除不属于 `\p{L}\p{M}\p{N}\p{Pc}`、空格和 `-` 的字符，用 `/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu`。中文标点（Unicode 标点类）和 emoji 会被删除，`_` 属于 `Pc`，保留。
+3. 删除不属于 `\p{L}\p{M}\p{Nd}\p{Nl}\p{Pc}`、空格和 `-` 的字符，用 `/[^\p{L}\p{M}\p{Nd}\p{Nl}\p{Pc} -]/gu`。中文标点（Unicode 标点类）和 emoji 会被删除，`_` 属于 `Pc`，保留。`²`、`½`、`①` 等其他数字（`\p{No}`）GitHub 网页会删除（与 github-slugger 不同），全角数字（Nd）与罗马数字 `Ⅻ`（Nl）保留。
 4. 每个空格替换为 `-`，不合并连续空格，不去掉首尾的 `-`。标题文本本身已去掉首尾空白。
 
 `createSlugger()` 返回一个带计数的函数：slug 已出现过时依次尝试 `slug-1`、`slug-2`…，直到不冲突（FR-2305、US3-3）。
