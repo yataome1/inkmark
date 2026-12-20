@@ -74,6 +74,9 @@ function validate(table, ctx) {
     if (c.os && !OSES.includes(c.os)) errors.push(`${name}：未知的 os ${c.os}`);
     if (c.list && !groups.has(c.list.group)) errors.push(`${name}：list.group ${c.list.group} 不在 groups 中`);
     if (scopeOf(c) === 'display' && !c.list) errors.push(`${name}：scope 为 display 的记录必须在列表中显示`);
+    // 有快捷键的命令都要出现在“键盘快捷键”中；menu（macOS ⌘Q）与 editor（由下方的 list-* 记录列出）除外
+    if (c.keys?.length && !['menu', 'editor'].includes(scopeOf(c)) && !c.list)
+      errors.push(`${name}：有快捷键但不在“键盘快捷键”列表中（缺少 list）`);
   }
   if (errors.length) return errors;
 
@@ -95,6 +98,19 @@ function validate(table, ctx) {
           if (MAC_RESERVED.has(combo)) errors.push(`macos：${c.id} 的按键 ${combo} 是系统快捷键`);
           if (combo.includes('Alt+') && !/(Ctrl|Mod)\+/.test(combo)) errors.push(`macos：${c.id} 的按键 ${combo} 单独以 ⌥ 作修饰键`);
         }
+      });
+    }
+  }
+
+  // editor 记录（由 CodeMirror 处理的撤销、重做）的按键必须由某条有 list 的记录列出
+  for (const os of OSES) {
+    const listed = new Set();
+    for (const c of records) if (c.list && forOs(c, os)) (c.keys || []).forEach((_, i) => listed.add(actualKey(c, i, os)));
+    for (const c of records) {
+      if (scopeOf(c) !== 'editor' || !forOs(c, os)) continue;
+      (c.keys || []).forEach((_, i) => {
+        const combo = actualKey(c, i, os);
+        if (!listed.has(combo)) errors.push(`${c.id}：按键 ${combo} 没有列在“键盘快捷键”中（${os}）`);
       });
     }
   }

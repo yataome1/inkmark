@@ -114,7 +114,7 @@ test('SC-003：重复按键、冲突的 macOS 例外、未实现的命令都会�
   );
 
   const missing = clone();
-  missing.commands.push({ id: 'no-such-command', label: '不存在', keys: ['Mod+Shift+J'] });
+  missing.commands.push({ id: 'no-such-command', label: '不存在', keys: ['Mod+Shift+J'], list: { group: '视图' } });
   assert.deepEqual(validate(missing, ctx), ['no-such-command：前端没有实现该命令']);
 
   const notInMenu = clone();
@@ -124,6 +124,16 @@ test('SC-003：重复按键、冲突的 macOS 例外、未实现的命令都会�
   const reserved = clone();
   reserved.commands.find((c) => c.id === 'replace').mac = null;
   assert.ok(validate(reserved, ctx).includes('macos：replace 的按键 Mod+H 是系统快捷键'));
+});
+
+test('有快捷键的命令缺少 list、撤销重做没有对应的列表记录时失败（取代旧 shortcuts.test.js 的列表检查）', () => {
+  const noList = clone();
+  delete noList.commands.find((c) => c.id === 'zoom-reset').list;
+  assert.deepEqual(validate(noList, ctx), ['zoom-reset：有快捷键但不在“键盘快捷键”列表中（缺少 list）']);
+
+  const noListUndo = clone();
+  noListUndo.commands = noListUndo.commands.filter((c) => c.id !== 'list-undo');
+  assert.deepEqual(validate(noListUndo, ctx), ['undo：按键 Mod+Z 没有列在“键盘快捷键”中（macos）']);
 });
 
 test('SC-004：两个分支在不同菜单分组各加一条命令，Git 合并无冲突', () => {
