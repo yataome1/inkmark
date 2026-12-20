@@ -1,5 +1,6 @@
 // 即时渲染（FR-604、FR-605）：只用装饰改变显示，文档文本不变。
-// 行内元素由 ViewPlugin 按可视区域计算；块级小部件必须由 StateField 提供。
+// 行内元素由 ViewPlugin 按可视区域计算；块级小部件必须由 StateField 提供，按块增量更新（FR-2501）。
+// 性能基准见下方“块级装饰”处的注释与 specs/025-perf-find/checklist.md（NFR-2502）。
 /* global CM, Render, Anchor, Finder, TableUi, TextUtils, MarkdownHtml, BlockCache */
 'use strict';
 
@@ -668,7 +669,7 @@
   // 产生块级装饰的节点（“块”）：FrontMatter、MathBlock、FencedCode、Table、[TOC] 段落；列表与引用只是容器。
   // 每个事务只重算脏区间内的块：修改区间、新旧选区、变化了的查找匹配、结构（块边界）有变化之处；
   // 其余块的装饰原样保留。主题切换等 refresh 仍整篇重建。
-  // 性能基准：node scripts/bench-docs.mjs 后用 scripts/bench-probe.js 测量，方法与结果见 specs/025-perf-find/checklist.md；
+  // 性能基准：node scripts/bench-docs.mjs 生成文档，swift scripts/bench-webkit.swift 运行 scripts/bench-probe.js 测量（--verify 对拍），方法与结果见 specs/025-perf-find/checklist.md；
   // 修改本文件、anchor.js、find.js 后须重测，p95 退化超过 20% 视为缺陷（NFR-2502）。
   const CONTAINERS = new Set(['Document', 'Blockquote', 'BulletList', 'OrderedList', 'ListItem']);
   const BLOCKS = new Set(['FrontMatter', 'MathBlock', 'FencedCode', 'Table']);
