@@ -31,7 +31,7 @@
 
 ## 阶段 6：用户故事 4 与文档 (P3)
 
-- [ ] **T2312** [US4] `resources/samples/使用指南.md`、`resources/samples/demo.md`：新增 Front Matter、提示块、标题链接写法；“常见问题”补换行规则差异（FR-2308）
+- [x] **T2312** [US4] `resources/samples/使用指南.md`、`resources/samples/demo.md`：新增 Front Matter、提示块、标题链接写法；“常见问题”补换行规则差异（FR-2308）
 
 ## 阶段 7：验证与发布准备
 
