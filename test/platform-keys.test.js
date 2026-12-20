@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+require('./helpers/registry'); // 填入 macOS 例外（specs/027）
 const K = require('../src/platform-keys');
 
 test('canonical: 修饰键按 Ctrl、Alt、Shift、Mod 排序', () => {

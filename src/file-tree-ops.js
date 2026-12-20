@@ -50,8 +50,8 @@
   function create(o) {
     const P = root.PlatformKeys;
     const combo = (e) => P.eventCombo(e, o.os);
-    const RENAME = P.forOs('F2', o.os);
-    const DELETE = P.forOs('Delete', o.os);
+    // 按键取自命令登记表（specs/027）；按键时再展开，登记表在启动后才读入
+    const treeKey = (id) => P.forOs(root.Registry.keysOf(id)[0], o.os);
     let editing = null; // 当前的命名框 { li, cancel }
     o.tree.tabIndex = 0;
 
@@ -194,8 +194,8 @@
         const p = row.dataset.path;
         items.push(
           '-',
-          { label: '重命名', shortcut: 'F2', action: () => startRename(row) },
-          { label: '删除', shortcut: 'Delete', action: () => remove(row) },
+          { label: '重命名', shortcut: root.Registry.keysOf('tree-rename')[0], action: () => startRename(row) },
+          { label: '删除', shortcut: root.Registry.keysOf('tree-delete')[0], action: () => remove(row) },
           '-',
           { label: o.revealLabel, action: () => o.reveal(p) },
           { label: '复制路径', action: () => o.copy(p) },
@@ -281,9 +281,9 @@
         const i = list.indexOf(row);
         const next = list[e.key === 'ArrowDown' ? Math.min(i + 1, list.length - 1) : Math.max(i - 1, 0)];
         if (next) select(next);
-      } else if (row && c === RENAME) {
+      } else if (row && c === treeKey('tree-rename')) {
         startRename(row);
-      } else if (row && c === DELETE) {
+      } else if (row && c === treeKey('tree-delete')) {
         remove(row);
       } else if (row && e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
         o.activate(row);

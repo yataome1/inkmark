@@ -1,4 +1,4 @@
-/* global RichCopy, Commands, FileTreeOps, Palette, WorkspaceSearch, PlatformKeys, FindUtils, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, DefaultEditor, ImageMenu, EditMenu, StatusMessage, ExternalChange, Recovery, HistoryDialog */
+/* global RichCopy, Registry, FileTreeOps, Palette, WorkspaceSearch, PlatformKeys, FindUtils, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, DefaultEditor, ImageMenu, EditMenu, StatusMessage, ExternalChange, Recovery, HistoryDialog */
 'use strict';
 
 const api = window.inkmark;
@@ -1273,19 +1273,20 @@ let keepFindNotice = false;
 const findRendered = () => !editor.isSource();
 
 // 三个选项（FR-2504）：状态保存在 settings.json 的 find 字段，关闭查找栏或重启后保持
+// 名称与快捷键取自命令登记表（specs/027）
 const FIND_TOGGLES = {
-  'find-case': { option: 'caseSensitive', name: '区分大小写', keys: 'Alt+C' },
-  'find-word': { option: 'wholeWord', name: '全词匹配', keys: 'Alt+W' },
-  'find-regex': { option: 'regex', name: '正则表达式', keys: 'Alt+R' },
+  'find-case': { option: 'caseSensitive' },
+  'find-word': { option: 'wholeWord' },
+  'find-regex': { option: 'regex' },
 };
 let findOptions = { caseSensitive: false, wholeWord: false, regex: false };
 const findQuery = () => ({ text: findInput.value, ...findOptions });
 
 function showFindOptions() {
-  for (const [id, { option, name, keys }] of Object.entries(FIND_TOGGLES)) {
+  for (const [id, { option }] of Object.entries(FIND_TOGGLES)) {
     const btn = $(`#${id}`);
     btn.setAttribute('aria-pressed', String(findOptions[option]));
-    btn.title = `${name} (${keyLabel(keys)})`;
+    btn.title = `${Registry.get(id).label} (${keyLabel(Registry.keysOf(id)[0])})`;
   }
 }
 
@@ -1726,82 +1727,24 @@ function run(cmd, arg) {
   }
 }
 
-// Typora 风格快捷键，与 src-tauri/src/menu.rs、shortcuts.js 一一对应（test/shortcuts.test.js 检查）。
-// 写法为逻辑快捷键（Mod = Windows 的 Ctrl / macOS 的 ⌘，见 platform-keys.js），按平台展开。
+// 全局快捷键：平台按键 → { command: [命令, 参数?], scope }，启动时由命令登记表生成（specs/027 FR-2703）。
 // WebView2 有焦点时菜单快捷键不会触发，因此全部在这里处理（research.md R2）；
 // macOS 上网页 preventDefault 的按键不再触发菜单（specs/015 research.md R8）。
-const KEYMAP = PlatformKeys.keymap({
-  'Mod+N': ['new'],
-  'Mod+O': ['open'],
-  'Mod+Shift+O': ['open-folder'],
-  'Mod+P': ['quick-open'],
-  'Mod+Shift+P': ['command-palette'],
-  'Mod+Shift+F': ['search-in-folder'],
-  'Mod+S': ['save'],
-  'Mod+Shift+S': ['save-as'],
-  'Mod+Alt+S': ['save-all'],
-  'Mod+W': ['close-tab'],
-  'Mod+Shift+T': ['reopen-tab'],
-  'Ctrl+Tab': ['next-tab'],
-  'Ctrl+Shift+Tab': ['prev-tab'],
-  'Ctrl+PageDown': ['next-tab'],
-  'Ctrl+PageUp': ['prev-tab'],
-  'Ctrl+Shift+PageDown': ['move-tab', 1],
-  'Ctrl+Shift+PageUp': ['move-tab', -1],
-  ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`Alt+${n}`, ['goto-tab', n]])),
-  'Mod+=': ['zoom-in'],
-  'Mod+-': ['zoom-out'],
-  'Mod+Shift+9': ['zoom-reset'],
-  'Mod+0': ['paragraph'],
-  ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`Mod+${n}`, ['heading', n]])),
-  'Mod+B': ['bold'],
-  'Mod+I': ['italic'],
-  'Mod+U': ['underline'],
-  'Shift+Alt+5': ['strike'],
-  'Mod+Shift+`': ['inline-code'],
-  'Mod+K': ['link'],
-  'Mod+Shift+Q': ['quote'],
-  'Mod+Shift+[': ['ordered-list'],
-  'Mod+Shift+]': ['list'],
-  'Mod+Shift+X': ['check'],
-  'Mod+Shift+K': ['code-block'],
-  'Mod+Shift+M': ['math-block'],
-  'Mod+T': ['table'],
-  'Mod+Enter': ['table-insert-row'],
-  'Mod+Shift+Backspace': ['table-delete-row'],
-  'Mod+Shift+-': ['line'],
-  'Mod+/': ['source-mode'],
-  'Mod+Shift+L': ['toggle-sidebar'],
-  'Mod+Shift+1': ['sidebar-outline'],
-  'Mod+Shift+2': ['sidebar-favorites'],
-  'Mod+Shift+3': ['sidebar-files'],
-  F1: ['shortcuts'],
-  F8: ['focus-mode'],
-  F9: ['typewriter-mode'],
-  F11: ['fullscreen'],
-  'Mod+F': ['find'],
-  'Mod+H': ['replace'],
-  'Mod+Alt+Enter': ['replace-all'], // 与菜单相同：替换栏未打开时打开它，否则全部替换（specs/025）
-  'Alt+C': ['find-case'], // 以下三项只在查找栏打开时生效；macOS 为 ⌥⌘C/W/R
-  'Alt+W': ['find-word'],
-  'Alt+R': ['find-regex'],
-  'Mod+Shift+V': ['paste-plain'],
-  'Mod+Shift+C': ['copy-rich'],
-});
+let KEYMAP = {};
 
 window.addEventListener(
   'keydown',
   (e) => {
     const hit = KEYMAP[PlatformKeys.eventCombo(e, OS)];
     if (!hit || !editor || dialogOpen()) return;
-    if (hit[0] === 'paste-plain' && (isTextInput(e.target) || e.target.closest?.('.im-table'))) return;
-    if (hit[0].startsWith('table-') && !TableUi.isActive()) return; // 只在表格单元格内生效
-    if (hit[0] in FIND_TOGGLES && findbar.hidden) return; // 查找栏关闭时交给系统与输入法
-    if (FORMAT[hit[0]] && (!modeElement().contains(e.target) || (e.target.closest('.im-table') && !CELL_INLINE_FORMATS.has(hit[0]))))
-      return;
+    const [cmd] = hit.command;
+    if (cmd === 'paste-plain' && (isTextInput(e.target) || e.target.closest?.('.im-table'))) return;
+    if (hit.scope === 'cell' && !TableUi.isActive()) return; // 只在表格单元格内生效
+    if (hit.scope === 'findbar' && findbar.hidden) return; // 查找栏关闭时交给系统与输入法
+    if (FORMAT[cmd] && (!modeElement().contains(e.target) || (e.target.closest('.im-table') && !CELL_INLINE_FORMATS.has(cmd)))) return;
     e.preventDefault();
     e.stopPropagation();
-    run(...hit);
+    run(...hit.command);
   },
   true,
 );
@@ -1900,7 +1843,7 @@ function paletteItems({ mode, text }) {
   }
   if (mode === 'commands') {
     const favorited = !!state.path && favorites.has(state.path);
-    const list = Commands.forOs(OS).map((c) => ({
+    const list = Registry.paletteCommands(OS).map((c) => ({
       ...c,
       label: c.id === 'toggle-favorite-current' && favorited ? '取消收藏当前文件' : c.label,
       enabled: paletteEnabled(c.id),
@@ -2137,7 +2080,11 @@ async function quitApp() {
 }
 
 (async () => {
-  state.settings = await api.getSettings();
+  // 命令登记表随包分发，从应用自身读取（specs/027 FR-2704）；先于一切按键与界面文字
+  const [settings, commandTable] = await Promise.all([api.getSettings(), fetch('commands.json').then((r) => r.json())]);
+  Registry.load(commandTable);
+  KEYMAP = Registry.keymap(OS);
+  state.settings = settings;
   findOptions = { ...findOptions, ...state.settings.find };
   showFindOptions();
   zoom = TextUtils.normalizeZoom(state.settings.zoom);

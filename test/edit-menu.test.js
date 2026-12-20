@@ -1,6 +1,7 @@
 // 右键菜单项（specs/014 FR-1402..FR-1404、specs/021 FR-2109）
 const test = require('node:test');
 const assert = require('node:assert/strict');
+require('./helpers/registry');
 const { editorItems, inputItems } = require('../src/edit-menu');
 
 const labels = (items) => items.map((i) => (i === '-' ? '-' : `${i.label}${i.disabled ? '(x)' : ''}`)).join(',');
