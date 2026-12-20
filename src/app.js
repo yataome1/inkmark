@@ -671,8 +671,23 @@ function renderOutline(md) {
       li.title = h.text;
       li.style.paddingLeft = `${14 + (h.level - min) * 16}px`;
       li.addEventListener('click', () => scrollToHeading(i));
+      li.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        ContextMenu.show(e.clientX, e.clientY, [{ label: '复制标题链接', action: () => copyHeadingLink(h) }]);
+      });
       return li;
     }),
+  );
+}
+
+/** 大纲“复制标题链接”（specs/023 FR-2307）：按行号对应导出规则的标题，找不到时按文字匹配；剪贴板须在点击时同步写入 */
+function copyHeadingLink(h) {
+  const list = Render.headings(editor.getValue());
+  const hit = list.find((x) => x.line === h.line) || list.find((x) => x.text.trim() === h.text);
+  if (!hit) return showStatus('无法确定标题链接');
+  navigator.clipboard.writeText(`#${hit.slug}`).then(
+    () => showStatus('已复制标题链接'),
+    (e) => showStatus(`操作失败：${e.message || e}`),
   );
 }
 
