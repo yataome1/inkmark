@@ -23,11 +23,11 @@
 
 ## 阶段 3：用户故事 2 —— 复制为富文本 (P1)
 
-- [ ] T2613 [P] [US2] Rust `clipboard_write_rich`：macOS `NSPasteboard` 写 HTML 与纯文本；Windows 写 CF_HTML（`cf_html` 纯函数，偏移单测）与 `CF_UNICODETEXT`；html 上限 64MB
-- [ ] T2614 [US2] `src/rich-copy.js`：样式表内联（浅色固定值）、hljs 颜色映射、去掉 class；图片上限计数（单张 10MB、合计 30MB）；`test/rich-copy.test.js`
-- [ ] T2615 [US2] `src/rich-copy.js` 编排：公式与 Mermaid 栅格化（`data:` 地址，2 倍，并发 4）、本地图片内嵌、失败时保留源码；`src/export.js` 导出 `katexCss`（FR-2607、NFR-2601）
-- [ ] T2616 [US2] `copySource()`（选区或整篇去掉 Front Matter）；`COMMANDS['copy-rich']`、`KEYMAP` `Mod+Shift+C`、`menu.rs` 编辑菜单、`shortcuts.js`、`commands.js`、右键菜单“复制为富文本”；只读文档可用（FR-2606、FR-2608）
-- [ ] T2617 [US2] 测试：`shortcuts.test.js`、`commands.test.js`、`edit-menu.test.js` 一致性
+- [x] T2613 [P] [US2] Rust `clipboard_write_rich`：macOS `NSPasteboard` 写 HTML 与纯文本；Windows 写 CF_HTML（`cf_html` 纯函数，偏移单测）与 `CF_UNICODETEXT`；html 上限 64MB
+- [x] T2614 [US2] `src/rich-copy.js`：样式表内联（浅色固定值）、hljs 颜色映射、去掉 class；图片上限计数（单张 10MB、合计 30MB）；`test/rich-copy.test.js`
+- [x] T2615 [US2] `src/rich-copy.js` 编排：公式与 Mermaid 栅格化（`data:` 地址，2 倍；公式逐个生成，图表与图片并发 4）、本地图片内嵌、失败时保留源码；`src/export.js` 导出 `katexCss`（FR-2607、NFR-2601）
+- [x] T2616 [US2] `copySource()`（选区或整篇去掉 Front Matter）；`COMMANDS['copy-rich']`、`KEYMAP` `Mod+Shift+C`、`menu.rs` 编辑菜单、`shortcuts.js`、`commands.js`、右键菜单“复制为富文本”；只读文档可用（FR-2606、FR-2608）
+- [x] T2617 [US2] 测试：`shortcuts.test.js`、`commands.test.js`、`edit-menu.test.js` 一致性
 
 ## 阶段 4：文档与验证
 

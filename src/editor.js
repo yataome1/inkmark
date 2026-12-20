@@ -461,6 +461,14 @@
       view,
       getValue: () => view.state.doc.toString(),
       getSelectionText: () => view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to),
+      /** 复制为富文本的内容（specs/026 FR-2606）：选区；没有选区时整篇，不含 Front Matter（specs/023） */
+      copySource() {
+        const { from, to } = view.state.selection.main;
+        if (from !== to) return view.state.sliceDoc(from, to);
+        const text = view.state.doc.toString();
+        const fm = TextUtils.frontMatter(text);
+        return fm ? text.slice(fm.end).replace(/^(\r?\n)+/, '') : text;
+      },
       createDoc,
       activate,
       docText: (doc) => docOf(doc).toString(),

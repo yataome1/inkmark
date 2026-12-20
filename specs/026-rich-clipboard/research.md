@@ -23,9 +23,10 @@ Chromium 156（应用内浏览器）对照：`data:` 地址的 `foreignObject` S
 
 实现要点（据此修订 plan 设计要点 4）：
 
-- 栅格化统一写成 `RichCopy.rasterizeSvg(svgText, width, height)`：`data:image/svg+xml;charset=utf-8,` + `encodeURIComponent`，画到 2 倍尺寸的白底画布。
+- 栅格化统一写成 `rasterize(svgText, width, height)`（`src/rich-copy.js` 内部函数）：`data:image/svg+xml;charset=utf-8,` + `encodeURIComponent`，画到 2 倍尺寸的白底画布。
 - Mermaid 直接用导出流程中已渲染的 SVG（HTML 文字标签，浅色主题），经 `data:` 地址栅格化，不再另外以纯 SVG 文字重新渲染；`ImageMenu.toPng` 不改。
 - 测量公式尺寸时容器须 `white-space: nowrap; width: max-content`，块级公式按行内块测量，否则 KaTeX 会在关系符处折行，导致图片被裁切（原型第一轮即出现此问题）。
+- **公式逐个栅格化，不并发**：实现阶段在开发版应用中实测，应用刚启动后第一次复制整篇示例文档时，并发 4 生成的行内 `\frac{a}{b}` 图片只有分数线、分子分母缺失（WebKit 在 SVG 图片内嵌字体未就绪时已触发 `onload`）；改为逐个生成后，两次冷启动复制均正常。串行本身也不慢于并发（见上表）。Mermaid 与本地图片仍并发 4。
 - 公式 SVG 每个约 370KB（内联了全部 KaTeX 字体），只在内存中短暂存在，不进入剪贴板；剪贴板中只有 PNG。
 
 ## R2 来源剪贴板 HTML 样本

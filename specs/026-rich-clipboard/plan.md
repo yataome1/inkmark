@@ -139,7 +139,7 @@ api.clipboardWriteRich(html, md)   一次性写入 HTML 与纯文本两种格式
 - **为什么由 Rust 写剪贴板，而不用 `navigator.clipboard.write`**：从原生菜单触发时，前端没有用户手势，WebKit 会拒绝写入。即使从快捷键触发，栅格化 20 个公式也可能超过 WebKit 允许的手势时限。由 Rust 写入，不受这两点限制，两个平台的行为也一致。现有的 `copy_image_file` 已采用同样做法。
 - **样式值**：取自设计系统浅色主题的变量值，构建时写成常量，不读取运行时 CSS，也就不受深色主题影响（US2-7）。字体栈为系统中文字体，代码块使用等宽字体。
 - **公式栅格化（R1）**：把 KaTeX 的 HTML 和 `katexCss()`（字体已转为 `data:`）放进 `<svg><foreignObject>`，以 `data:` 地址（`blob:` 地址会污染画布，research R1）转为图片，再画到 canvas，导出 2 倍分辨率的 PNG。测量时容器不折行（`white-space: nowrap`）。`img` 设置 `width`、`height` 为显示尺寸，`alt` 为 LaTeX 源码。行内公式加 `vertical-align` 与基线对齐。单个公式失败时保留 `<code>源码</code>`，不中断复制（边界情况）。
-- **性能（NFR-2601）**：公式与图表在 `Promise.all` 中并发栅格化，并发上限为 4；整个过程是异步的，不阻塞输入。执行期间状态栏显示“正在复制…”。
+- **性能（NFR-2601）**：公式逐个栅格化（并发时 WebKit 偶有字形缺失，见 research R1），图表与本地图片并发处理，并发上限为 4；整个过程是异步的，不阻塞输入。执行期间状态栏显示“正在复制…”。
 
 ### 5. 快捷键核实（US2-1）
 

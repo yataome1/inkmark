@@ -1,4 +1,4 @@
-/* global Commands, FileTreeOps, Palette, WorkspaceSearch, PlatformKeys, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, DefaultEditor, ImageMenu, EditMenu, StatusMessage, ExternalChange, Recovery, HistoryDialog */
+/* global RichCopy, Commands, FileTreeOps, Palette, WorkspaceSearch, PlatformKeys, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, DefaultEditor, ImageMenu, EditMenu, StatusMessage, ExternalChange, Recovery, HistoryDialog */
 'use strict';
 
 const api = window.inkmark;
@@ -1367,8 +1367,27 @@ function insertTable() {
   });
 }
 
+/** 复制为富文本（specs/026 FR-2606、FR-2607）：只读文档也可用；期间界面不冻结（NFR-2601） */
+async function copyRich() {
+  const md = editor.copySource();
+  if (!md.trim()) return showStatus('没有可复制的内容');
+  showStatus('正在复制…');
+  try {
+    const { html, oversized } = await RichCopy.build(md, {
+      docDir: state.path ? dirname(state.path) : null,
+      readImage: (path) => api.readImage(path),
+      os: OS,
+    });
+    await api.clipboardWriteRich(html, md);
+    showStatus(oversized ? `已复制为富文本，部分图片过大，未嵌入（${oversized} 张）` : '已复制为富文本');
+  } catch (e) {
+    showStatus(`操作失败：${e.message || e}`);
+  }
+}
+
 const COMMANDS = {
   table: insertTable,
+  'copy-rich': copyRich,
   'table-insert-row': () => TableUi.command('table-insert-row'),
   'table-delete-row': () => TableUi.command('table-delete-row'),
   'paste-plain': async () => {
@@ -1493,6 +1512,7 @@ const DOCUMENT_COMMANDS = new Set([
   'find',
   'replace',
   'paste-plain',
+  'copy-rich',
   'source-mode',
   'table',
   'table-insert-row',
@@ -1599,6 +1619,7 @@ const KEYMAP = PlatformKeys.keymap({
   'Mod+F': ['find'],
   'Mod+H': ['replace'],
   'Mod+Shift+V': ['paste-plain'],
+  'Mod+Shift+C': ['copy-rich'],
 });
 
 window.addEventListener(
@@ -1966,6 +1987,7 @@ async function quitApp() {
     openLink,
     onInsertTable: insertTable,
     onStatus: showStatus,
+    onCopyRich: copyRich,
     nativePaste: OS === 'macos' ? api.pasteNative : undefined,
   });
   if (!(await restoreSession())) {

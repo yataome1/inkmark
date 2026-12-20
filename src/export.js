@@ -12,7 +12,11 @@
     return btoa(bin);
   }
 
-  async function katexCss() {
+  let katexCache;
+  /** KaTeX 样式，字体改写为 data:；结果缓存，导出与复制为富文本共用（specs/026） */
+  const katexCss = () => (katexCache ??= loadKatexCss());
+
+  async function loadKatexCss() {
     const css = await text('katex/katex.min.css');
     const names = [...new Set([...css.matchAll(/src:url\(fonts\/([^)]+)\.woff2\)/g)].map((m) => m[1]))];
     const fonts = {};
@@ -72,5 +76,5 @@ ${katex ? `<style>${katex}</style>` : ''}
 </html>`;
   }
 
-  root.ExportHtml = { buildHtml };
+  root.ExportHtml = { buildHtml, katexCss };
 })(this);

@@ -34,6 +34,7 @@
 
     C('undo', '撤销', '编辑', 'Mod+Z', 'macos'),
     C('redo', '重做', '编辑', 'Mod+Y', 'macos'),
+    C('copy-rich', '复制为富文本', '编辑', 'Mod+Shift+C'),
     C('paste-plain', '粘贴为纯文本', '编辑', 'Mod+Shift+V'),
     C('find', '查找', '编辑', 'Mod+F'),
     C('replace', '替换', '编辑', 'Mod+H'),
