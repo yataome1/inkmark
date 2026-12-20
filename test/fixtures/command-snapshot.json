@@ -22,6 +22,8 @@
     "Shift+Mod+1": "Ctrl+Mod+1",
     "Shift+Mod+2": "Ctrl+Mod+2",
     "Shift+Mod+3": "Ctrl+Mod+3",
+    "Shift+Mod+4": "Shift+Mod+F",
+    "Shift+Mod+F": "Ctrl+Mod+4",
     "Shift+Mod+Q": "Alt+Mod+Q",
     "Shift+Mod+`": "Ctrl+`"
   },
@@ -188,6 +190,9 @@
       ],
       "Shift+Mod+3": [
         "sidebar-files"
+      ],
+      "Shift+Mod+4": [
+        "search-in-folder"
       ],
       "Shift+Mod+9": [
         "zoom-reset"
@@ -376,6 +381,10 @@
             "label": "正则表达式",
             "keys": "Alt+R",
             "where": "查找栏"
+          },
+          {
+            "label": "在文件夹中搜索",
+            "keys": "Ctrl+Shift+4"
           },
           {
             "label": "在文件夹中搜索",
@@ -721,7 +730,7 @@
         "id": "search-in-folder",
         "label": "在文件夹中搜索",
         "menu": "编辑",
-        "keys": "Ctrl+Shift+F"
+        "keys": "Ctrl+Shift+4"
       },
       {
         "id": "heading:1",
@@ -1309,6 +1318,9 @@
       "Ctrl+Mod+3": [
         "sidebar-files"
       ],
+      "Ctrl+Mod+4": [
+        "search-in-folder"
+      ],
       "Ctrl+Mod+F": [
         "fullscreen"
       ],
@@ -1596,6 +1608,10 @@
           {
             "label": "在文件夹中搜索",
             "keys": "⇧⌘F"
+          },
+          {
+            "label": "在文件夹中搜索",
+            "keys": "⌃⌘4"
           }
         ]
       },

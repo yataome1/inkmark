@@ -198,7 +198,7 @@ test/workspace-search.test.js  新：结果分组、2000 截断、未保存标�
 - 点击结果时用 `openPath` 打开或切换到该文件，然后 `editor.revealRange(line, from, to)`：滚动到该行并选中匹配文字（US2-4）。
 - 无工作区时，搜索页显示“先打开文件夹”和一个打开按钮。spec 未写这种情况，这里做了最小处理。
 
-**入口**：`Ctrl+Shift+F`（macOS `⇧⌘F`），执行 `setSidebar({ visible: true, tab: 'search' })` 并聚焦搜索框。编辑区有单行选中文字时填入搜索框（US2-1）。
+**入口**：`Ctrl+Shift+4` 或 `Ctrl+Shift+F`（macOS `⇧⌘F` 或 `⌃⌘4`；1.0.0 验收后调整，见 spec 边界情况），执行 `setSidebar({ visible: true, tab: 'search' })` 并聚焦搜索框。编辑区有单行选中文字时填入搜索框（US2-1）。
 
 ### 5. 文件树操作（FR-2404、FR-2405）
 
@@ -272,7 +272,7 @@ test/workspace-search.test.js  新：结果分组、2000 截断、未保存标�
 |---|---|---|---|
 | `Mod+P` 快速打开 | `Ctrl+P` | `⌘P` | 发布版已关闭 WebView2 的浏览器快捷键（`webview.rs`，含打印）；开发版由 KEYMAP 在捕获阶段 `preventDefault`。macOS 菜单中没有“打印”，无冲突 |
 | `Mod+Shift+P` 命令面板 | `Ctrl+Shift+P` | `⇧⌘P` | 现有 KEYMAP 和系统快捷键中均未使用 |
-| `Mod+Shift+F` 在文件夹中搜索 | `Ctrl+Shift+F` | `⇧⌘F` | 未使用；macOS 的替换 `⌥⌘F`、全屏 `⌃⌘F` 均不同 |
+| `Mod+Shift+4`、`Mod+Shift+F` 在文件夹中搜索 | `Ctrl+Shift+4`、`Ctrl+Shift+F` | `⇧⌘F`、`⌃⌘4` | 未使用；`Ctrl+Shift+F` 会被微软拼音的简繁切换截获，因此 Windows 以 `Ctrl+Shift+4` 为主（菜单显示）；macOS 的 `⇧⌘4` 是系统截图，用例外 `⇧⌘F`（菜单显示）与 `⌃⌘4`。macOS 的替换 `⌥⌘F`、全屏 `⌃⌘F` 均不同 |
 | `F2` 重命名（文件树中） | `F2` | `Enter`（访达习惯） | 只在文件树有焦点时处理；macOS 的 `F2` 需要按 `fn`，因此改用 `Enter` |
 | `Delete` 删除（文件树中） | `Delete` | `⌘⌫` | 只在文件树有焦点时处理，不影响编辑区 |
 

@@ -166,6 +166,9 @@
     const options = { caseSensitive: false, wholeWord: false, regex: false };
     let run = 0; // 当前搜索的序号，旧搜索的事件忽略
     let active = null; // 进行中的搜索 { id }：id 在 workspaceSearch 返回后才有；完成或取消后为 null
+    let searched = null; // 上次开始搜索的文字
+    let shown = ''; // 不含输入提示的状态文字，提示消失后恢复
+    let hinting = false;
 
     o.pane.querySelectorAll('.search-toggle').forEach((b) => {
       b.addEventListener('click', () => {
@@ -185,9 +188,24 @@
         cancel('已取消');
       }
     });
+    input.addEventListener('input', hint);
     $('.search-open-folder').addEventListener('click', () => o.openFolder());
 
+    /** 输入了文字但还没按 Enter 时提示（1.0.0 验收：搜索要按 Enter 才开始，用户未意识到） */
+    function hint() {
+      if (active) return;
+      if (input.value && input.value !== searched) {
+        status.replaceChildren('按 Enter 开始搜索');
+        hinting = true;
+      } else if (hinting) {
+        hinting = false;
+        status.replaceChildren(shown);
+      }
+    }
+
     function setStatus(text, cancellable = false) {
+      hinting = false;
+      shown = text;
       status.replaceChildren(text);
       if (cancellable) {
         const b = document.createElement('button');
@@ -261,6 +279,7 @@
 
     async function start() {
       const text = input.value;
+      searched = text;
       run++;
       stopRust();
       results.replaceChildren();
@@ -290,6 +309,7 @@
         if (mine !== run) return;
         if (active === self) active = null;
         setStatus(summary());
+        hint(); // 搜索期间改了文字
       };
       // 分片处理，每约 8ms 让出主线程，界面不冻结（US2-2）
       const pump = () => {
@@ -353,6 +373,7 @@
         if (text) input.value = text;
         input.focus();
         input.select();
+        hint();
       },
       /** 切到搜索页（点击页签、启动时）：只同步“先打开文件夹”的显示，不抢焦点 */
       sync() {
@@ -363,6 +384,7 @@
       /** 切换工作区：清空结果 */
       reset() {
         cancel('');
+        searched = null;
         results.replaceChildren();
         error.hidden = true;
         const has = !!o.root();

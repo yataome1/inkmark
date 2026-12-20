@@ -50,7 +50,8 @@
 | NFR-2402 工作区根目录只能是用户选择过的文件夹（审查意见 2） | 单元 + 待真机验证 | ✅ / ⏳ | `roots_are_limited_to_chosen_folders`；`workspace_open` 拒绝其他目录。“打开文件夹…”改由 Rust 的 `pick_folder` 显示对话框，在真实应用中选择文件夹、重启后恢复、从收藏打开文件夹待真机验证 |
 | 搜索预筛不漏掉前端会命中的文件（审查意见 3） | 单元 | ✅ | `prefilter_never_drops_what_js_case_folding_would_match`：`ΟΔΟΣ` 搜 `σ`、`ſ` 搜 `s`、开尔文符号搜 `K` |
 | 改名、移动不覆盖已有项，无竞态（审查意见 5） | 单元 | ✅ / ⏳ | macOS `rename_new_never_overwrites`（`renamex_np(RENAME_EXCL)`）、`moves_but_not_into_itself_or_onto_existing`；Windows `move_paths_and_no_overwrite`（`MoveFileExW` 不带替换标志）在 CI 中运行，网络盘与长路径待真机验证 |
-| `Ctrl+Shift+F` 与微软拼音简繁切换键冲突（审查意见 6） | 文档 + 待真机验证 | ⏳ | spec 边界情况与使用指南“常见问题”已写明；保留该快捷键，菜单与命令面板可进入搜索 |
+| `Ctrl+Shift+F` 与微软拼音简繁切换键冲突（审查意见 6） | 真机 + 浏览器验证 | ❌ → 已修复 / ⏳ | 1.0.0 真机验收（Windows，beta.2）：开启微软拼音时按下无反应。Windows 主快捷键改为 `Ctrl+Shift+4`，`Ctrl+Shift+F` 保留为第二快捷键；macOS `⇧⌘F` 不变，另加 `⌃⌘4`。浏览器验证 `⇧⌘F`、`⌃⌘4` 打开搜索页；Windows 映射由命令快照与菜单快照检查，`Ctrl+Shift+4` 待 beta.3 真机复测 |
+| 搜索要按 Enter 才开始，未提示（1.0.0 真机验收） | 浏览器验证 | ✅ / ⏳ | 搜索框占位文字改为“输入后按 Enter 搜索”；输入后未按 Enter 时下方提示“按 Enter 开始搜索”，按 Enter 后换成搜索状态，改回已搜索的文字时恢复结果计数；待 beta.3 真机复测 |
 | NFR-2403 零新增依赖 | 检查 | ✅ | 只给 `objc2-foundation` 增加 `NSFileManager`、`NSError` 两个 feature；安装包体积由 CI 检查 |
 
 ## NFR-2401 性能实测
@@ -86,7 +87,7 @@
   - 跨盘移动的提示“无法移动到其他磁盘”；
   - WebView2 下 50MB 搜索的端到端耗时；
   - 发布版中 `Ctrl+P` 不触发打印；
-  - 开启微软拼音时按 `Ctrl+Shift+F` 的表现，以及使用指南中关闭简繁切换键的设置路径是否与当前 Windows 版本一致。
+  - 开启微软拼音时按 `Ctrl+Shift+4` 能打开搜索；按 `Ctrl+Shift+F` 的表现，以及使用指南中关闭简繁切换键的设置路径是否与当前 Windows 版本一致。
 - **macOS 真实应用（待真机验证）**：
   - 在 `tauri dev` 中通过访达增删文件，触发文件树刷新；
   - 真实 IPC 下的搜索耗时；
