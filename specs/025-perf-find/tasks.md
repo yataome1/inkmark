@@ -32,7 +32,7 @@
 - [x] **T2513** [US3] `src/find.js`：一律经 `SearchQuery.compile` 构造匹配；正则在 regex Worker 中执行、2 秒超时终止重建；10000 上限与“10000+”；空匹配零宽标记 `.im-find-empty`；即时渲染跨行提示；`visibleText` 按文档缓存（FR-2504、FR-2506）
 - [x] **T2514** [US3] `src/index.html`、`src/styles.css`、`src/app.js`、`src-tauri/src/settings.rs`：三个开关按钮（`aria-pressed`、提示含快捷键）、正则错误态、状态保存到 `settings.json` 的 `find`；`refreshFindSoon` 防抖随文档大小调整（FR-2504、FR-2506）
 - [x] **T2515** [US4] `src/find.js`、`src/index.html`、`src/app.js`：“替换”按钮与替换框 `Enter`（逐个替换、单独撤销、跳到下一处、跨格式跳过并提示）；“全部替换”支持捕获组与选项、不受 10000 上限限制（FR-2505）
-- [x] **T2516** [US3][US4] 快捷键：`KEYMAP`（`Alt+C/W/R` 仅查找栏打开时、`Mod+Alt+Enter` 仅替换栏打开时）、`src/shortcuts.js`、`src/platform-keys.js` 与 `src-tauri/src/menu.rs` 的 MAC 例外表、“编辑 → 全部替换”菜单项；`test/shortcuts.test.js` 扩充（FR-2507）
+- [x] **T2516** [US3][US4] 快捷键：`KEYMAP`（`Alt+C/W/R` 仅查找栏打开时、`Mod+Alt+Enter` 与菜单相同：替换栏未打开时打开替换栏）、`src/shortcuts.js`、`src/platform-keys.js` 与 `src-tauri/src/menu.rs` 的 MAC 例外表、“编辑 → 全部替换”菜单项；`test/shortcuts.test.js` 扩充（FR-2507）
 
 ## 阶段 6：文档与验证
 
