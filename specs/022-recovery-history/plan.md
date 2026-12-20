@@ -97,11 +97,12 @@ history/<key>/<versionId>.md        版本全文（保存时的原始字节，�
 - `source` 取值：`save`、`external`（外部修改前）、`discarded`（被重新加载或“丢弃恢复内容”放弃的编辑）、`before-restore`（恢复版本前）。界面上依次显示为“保存”“外部修改前”“放弃的编辑”“恢复版本前”。
 - `versionId` 为“毫秒时间戳-随机 4 位十六进制”。
 - 写入顺序：先写 `<versionId>.md`，再以 `write_atomic` 替换 `index.json`。中途断电最多留下一个孤立的 `.md`，由清扫删除。
+- 索引读取：`index.json` 不存在视为没有版本；存在但读不了或解析失败（如被杀毒软件、索引器暂时占用）时，记入返回错误、列出返回错误、清扫跳过该目录，绝不当作空索引覆盖或删除已有版本。
 
 ### 2. 保留规则与清理时机（FR-2207、FR-2208）
 
 - **记入时**：内容超过 10MB 直接跳过（返回 `skipped: "too-large"`）。与最新一个版本的 `hash` 相同也跳过（FR-2208）。写入后立即清理该文件的版本：只保留最新 50 个，并删除早于 90 天的版本。
-- **启动后台清扫**：`setup` 中启动一个线程，遍历 `history/*`，删除早于 90 天的版本、孤立的 `.md` 以及空目录。函数接受注入的 `now`，便于单元测试。
+- **启动后台清扫**：`setup` 中启动一个线程，遍历 `history/*`，删除早于 90 天的版本、孤立的 `.md` 以及空目录（没有 `index.json` 的目录视为空目录；索引读取失败的目录跳过）。函数接受注入的 `now`，便于单元测试。
 - **清除此文件的历史**：删除整个 `history/<key>/` 目录。
 
 ### 3. 快照的写入与删除（FR-2201、FR-2204）
@@ -167,7 +168,7 @@ history/<key>/<versionId>.md        版本全文（保存时的原始字节，�
 
 | 来源 | 位置 | 内容 |
 |---|---|---|
-| `save` | `lib.rs::save_file`：`write_atomic` 成功后调用 `history::record` | 写入磁盘的原始字节；路径在 `help/` 内（内置文档）时跳过 |
+| `save` | `lib.rs::save_file`：`write_atomic` 成功后、命令返回前同步调用 `history::record`（命令改为异步、不在主线程执行，并以全局锁串行化保存，保证退出前最后一次保存已记入、版本顺序与保存顺序一致） | 写入磁盘的原始字节；路径在 `help/` 内（内置文档）时跳过 |
 | `external` | `app.js::handleFileChanged`：决定为 `reload`（干净标签）、调用 `applyExternalReload` 之前 | `DocFormat.join(docText, format)`，即重载前的磁盘内容 |
 | `discarded` | `reloadCurrentFromDisk`（提示条“重新加载”）与“丢弃恢复内容” | 被放弃的编辑内容 |
 | `before-restore` | 历史对话框“恢复此版本”之前 | 当前编辑内容 |
@@ -194,13 +195,13 @@ history/<key>/<versionId>.md        版本全文（保存时的原始字节，�
 
 1. 以 `before-restore` 记入当前内容。
 2. 调用 `editor.replaceDoc(text)`：单个事务整篇替换，`isolateHistory` 使其成为一步撤销。
-3. `format` 改为该版本的 `bom` 与 `eol`：由 `DocFormat.split` 解析版本原始字节得到，保证保存时保留该版本的换行符与 BOM。
-4. 文档变为未保存，不写盘。
+3. 标签的 `format` 保持不变：只替换正文（`DocFormat.split` 取版本的 LF 正文），保存时沿用该文件当前的换行符与 BOM（边界情况“换行符与 BOM”）。这样 `Ctrl+Z` 可完整撤回，撤回后标签重新变为干净。
+4. 文档变为未保存（正文与已保存内容不同时），不写盘。
 
 ### 7. 与 specs/018 的交互
 
 - 恢复标签的外部修改：标签是脏的，按 018 显示 `modified` 提示条，覆盖恢复提示条。用户选择“重新加载”时，被放弃的内容以 `discarded` 记入历史。
-- 018 的自身保存去重依赖 `record_snapshot`，本规格不改变；`save_file` 新增的记入历史在其后执行，失败只写日志、不影响保存结果。
+- 018 的自身保存去重依赖 `record_snapshot`，本规格不改变；`save_file` 新增的记入历史在其后、命令返回前执行，失败只写日志、不影响保存结果。
 - 已知缺口：懒加载前的会话标签不受监测（018 的既有设计），这类标签在外部被修改时不会生成“外部修改前”版本。首次切换时读取的就是最新内容，此时没有可保留的旧内容。
 
 ### 8. 需求对应
@@ -232,7 +233,7 @@ history/<key>/<versionId>.md        版本全文（保存时的原始字节，�
 | `history_list(path: String) -> { versions: [{ id, time, source, size }], tooLarge: bool }` | 前端 → 后端 | 最新在前 |
 | `history_read(path: String, id: String) -> String` | 前端 → 后端 | 版本原始内容（UTF-8 lossy）；id 必须属于该路径的索引 |
 | `history_clear(path: String)` | 前端 → 后端 | 删除该文件的全部历史 |
-| `save_file`（已有） | 前端 → 后端 | 行为增加：成功后以 `save` 记入历史；返回值不变 |
+| `save_file`（已有） | 前端 → 后端 | 行为增加：成功后以 `save` 记入历史再返回；改为异步命令（不在主线程执行），保存之间以全局锁串行化；返回值不变 |
 
 `capabilities/default.json` 不变：以上均为应用自定义命令，不涉及插件权限。
 
