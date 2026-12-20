@@ -18,12 +18,13 @@ function menuItems() {
   for (const m of body.matchAll(/\bi\(\s*"([^"]+)",\s*"([^"]+)",\s*"([^"]*)"\s*\)/g)) add(m[1], m[2], m[3]);
   for (const m of body.matchAll(/item\(app, "([^"]+)", "([^"]+)", "([^"]*)"\)/g)) add(m[1], m[2], m[3]);
   for (const m of body.matchAll(/(?:Check)?MenuItemBuilder::with_id\("([^"]+)",\s*"([^"]+)"\)/g)) add(m[1], m[2], undefined);
+  for (const m of body.matchAll(/\bcheck\("([^"]+)", "([^"]+)"\)/g)) add(m[1], m[2], undefined);
   for (const m of body.matchAll(
-    /for n in (\d)\.\.=(\d) \{[\s\S]*?i\(\s*&format!\("([^"]+)"\),\s*&format!\("([^"]+)"\),\s*&format!\("([^"]+)"\),?\s*\)/g,
+    /\((\d)\.\.=(\d)\)\s*\.map\(\|n\| i\(&format!\("([^"]+)"\), &format!\("([^"]+)"\), &format!\("([^"]+)"\)\)\)/g,
   )) {
     for (let n = Number(m[1]); n <= Number(m[2]); n++) add(...[m[3], m[4], m[5]].map((t) => t.replace('{n}', n)));
   }
-  const themes = /for \(value, label\) in \[([^\]]+)\]/.exec(body)[1];
+  const themes = /let themes = \[([^\]]+)\]/.exec(body)[1];
   for (const m of themes.matchAll(/\("([^"]+)", "([^"]+)"\)/g)) add(`theme:${m[1]}`, m[2], undefined);
   return out;
 }

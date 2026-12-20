@@ -6,8 +6,8 @@
 ## 阶段 1：准备（重构前快照，行为不变）
 
 - [x] T2701 合并 `origin/main`（022–026）到 `027-shortcut-registry`，对照合并后的代码复核 plan
-- [ ] T2702 `src-tauri/src/menu.rs` 拆为纯数据 `spec(os) -> Vec<Node>` 与构建 `realize`，菜单行为不变（plan 要点 5）
-- [ ] T2703 [US2] 菜单快照测试：`spec(os)` 输出缩进文本，与 `src-tauri/src/snapshots/menu-{macos,windows}.txt` 比较；在重构前生成并提交两份快照
+- [x] T2702 `src-tauri/src/menu.rs` 拆为纯数据 `spec(os) -> Vec<Node>` 与构建 `realize`，菜单行为不变（plan 要点 5）
+- [x] T2703 [US2] 菜单快照测试：`spec(os)` 输出缩进文本，与 `src-tauri/src/snapshots/menu-{macos,windows}.txt` 比较；在重构前生成并提交两份快照
 - [ ] T2704 [US2] `scripts/command-snapshot.mjs` 生成前端快照 `test/fixtures/command-snapshot.json`（KEYMAP 展开、macOS 例外、快捷键列表、命令面板、右键菜单、文件树、查找选项提示，两平台），在重构前生成并提交；`test/command-snapshot.test.js` 比较
 
 ## 阶段 2：用户故事 1 —— 新增命令只改一处 (P1)

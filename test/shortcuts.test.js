@@ -35,10 +35,10 @@ const menuSource = () => {
 function menuCombos() {
   const src = menuSource();
   const out = [...src.matchAll(/"((?:Mod|Ctrl|Alt|Shift)\+[^"{]+|F\d+)"/g)].map((m) => m[1]);
-  for (const m of src.matchAll(/for n in (\d)\.\.=(\d) \{[\s\S]*?format!\("([A-Za-z+]+)\{n\}"\)/g)) {
+  for (const m of src.matchAll(/\((\d)\.\.=(\d)\)[\s\S]*?format!\("([A-Za-z+]+)\{n\}"\)/g)) {
     for (let n = Number(m[1]); n <= Number(m[2]); n++) out.push(m[3] + n);
   }
-  return out;
+  return out.filter((c) => c !== 'Mod+Q'); // macOS 的“退出”就是系统 ⌘Q，不进 KEYMAP 与列表
 }
 
 test('KEYMAP 中的快捷键都在列表中（两个平台）', () => {
