@@ -148,8 +148,20 @@
       frame(title, layout, actions);
 
       let mode = 'diff';
-      let selected = null; // { version, raw, body }
+      let selected = null; // { version, raw, body, item }：读取完成的版本，按钮只作用于它
       let token = 0;
+
+      function highlight(item) {
+        list.querySelectorAll('.history-item').forEach((b) => {
+          b.classList.toggle('selected', b === item);
+          b.setAttribute('aria-selected', String(b === item));
+        });
+      }
+
+      function setSelected(value) {
+        selected = value;
+        restore.disabled = copy.disabled = !selected;
+      }
 
       function render() {
         diffMode.setAttribute('aria-pressed', String(mode === 'diff'));
@@ -170,21 +182,24 @@
         render();
       }
 
+      /** 读取完成前禁用“恢复此版本”“复制全文”，避免作用于之前选中的版本；读取失败时回到之前的选择 */
       async function select(version, item) {
-        list.querySelectorAll('.history-item').forEach((b) => {
-          b.classList.toggle('selected', b === item);
-          b.setAttribute('aria-selected', String(b === item));
-        });
+        const previous = selected;
         const mine = ++token;
+        highlight(item);
+        setSelected(null);
         let raw;
         try {
           raw = await api.historyRead(path, version.id);
         } catch (e) {
+          if (mine !== token) return;
           alert(`无法读取该版本：\n${e}`);
+          highlight(previous?.item);
+          setSelected(previous);
           return;
         }
         if (mine !== token) return;
-        selected = { version, raw, body: DocFormat.split(raw).body };
+        setSelected({ version, raw, body: DocFormat.split(raw).body, item });
         render();
       }
 
@@ -215,5 +230,7 @@
     return { open, compare, close: () => dialog.close() };
   }
 
-  root.HistoryDialog = { create };
+  const api = { create };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.HistoryDialog = api;
 })(this);

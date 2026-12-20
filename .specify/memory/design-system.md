@@ -70,6 +70,7 @@
 |---|---|---|
 | **主按钮 (Primary)** | `.about-button.primary` / `button.primary`：`background: var(--accent); border-color: var(--accent); color: #fff;` | 对话框或提示条的核心推荐操作，**同一区域最多 1 个** |
 | **次按钮 (Secondary)** | `.about-button`：`border: 1px solid var(--border); background: var(--bg); color: var(--fg);`，悬停 `--hover` | 常规操作（如“重新检测”“保留当前内容”“打开文件夹”） |
+| **禁用态 (Disabled)** | `.about-button:disabled`：`opacity: 0.5`，不响应悬停与点击 | 操作暂不可用时（如版本内容仍在读取）使用，不隐藏按钮 |
 | **链接按钮 (Link)** | `.about-link` / `.link-button`：无边框透明背景，`color: var(--accent)` | 跳转或轻量次级入口 |
 | **图标关闭按钮 (Icon Close)** | `.dialog-close`：`28×28px`，无边框透明背景，圆角 `6px`，默认 `color: var(--muted)`，悬停 `background: var(--hover); color: var(--fg)`，居中渲染 crisp `×` 几何图标 | **所有模态对话框右上角必须使用此 `×` 图标按钮**，附带 `aria-label="关闭"` 与 `title="关闭 (Esc)"`；**禁止在对话框右上角使用“关闭”文字按钮** |
 

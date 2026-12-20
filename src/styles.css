@@ -534,6 +534,10 @@ body.resizing {
 .about-button:hover {
   background: var(--hover);
 }
+.about-button:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
 .about-links {
   display: flex;
   flex-wrap: wrap;

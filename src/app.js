@@ -794,19 +794,15 @@ async function discardRecovered() {
   removeSnapshot(tab);
 }
 
-/** 恢复此版本：一步可撤销的整篇替换，不写盘；保存时沿用该版本的 BOM 与换行符（US3-3） */
+/**
+ * 恢复此版本：一步可撤销的整篇替换，不写盘（US3-3）。只替换正文，标签的 BOM 与换行符保持不变，
+ * 保存时沿用文件当前的格式；Ctrl+Z 可完整撤回，撤回后标签重新变为干净
+ */
 function restoreVersion(raw) {
   const tab = tabs.current;
   historyDialog.close();
   recordHistory(tab, 'before-restore');
-  const { body, bom, eol } = DocFormat.split(raw);
-  const formatChanged = tab.format.bom !== bom || tab.format.eol !== eol;
-  tab.format = { bom, eol };
-  editor.replaceDoc(body);
-  if (formatChanged) {
-    editor.markUnsaved(tab.doc);
-    syncDirty(tab);
-  }
+  editor.replaceDoc(DocFormat.split(raw).body);
   editor.focus();
   showStatus('已恢复所选版本，保存后才会写入文件');
 }
