@@ -5,11 +5,11 @@
 
 ## 阶段 1：基础设施（Rust 工作区与文件操作）
 
-- [ ] T2401 新增 `src-tauri/src/workspace.rs`：根目录状态、`inside` 越界校验（`..`、绝对名称、指向外部的符号链接、根目录本身）、`validate_name`（非法字符、保留名、结尾点与空格、以 `.` 开头、自动补 `.md`、非 Markdown 扩展名）、遍历（跳过隐藏项、`node_modules`、符号链接目录，上限 50000）；Rust 单元测试（NFR-2402、边界情况）
-- [ ] T2402 [P] 修改 `src-tauri/src/sys/{mod,macos,windows}.rs` 与 `Cargo.toml`：`trash(path)`——macOS `NSFileManager trashItemAtURL`，Windows `SHFileOperationW(FO_DELETE, FOF_ALLOWUNDO|FOF_NOCONFIRMATION|FOF_SILENT|FOF_WANTNUKEWARNING)`；本平台单元测试（NFR-2402）
-- [ ] T2403 [P] 修改 `src-tauri/src/history.rs`：`rename(root, old, new)` 迁移版本历史（键相同只改索引 `path`；目标已有历史时合并并清理）；单元测试
-- [ ] T2404 [P] 修改 `src-tauri/src/watcher.rs`：`rename_paths(pairs)`、`forget_under(path)`、`set_dirs(dirs)`、目录签名轮询与 `dir-changed` 事件（两轮稳定、超过 64 个目录降频）；单元测试（FR-2406）
-- [ ] T2405 在 `workspace.rs` 实现新建、改名（含只改大小写）、移动（拒绝移入自身、目标已存在、跨卷）、删除到回收站，并在同一调用中同步 watcher 与版本历史；`lib.rs` 注册 `workspace_open`、`workspace_files`、`fs_create`、`fs_rename`、`fs_move`、`fs_trash`、`watch_dirs`；`platform.js` 暴露接口与 `onDirChanged`（FR-2404、FR-2405）
+- [x] T2401 新增 `src-tauri/src/workspace.rs`：根目录状态、`inside` 越界校验（`..`、绝对名称、指向外部的符号链接、根目录本身）、`validate_name`（非法字符、保留名、结尾点与空格、以 `.` 开头、自动补 `.md`、非 Markdown 扩展名）、遍历（跳过隐藏项、`node_modules`、符号链接目录，上限 50000）；Rust 单元测试（NFR-2402、边界情况）
+- [x] T2402 [P] 修改 `src-tauri/src/sys/{mod,macos,windows}.rs` 与 `Cargo.toml`：`trash(path)`——macOS `NSFileManager trashItemAtURL`，Windows `SHFileOperationW(FO_DELETE, FOF_ALLOWUNDO|FOF_NOCONFIRMATION|FOF_SILENT|FOF_WANTNUKEWARNING)`；本平台单元测试（NFR-2402）
+- [x] T2403 [P] 修改 `src-tauri/src/history.rs`：`rename(root, old, new)` 迁移版本历史（键相同只改索引 `path`；目标已有历史时合并并清理）；单元测试
+- [x] T2404 [P] 修改 `src-tauri/src/watcher.rs`：`rename_paths(pairs)`、`forget_under(path)`、`set_dirs(dirs)`、目录签名轮询与 `dir-changed` 事件（两轮稳定、超过 64 个目录降频）；单元测试（FR-2406）
+- [x] T2405 在 `workspace.rs` 实现新建、改名（含只改大小写）、移动（拒绝移入自身、目标已存在、跨卷）、删除到回收站，并在同一调用中同步 watcher 与版本历史；`lib.rs` 注册 `workspace_open`、`workspace_files`、`fs_create`、`fs_rename`、`fs_move`、`fs_trash`、`watch_dirs`；`platform.js` 暴露接口与 `onDirChanged`（FR-2404、FR-2405）
 
 ## 阶段 2：用户故事 4 —— 文件树管理 (P1)
 

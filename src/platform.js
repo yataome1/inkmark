@@ -55,6 +55,30 @@
     historyList: (path) => invoke('history_list', { path }),
     historyRead: (path, id) => invoke('history_read', { path, id }),
     historyClear: (path) => invoke('history_clear', { path }),
+    // 工作区（specs/024）：文件操作只在 Rust 端、只在工作区根目录内执行
+    workspaceOpen: (root) => invoke('workspace_open', { root }),
+    workspaceFiles: () => invoke('workspace_files'),
+    /** onEvent({ kind: 'file'|'progress'|'done', … })；返回搜索 id */
+    workspaceSearch(query, skip, onEvent) {
+      const channel = new T.core.Channel();
+      channel.onmessage = onEvent;
+      return invoke('workspace_search', { query, skip, onEvent: channel });
+    },
+    workspaceSearchCancel: (id) => invoke('workspace_search_cancel', { id }),
+    watchDirs: (dirs) => invoke('watch_dirs', { dirs }),
+    fsCreate: (dir, name, kind) => invoke('fs_create', { dir, name, kind }),
+    fsRename: (path, name) => invoke('fs_rename', { path, name }),
+    fsMove: (path, targetDir) => invoke('fs_move', { path, targetDir }),
+    fsTrash: (path) => invoke('fs_trash', { path }),
+    /** 文件树“删除”（specs/024 US4-4）：只移到回收站 / 废纸篓 */
+    async confirmTrash(name, dir, bin) {
+      const r = await T.dialog.message(`${dir ? '文件夹及其中的全部内容' : '该文件'}将移到${bin}，可从${bin}中恢复。`, {
+        title: `是否删除“${name}”？`,
+        kind: 'warning',
+        buttons: { ok: '删除', cancel: '取消' },
+      });
+      return r === '删除' || r === 'Ok';
+    },
     askSavePath: (defaultPath) => T.dialog.save({ defaultPath, filters: MD_FILTERS }),
     listDir: (dir) => invoke('list_dir', { dir }),
     pathInfo: (paths) => invoke('path_info', { paths }),

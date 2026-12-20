@@ -11,6 +11,7 @@ mod sys;
 mod watcher;
 #[cfg(windows)]
 mod webview;
+mod workspace;
 
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -29,6 +30,10 @@ struct AppState {
     favorite_menu: Mutex<(bool, bool)>,
     tab_menu: Mutex<menu::TabMenu>,
     watcher: watcher::Watcher,
+    /// 当前工作区根目录（specs/024 NFR-2402）：文件操作只在其中执行
+    workspace: Mutex<Option<workspace::Root>>,
+    /// 进行中的全文搜索：id → 取消标志
+    searches: Mutex<std::collections::HashMap<u32, std::sync::Arc<std::sync::atomic::AtomicBool>>>,
 }
 
 #[derive(Serialize)]
@@ -341,6 +346,169 @@ async fn history_clear(app: AppHandle, path: String) -> CmdResult<()> {
     history::clear(&history_dir(&app), &path).map_err(err)
 }
 
+// ---------------------------------------------------------------- 工作区（specs/024）
+
+fn workspace_root(state: &State<AppState>) -> CmdResult<workspace::Root> {
+    state
+        .workspace
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or_else(|| "没有打开文件夹".into())
+}
+
+#[tauri::command]
+fn workspace_open(state: State<AppState>, root: String) -> CmdResult<String> {
+    let opened = workspace::Root::open(&root)?;
+    *state.workspace.lock().unwrap() = Some(opened);
+    state.watcher.set_dirs(vec![root.clone()]);
+    Ok(root)
+}
+
+#[derive(Serialize)]
+struct WorkspaceFiles {
+    files: Vec<workspace::FileItem>,
+    truncated: bool,
+}
+
+#[tauri::command]
+async fn workspace_files(app: AppHandle) -> CmdResult<WorkspaceFiles> {
+    let root = workspace_root(&app.state::<AppState>())?;
+    let (files, truncated) = workspace::files(&root.path);
+    Ok(WorkspaceFiles { files, truncated })
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SearchQuery {
+    text: String,
+    #[serde(default)]
+    case_sensitive: bool,
+    #[serde(default)]
+    regex: bool,
+}
+
+static SEARCH_ID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+
+/// 全文搜索（FR-2402）：后台线程遍历并推送候选文件，立即返回搜索 id；匹配在前端完成
+#[tauri::command]
+fn workspace_search(
+    app: AppHandle,
+    state: State<AppState>,
+    query: SearchQuery,
+    skip: Vec<String>,
+    on_event: tauri::ipc::Channel<workspace::SearchEvent>,
+) -> CmdResult<u32> {
+    let root = workspace_root(&state)?;
+    let id = SEARCH_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    state.searches.lock().unwrap().insert(id, cancel.clone());
+    let query = workspace::Query {
+        text: query.text,
+        case_sensitive: query.case_sensitive,
+        regex: query.regex,
+    };
+    std::thread::Builder::new()
+        .name("inkmark-search".into())
+        .spawn(move || {
+            workspace::search(&root.path, &query, &skip, &cancel, &mut |e| {
+                if on_event.send(e).is_err() {
+                    cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            });
+            app.state::<AppState>().searches.lock().unwrap().remove(&id);
+        })
+        .map_err(err)?;
+    Ok(id)
+}
+
+#[tauri::command]
+fn workspace_search_cancel(state: State<AppState>, id: u32) {
+    if let Some(flag) = state.searches.lock().unwrap().remove(&id) {
+        flag.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+#[tauri::command]
+fn watch_dirs(state: State<AppState>, dirs: Vec<String>) {
+    let root = state.workspace.lock().unwrap().clone();
+    let dirs = match root {
+        Some(root) => dirs.into_iter().filter(|d| root.covers(d)).collect(),
+        None => Vec::new(),
+    };
+    state.watcher.set_dirs(dirs);
+}
+
+#[tauri::command]
+fn fs_create(state: State<AppState>, dir: String, name: String, kind: String) -> CmdResult<String> {
+    let kind = match kind.as_str() {
+        "file" => workspace::Kind::File,
+        "dir" => workspace::Kind::Dir,
+        _ => return Err("未知的类型".into()),
+    };
+    let p = workspace::create(&workspace_root(&state)?, &dir, &name, kind)?;
+    Ok(p.to_string_lossy().into_owned())
+}
+
+#[derive(Serialize)]
+struct Moves {
+    moved: Vec<(String, String)>,
+}
+
+/// 改名或移动之后：watcher 改到新路径，其中每个 Markdown 文件的版本历史迁移到新路径（FR-2405）
+fn after_move(app: &AppHandle, m: workspace::Moved) -> Moves {
+    if m.from == m.to {
+        return Moves { moved: Vec::new() };
+    }
+    let (from, to) = (
+        m.from.to_string_lossy().into_owned(),
+        m.to.to_string_lossy().into_owned(),
+    );
+    app.state::<AppState>().watcher.rename_paths(&from, &to);
+    let root = history_dir(app);
+    for rel in m.files {
+        let (old, new) = if rel.as_os_str().is_empty() {
+            (m.from.clone(), m.to.clone())
+        } else {
+            (m.from.join(&rel), m.to.join(&rel))
+        };
+        if history_allowed(app, &old)
+            && let Err(e) = history::rename(&root, &old.to_string_lossy(), &new.to_string_lossy(), now_ms())
+        {
+            eprintln!("无法迁移版本历史：{e}");
+        }
+    }
+    Moves {
+        moved: vec![(from, to)],
+    }
+}
+
+#[tauri::command]
+fn fs_rename(app: AppHandle, state: State<AppState>, path: String, name: String) -> CmdResult<Moves> {
+    let m = workspace::rename(&workspace_root(&state)?, &path, &name)?;
+    Ok(after_move(&app, m))
+}
+
+#[tauri::command]
+fn fs_move(app: AppHandle, state: State<AppState>, path: String, target_dir: String) -> CmdResult<Moves> {
+    let m = workspace::move_to(&workspace_root(&state)?, &path, &target_dir)?;
+    Ok(after_move(&app, m))
+}
+
+#[derive(Serialize)]
+struct Removed {
+    removed: Vec<String>,
+}
+
+/// 删除到回收站 / 废纸篓（FR-2404）：在主线程执行，Windows 上系统的“将永久删除”提示才能显示
+#[tauri::command]
+fn fs_trash(state: State<AppState>, path: String) -> CmdResult<Removed> {
+    let p = workspace::trash(&workspace_root(&state)?, &path)?;
+    let p = p.to_string_lossy().into_owned();
+    state.watcher.forget_under(&p);
+    Ok(Removed { removed: vec![p] })
+}
+
 #[tauri::command]
 fn path_info(paths: Vec<String>) -> Vec<fileops::PathInfo> {
     fileops::path_info(&paths)
@@ -381,7 +549,8 @@ fn open_bundled(app: AppHandle, name: String) -> CmdResult<Doc> {
 #[tauri::command]
 fn reveal_path(app: AppHandle, path: String) -> CmdResult<()> {
     let p = Path::new(&path);
-    if !(fileops::is_markdown(p) || fileops::is_image(p)) || !p.is_file() {
+    // 文件树中的文件夹也可在资源管理器 / 访达中显示（specs/024 US4-6）
+    if !p.is_dir() && (!(fileops::is_markdown(p) || fileops::is_image(p)) || !p.is_file()) {
         return Err("不是 Markdown 或图片文件".into());
     }
     app.opener().reveal_item_in_dir(p).map_err(err)
@@ -759,6 +928,15 @@ pub fn run() {
             read_file,
             save_file,
             watch_files,
+            workspace_open,
+            workspace_files,
+            workspace_search,
+            workspace_search_cancel,
+            watch_dirs,
+            fs_create,
+            fs_rename,
+            fs_move,
+            fs_trash,
             recovery_write,
             recovery_remove,
             recovery_clear,
@@ -822,6 +1000,8 @@ pub fn run() {
                 favorite_menu: Mutex::new((false, false)),
                 tab_menu: Mutex::new(menu::TabMenu::default()),
                 watcher,
+                workspace: Mutex::new(None),
+                searches: Mutex::new(std::collections::HashMap::new()),
             });
 
             let handle = app.handle().clone();

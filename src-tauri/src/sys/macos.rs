@@ -4,7 +4,7 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, ProtocolObject, Sel};
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{NSApplication, NSPasteboard, NSPasteboardWriting};
-use objc2_foundation::{NSArray, NSString, NSURL};
+use objc2_foundation::{NSArray, NSFileManager, NSString, NSURL};
 use serde_json::json;
 use std::ffi::{CStr, c_char, c_void};
 use std::io;
@@ -138,6 +138,23 @@ const MD_UTIS: [&str; 2] = ["net.daringfireball.markdown", "public.markdown"];
 const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
 const K_LS_ROLES_EDITOR_AND_VIEWER: u32 = 0x0000_0006;
 
+/// 移到废纸篓（specs/024 FR-2404）：与访达“移到废纸篓”相同，可在废纸篓中“放回原处”
+pub fn trash(path: &Path) -> io::Result<()> {
+    trash_item(path).map(drop)
+}
+
+/// 返回在废纸篓中的新位置
+fn trash_item(path: &Path) -> io::Result<Option<std::path::PathBuf>> {
+    let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+    let mut out = None;
+    NSFileManager::defaultManager()
+        .trashItemAtURL_resultingItemURL_error(&url, Some(&mut out))
+        .map_err(|e| io::Error::other(e.localizedDescription().to_string()))?;
+    Ok(out
+        .and_then(|u| u.path())
+        .map(|p| std::path::PathBuf::from(p.to_string())))
+}
+
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
     fn CFStringCreateWithCString(alloc: *const c_void, c_str: *const c_char, encoding: u32) -> *const c_void;
@@ -240,5 +257,18 @@ mod tests {
     #[test]
     fn os_version_is_macos() {
         assert!(os_version().is_some_and(|v| v.starts_with("macOS 1") || v.starts_with("macOS 2")));
+    }
+
+    #[test]
+    fn trash_moves_file_out_of_place() {
+        let dir = std::env::temp_dir().join(format!("inkmark-trash-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("删除我.md");
+        std::fs::write(&f, "x").unwrap();
+        let moved = trash_item(&f).unwrap().expect("废纸篓中的位置");
+        assert!(!f.exists());
+        assert!(moved.is_file());
+        let _ = std::fs::remove_file(moved); // 不在用户的废纸篓中留下测试文件
+        assert!(trash(&dir.join("missing.md")).is_err());
     }
 }

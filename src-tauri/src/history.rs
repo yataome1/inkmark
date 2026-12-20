@@ -44,7 +44,7 @@ pub enum Outcome {
 }
 
 /// 与前端 `TabUtils.pathKey` 相同的规范化：Windows 统一为反斜杠，并转小写
-fn normalized(path: &str) -> String {
+pub fn normalized(path: &str) -> String {
     let p = if cfg!(windows) {
         path.replace('/', "\\")
     } else {
@@ -173,6 +173,43 @@ pub fn clear(root: &Path, path: &str) -> io::Result<()> {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
     }
+}
+
+/// 文件改名或移动后迁移版本历史（specs/024 FR-2405）：键相同（只改大小写）只更新索引中的路径；
+/// 新键下已有历史时合并两边的版本并按保留规则清理。没有历史时什么也不做
+pub fn rename(root: &Path, old: &str, new: &str, now_ms: u64) -> io::Result<()> {
+    let from = dir_of(root, old)?;
+    let to = dir_of(root, new)?;
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(mut index) = load(&from)? else {
+        return Ok(());
+    };
+    index.path = new.to_string();
+    if from == to {
+        return save(&from, &index);
+    }
+    if !to.exists() {
+        fs::rename(&from, &to)?;
+        return save(&to, &index);
+    }
+    let mut target = load(&to)?.unwrap_or_default();
+    for v in index.versions {
+        let body = format!("{}.md", v.id);
+        if target.versions.iter().any(|t| t.id == v.id) || fs::rename(from.join(&body), to.join(&body)).is_err() {
+            continue;
+        }
+        target.versions.push(v);
+    }
+    target.versions.sort_by_key(|v| v.time);
+    target.v = 1;
+    target.path = new.to_string();
+    let removed = prune(&mut target, now_ms);
+    save(&to, &target)?;
+    for v in removed {
+        let _ = fs::remove_file(to.join(format!("{}.md", v.id)));
+    }
+    let _ = fs::remove_dir_all(&from);
+    Ok(())
 }
 
 /// 启动后台清扫：删除早于 90 天的版本、不在索引中的孤立正文与空目录
@@ -343,6 +380,34 @@ mod tests {
             assert_eq!(key("C:/Notes/A.md").unwrap(), key("c:\\notes\\a.md").unwrap());
         }
         assert_ne!(key("/notes/a.md").unwrap(), key("/notes/b.md").unwrap());
+    }
+
+    #[test]
+    fn rename_moves_merges_and_keeps_case_only_key() {
+        let root = tmpdir("rename");
+        let now = 100 * DAY;
+        record(&root, "/w/a.md", b"a1", "save", now).unwrap();
+        record(&root, "/w/a.md", b"a2", "save", now + 1).unwrap();
+        rename(&root, "/w/a.md", "/w/b.md", now).unwrap();
+        assert!(list(&root, "/w/a.md").unwrap().is_empty());
+        let moved = list(&root, "/w/b.md").unwrap();
+        assert_eq!(moved.len(), 2);
+        assert_eq!(read(&root, "/w/b.md", &moved[0].id).unwrap(), "a2");
+
+        rename(&root, "/w/b.md", "/w/B.md", now).unwrap();
+        assert_eq!(list(&root, "/w/B.md").unwrap().len(), 2, "只改大小写，键不变");
+        let dir = dir_of(&root, "/w/B.md").unwrap();
+        assert_eq!(load(&dir).unwrap().unwrap().path, "/w/B.md");
+
+        record(&root, "/w/c.md", b"c1", "save", now - 5).unwrap();
+        rename(&root, "/w/B.md", "/w/c.md", now).unwrap();
+        let merged = list(&root, "/w/c.md").unwrap();
+        assert_eq!(merged.len(), 3, "合并已有历史");
+        assert_eq!(read(&root, "/w/c.md", &merged[2].id).unwrap(), "c1", "按时间排序");
+        assert!(!dir.exists());
+
+        rename(&root, "/w/none.md", "/w/x.md", now).unwrap();
+        assert!(list(&root, "/w/x.md").unwrap().is_empty(), "没有历史时什么也不做");
     }
 
     #[test]

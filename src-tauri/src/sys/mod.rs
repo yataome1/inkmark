@@ -6,6 +6,7 @@
 //! - `is_default_markdown_editor() -> bool`
 //! - `setup_default_markdown_editor() -> Result<DefaultEditorResult, String>`
 //! - `open_default_apps_settings() -> Result<(), String>`
+//! - `trash(path) -> io::Result<()>`：移到回收站 / 废纸篓，不永久删除（specs/024 NFR-2402）
 //!
 //! 仅 macOS：`install_terminate_hook(app)`，程序坞“退出”先交给前端确认（FR-1508）；
 //! `set_main_closed(bool)`，主窗口是否已由“关闭”隐藏；`paste()`，右键菜单“粘贴”
