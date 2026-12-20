@@ -67,6 +67,13 @@ test('编辑距离超过上限时返回 tooLarge', () => {
   assert.equal(diff(a, b, 60).length, 60);
 });
 
+test('连续修改中删除行在前', () => {
+  assert.deepEqual(
+    diff(['a', 'old', 'z'], ['a', 'new1', 'new2', 'z']).map((o) => o.op + o.text),
+    ['=a', '-old', '+new1', '+new2', '=z'],
+  );
+});
+
 test('长相同片段折叠', () => {
   const same = (n, p) => Array.from({ length: n }, (_, i) => ({ op: '=', text: `${p}${i}` }));
   const ops = [...same(10, 'h'), { op: '-', text: 'x' }, ...same(10, 'm'), { op: '+', text: 'y' }, ...same(10, 't')];

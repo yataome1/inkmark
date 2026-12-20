@@ -111,6 +111,18 @@
     }
 
     walk(0, A.length, 0, B.length);
+    // 每段连续修改中删除行在前、新增行在后，便于阅读
+    for (let i = 0; i < out.length;) {
+      if (out[i].op === '=') {
+        i++;
+        continue;
+      }
+      let j = i;
+      while (j < out.length && out[j].op !== '=') j++;
+      const run = out.slice(i, j);
+      out.splice(i, j - i, ...run.filter((o) => o.op === '-'), ...run.filter((o) => o.op === '+'));
+      i = j;
+    }
     return out;
   }
 
