@@ -46,7 +46,7 @@ src/line-diff.js               新：纯函数行级差异（Myers），Node 可
 src/recovery.js                新：纯函数——快照节流调度、恢复标签与会话标签的合并排序
 src/history-dialog.js          新：版本历史对话框与“与磁盘版本比较”视图
 src/external-change.js         改：提示条增加 recovered / recovered-changed / recovered-deleted 三种状态
-src/editor.js                  改：新增 replaceDoc(text)（一次可撤销的整篇替换）、docRevision(doc)
+src/editor.js                  改：新增 replaceDoc(text)（一次可撤销的整篇替换）、docRevision(doc)、setSavedText(doc, text)（以磁盘内容为已保存基准）
 src/platform.js                改：暴露 recovery* / history* 接口
 src/app.js                     改：标签 recoveryId、快照调度与删除、启动恢复、历史记入点、命令 version-history
 src/index.html                 改：<dialog id="history">；引入三个新脚本
