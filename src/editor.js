@@ -485,10 +485,13 @@
       setSavedText(doc, text) {
         doc.saved = text === null ? null : EditorState.create({ doc: text }).doc;
       },
-      /** 当前文档整篇替换为 text：一步可撤销的编辑，不改变已保存基准（specs/022 恢复此版本） */
+      /**
+       * 当前文档内容改为 text：一步可撤销的编辑，不改变已保存基准（specs/022 恢复此版本）。
+       * 只替换不同的部分，光标按修改映射：留在不同之处，相同部分中的光标不动
+       */
       replaceDoc(text) {
-        const head = Math.min(view.state.selection.main.head, text.length);
-        isolated(view, () => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, selection: { anchor: head } }));
+        const changes = TextUtils.diffRange(view.state.doc.toString(), text);
+        isolated(view, () => view.dispatch({ changes, scrollIntoView: true }));
       },
       /** 外部删除时标记为未保存，保留当前编辑内容（FR-1808） */
       markUnsaved(doc = current) {

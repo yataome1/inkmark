@@ -203,7 +203,23 @@
     return { from: changes.mapPos(range.from, 1), to: changes.mapPos(range.to, -1) };
   }
 
+  /**
+   * 把 a 改为 b 的最小替换：去掉相同的开头与结尾，不拆开代理对（specs/022 恢复此版本时光标留在不同之处）
+   * @returns {{ from: number, to: number, insert: string }} 替换 a 中 [from, to) 为 insert
+   */
+  function diffRange(a, b) {
+    const max = Math.min(a.length, b.length);
+    let start = 0;
+    while (start < max && a.charCodeAt(start) === b.charCodeAt(start)) start++;
+    if (start > 0 && start < max && /[\uD800-\uDBFF]/.test(a[start - 1])) start--;
+    let end = 0;
+    while (end < max - start && a.charCodeAt(a.length - 1 - end) === b.charCodeAt(b.length - 1 - end)) end++;
+    if (end > 0 && end < max - start && /[\uDC00-\uDFFF]/.test(a[a.length - end])) end--;
+    return { from: start, to: a.length - end, insert: b.slice(start, b.length - end) };
+  }
+
   const api = {
+    diffRange,
     mapPasteRange,
     frontMatter,
     matchHeading,
