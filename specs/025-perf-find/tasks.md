@@ -28,7 +28,7 @@
 
 ## 阶段 5：用户故事 3、4 —— 查找选项与替换 (P1)
 
-- [ ] **T2512** [US3][US4] `src/find-utils.js`：`collectMatches`（空匹配前进一个码点、上限与 `overflow`、跨 `\0` 丢弃、即时渲染跨行丢弃）、`expandReplacement`（`$1`…`$9`、`$&`、`$$`）；`test/find-utils.test.js`
+- [x] **T2512** [US3][US4] `src/find-utils.js`：`collectMatches`（空匹配前进一个码点、上限与 `overflow`、跨 `\0` 丢弃、即时渲染跨行丢弃）、`expandReplacement`（`$1`…`$9`、`$&`、`$$`）；`test/find-utils.test.js`
 - [ ] **T2513** [US3] `src/find.js`：一律经 `SearchQuery.compile` 构造匹配；正则在 regex Worker 中执行、2 秒超时终止重建；10000 上限与“10000+”；空匹配零宽标记 `.im-find-empty`；即时渲染跨行提示；`visibleText` 按文档缓存（FR-2504、FR-2506）
 - [ ] **T2514** [US3] `src/index.html`、`src/styles.css`、`src/app.js`、`src-tauri/src/settings.rs`：三个开关按钮（`aria-pressed`、提示含快捷键）、正则错误态、状态保存到 `settings.json` 的 `find`；`refreshFindSoon` 防抖随文档大小调整（FR-2504、FR-2506）
 - [ ] **T2515** [US4] `src/find.js`、`src/index.html`、`src/app.js`：“替换”按钮与替换框 `Enter`（逐个替换、单独撤销、跳到下一处、跨格式跳过并提示）；“全部替换”支持捕获组与选项、不受 10000 上限限制（FR-2505）
