@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+实现规格 [023-markdown-compat](specs/023-markdown-compat/spec.md)。
+
+### 新增
+
+- Front Matter：文档开头的 YAML（`---`）或 TOML（`+++`）元数据在即时渲染中显示为一行可展开的“属性”块，不再显示成分隔线和大标题；不计入大纲和字数，导出时不输出，导出网页标题使用其中的 `title`
+- GitHub 风格提示块：`> [!NOTE]`、`[!TIP]`、`[!IMPORTANT]`、`[!WARNING]`、`[!CAUTION]` 显示为带图标和中文标题的彩色提示块，导出 HTML / PDF 效果一致；右键“插入”中可直接插入五种提示块
+- 标题锚点与 GitHub 一致：`[文字](#标题)` 与 `[文字](其他文档.md#标题)` 可按住 Ctrl（Mac 为 ⌘）单击或右键“打开链接”跳转，找不到时状态栏提示；大纲右键“复制标题链接”
+- 使用指南新增 Front Matter、提示块、标题链接的写法，以及 Inkmark 与 GitHub 换行规则差异的说明
+
+### 变更
+
+- 导出 HTML / PDF 的标题 id 与 `[TOC]` 目录链接改为与 GitHub 相同的锚点（原为 `h-1`、`h-2` 编号）
+
 ## [0.13.2] - 2026-12-18
 
 ### 修复

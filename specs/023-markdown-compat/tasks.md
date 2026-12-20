@@ -35,8 +35,8 @@
 
 ## 阶段 7：验证与发布准备
 
-- [ ] **T2313** 运行 `npm run lint`、`npm test`、`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`；按 spec 验收场景在 macOS 上 `npm start` 手动验证，填写 `checklist.md`
-- [ ] **T2314** `CHANGELOG.md` 的 `[Unreleased]` 写入用户可见变更
+- [ ] **T2313** 运行 `npm run lint`、`npm test`、`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`；按 spec 验收场景在 macOS 上 `npm start` 手动验证，填写 `checklist.md`（自动化检查已通过、`checklist.md` 已填写；手动场景在浏览器桩环境中验证，macOS 与 Windows 真机交互待验证）
+- [x] **T2314** `CHANGELOG.md` 的 `[Unreleased]` 写入用户可见变更
 
 ## 依赖
 
