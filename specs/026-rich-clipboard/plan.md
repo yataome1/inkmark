@@ -160,7 +160,7 @@ api.clipboardWriteRich(html, md)   一次性写入 HTML 与纯文本两种格式
 | 命令 | 方向 | 参数 → 返回 | 说明 |
 |---|---|---|---|
 | `clipboard_write_rich` | 前端 → Rust | `{ html: String, text: String }` → `()` | 清空剪贴板，同时写入 HTML（macOS 为 `public.html`，Windows 为 CF_HTML）与 Unicode 文本；html 上限 64MB，超过时返回错误 |
-| `save_clip_image` | 前端 → Rust | `{ path: String }` → `String`（保存后的完整路径） | 仅接受规范化后位于系统临时目录下的图片文件；其余同 `save_image_from_path` |
+| `save_clip_image` | 前端 → Rust | `{ path: String }` → `String`（保存后的完整路径） | 仅接受规范化后位于系统临时目录下、不超过 20MB 的图片文件；其余同 `save_image_from_path` |
 
 不改 capabilities；asset 协议的授权范围不变。
 
