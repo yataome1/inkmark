@@ -32,7 +32,7 @@
 
 ## 阶段 5：文档与验证
 
-- [ ] T2716 `AGENTS.md` §3 快捷键条款、设计系统中快捷键来源说明（FR-2707）；CHANGELOG `[Unreleased]` 加一条面向贡献者的说明
+- [x] T2716 `AGENTS.md` §3 快捷键条款、设计系统中快捷键来源说明（FR-2707）；CHANGELOG `[Unreleased]` 加一条面向贡献者的说明
 - [ ] T2717 `npm run lint`、`npm test`、`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`
 - [ ] T2718 macOS 冒烟（菜单、快捷键、F1 快捷键列表、命令面板），体积与启动影响；结果记录于 `checklist.md`，Windows 真机项标“待真机验证”
 
