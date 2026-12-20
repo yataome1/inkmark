@@ -189,3 +189,23 @@ test('mapPasteRange：等待图片期间在插入点或选区内输入的文字�
   // 删除选区内一部分：同样收缩，不删除用户留下的文字
   assert.deepEqual(map({ from: 2, to: 6 }, { from: 3, to: 4 }, 10), { from: 5, to: 5 });
 });
+
+test('diffRange: 只替换不同的部分（specs/022 恢复此版本）', () => {
+  const { diffRange } = T;
+  const apply = (a, r) => a.slice(0, r.from) + r.insert + a.slice(r.to);
+  const cases = [
+    ['abc', 'abc'],
+    ['第一段\n\n第二段加了很多字\n\n第三段\n', '第一段\n\n第二段\n\n第三段\n'],
+    ['短', '变长了很多的内容'],
+    ['', 'x'],
+    ['x', ''],
+    ['aaa', 'aa'],
+    ['a😀b', 'a😃b'], // 代理对的高位相同，不从中间拆开
+    ['x😀', 'x😃'],
+  ];
+  for (const [a, b] of cases) assert.equal(apply(a, diffRange(a, b)), b, JSON.stringify([a, b]));
+  assert.deepEqual(diffRange('第一段\n\n第二段加了很多字\n\n第三段\n', '第一段\n\n第二段\n\n第三段\n'), { from: 8, to: 13, insert: '' });
+  assert.deepEqual(diffRange('abc', 'abc'), { from: 3, to: 3, insert: '' });
+  const r = diffRange('a😀b', 'a😃b');
+  assert.deepEqual([r.from, r.to, r.insert], [1, 3, '😃']);
+});
