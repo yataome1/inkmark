@@ -13,9 +13,9 @@
 
 ## 阶段 2：用户故事 4 —— 文件树管理 (P1)
 
-- [ ] T2406 [US4] 新增 `src/file-tree-ops.js`：选中行与键盘（`↑` `↓`、`F2`/macOS `Enter` 重命名、`Delete`/macOS `⌘⌫` 删除）、右键菜单、内联命名框（错误提示）、pointer 拖动移动（FR-2404）
-- [ ] T2407 [US4] 修改 `src/app.js`：文件树接入操作；`applyMoves`（标签路径与名称、watcher、恢复快照、收藏、最近文件、会话）与删除按 018 处理（FR-2405）；`dir-changed` 局部刷新并保持展开（FR-2406）；`showFolder` 调用 `workspace_open`
-- [ ] T2408 [P] [US4] 修改 `src/platform-keys.js` 与 `menu.rs` 的 MAC 例外表（`F2`→`Enter`、`Delete`→`Mod+Backspace`），`src/shortcuts.js` 列入“文件树中”的两项（FR-2407）
+- [x] T2406 [US4] 新增 `src/file-tree-ops.js`：选中行与键盘（`↑` `↓`、`F2`/macOS `Enter` 重命名、`Delete`/macOS `⌘⌫` 删除）、右键菜单、内联命名框（错误提示）、pointer 拖动移动（FR-2404）
+- [x] T2407 [US4] 修改 `src/app.js`：文件树接入操作；`applyMoves`（标签路径与名称、watcher、恢复快照、收藏、最近文件、会话）与删除按 018 处理（FR-2405）；`dir-changed` 局部刷新并保持展开（FR-2406）；`showFolder` 调用 `workspace_open`
+- [x] T2408 [P] [US4] 修改 `src/platform-keys.js` 与 `menu.rs` 的 MAC 例外表（`F2`→`Enter`、`Delete`→`Mod+Backspace`），`src/shortcuts.js` 列入“文件树中”的两项（FR-2407）
 
 ## 阶段 3：用户故事 1、3 —— 快速打开与命令面板 (P1)
 

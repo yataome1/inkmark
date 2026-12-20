@@ -1,4 +1,4 @@
-/* global PlatformKeys, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, DefaultEditor, ImageMenu, EditMenu, StatusMessage, ExternalChange, Recovery, HistoryDialog */
+/* global FileTreeOps, PlatformKeys, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, DefaultEditor, ImageMenu, EditMenu, StatusMessage, ExternalChange, Recovery, HistoryDialog */
 'use strict';
 
 const api = window.inkmark;
@@ -666,6 +666,7 @@ const externalBar = ExternalChange.createBanner({
 });
 
 function handleFileChanged({ path, kind, content }) {
+  if (kind === 'dir-changed') return refreshDir(path); // specs/024 FR-2406
   if (!editor) return;
   const tab = tabs.find(TabUtils.pathKey(path));
   if (!tab || !tab.doc || tab.bundled) return;
@@ -882,7 +883,11 @@ function scrollToHeading(i) {
   editor.scrollToLine(headings[i].line);
 }
 
-// ---------------------------------------------------------------- 文件树（FR-007）
+// ---------------------------------------------------------------- 文件树（FR-007、specs/024 FR-2404–FR-2406）
+
+/** 当前工作区根目录（用户打开时的写法）；Rust 端校验通过后才有值，文件操作只在其中执行 */
+let treeRoot = null;
+const BIN = OS === 'macos' ? '废纸篓' : '回收站';
 
 async function showFolder(folder) {
   const header = $('#folder-name');
@@ -891,10 +896,12 @@ async function showFolder(folder) {
   header.dataset.path = folder;
   header.querySelector('.name').textContent = basename(folder);
   setStar(header.querySelector('.star'), folder);
+  treeRoot = await api.workspaceOpen(folder).catch(() => null);
   const tree = $('#tree');
   tree.replaceChildren();
   await fillDir(tree, folder);
   highlightTreeCurrent();
+  syncWatchDirs();
 }
 
 async function fillDir(ul, dir) {
@@ -915,6 +922,7 @@ async function fillDir(ul, dir) {
       const row = document.createElement('div');
       row.className = 'row';
       row.dataset.path = e.path;
+      row.dataset.dir = e.dir ? '1' : '';
       row.style.paddingLeft = `${14 + depth * 14}px`;
       row.title = e.path;
       const icon = document.createElement('span');
@@ -924,28 +932,203 @@ async function fillDir(ul, dir) {
       name.className = 'name';
       name.textContent = e.name;
       row.append(icon, name, starButton(e.path, e.dir));
-      row.addEventListener('contextmenu', (ev) => favoriteMenu(ev, e.path, e.dir));
+      treeOps.attachRow(row);
       li.append(row);
       if (e.dir) {
         const sub = document.createElement('ul');
         sub.dataset.depth = depth + 1;
         sub.hidden = true;
         li.append(sub);
-        row.addEventListener('click', async () => {
-          sub.hidden = !sub.hidden;
-          icon.textContent = sub.hidden ? '▸' : '▾';
-          if (!sub.hidden && !sub.childElementCount) {
-            await fillDir(sub, e.path);
-            highlightTreeCurrent();
-          }
-        });
-      } else {
-        row.addEventListener('click', () => openPath(e.path));
       }
       return li;
     }),
   );
 }
+
+const treeRow = (p) =>
+  [...document.querySelectorAll('#tree .row[data-path]')].find((r) => TabUtils.pathKey(r.dataset.path) === TabUtils.pathKey(p));
+
+/** 展开或收起文件夹；展开时才读取子项 */
+async function toggleDir(row, open = !row.classList.contains('open'), sync = true) {
+  const sub = row.nextElementSibling;
+  sub.hidden = !open;
+  row.classList.toggle('open', open);
+  row.querySelector('.icon').textContent = open ? '▾' : '▸';
+  if (open && !sub.childElementCount) {
+    await fillDir(sub, row.dataset.path);
+    highlightTreeCurrent();
+  }
+  if (sync) syncWatchDirs();
+}
+
+/** 文件夹的子列表：根目录为 #tree，其他为该行之后的 ul；不在树中时为 null */
+function dirList(dir) {
+  if (treeRoot && TabUtils.pathKey(dir) === TabUtils.pathKey(treeRoot)) return $('#tree');
+  return treeRow(dir)?.nextElementSibling || null;
+}
+
+let lastWatchedDirs = '';
+/** 监测工作区根目录与已展开的文件夹（FR-2406） */
+function syncWatchDirs() {
+  const dirs = treeRoot ? [treeRoot, ...[...document.querySelectorAll('#tree .row.open')].map((r) => r.dataset.path)] : [];
+  const key = JSON.stringify(dirs);
+  if (key === lastWatchedDirs) return;
+  lastWatchedDirs = key;
+  api.watchDirs(dirs);
+}
+
+const pendingDirs = new Set();
+/**
+ * 重新填充一个文件夹的子列表，保持其下已展开的文件夹与选中行（FR-2406）；pairs 为刚发生的改名、移动，
+ * 用于把展开状态带到新路径。命名框在其中时推迟到命名结束，正在改名的项已不存在时取消改名（边界情况）
+ */
+async function refreshDir(dir, pairs = []) {
+  const ul = dirList(dir);
+  if (!ul) return;
+  const input = document.querySelector('#tree .tree-input');
+  if (input && ul.contains(input)) {
+    const renaming = treeOps.editingRowPath();
+    if (renaming && !(await api.pathInfo([renaming]))[0].exists) {
+      treeOps.cancelEdit();
+    } else {
+      pendingDirs.add(dir);
+      return;
+    }
+  }
+  if (ul !== $('#tree') && ul.hidden) {
+    ul.replaceChildren(); // 收起的文件夹下次展开时重新读取
+    return;
+  }
+  const moved = (p) => pairs.map(([from, to]) => FileTreeOps.mapPath(p, from, to, OS)).find(Boolean) || p;
+  const open = [...ul.querySelectorAll('.row.open')].map((r) => moved(r.dataset.path));
+  const selected = treeOps.selectedPath();
+  await fillDir(ul, dir);
+  for (const p of open) {
+    const row = treeRow(p);
+    if (row && !row.classList.contains('open')) await toggleDir(row, true, false);
+  }
+  if (selected) treeOps.selectPath(moved(selected));
+  highlightTreeCurrent();
+  syncWatchDirs();
+}
+
+/** 改名、移动后（FR-2405）：标签、恢复快照、收藏、最近文件与关闭标签记录随之指向新路径，未保存内容保留 */
+async function applyMoves(pairs) {
+  if (!pairs.length) return;
+  const map = (p) => (p ? pairs.map(([from, to]) => FileTreeOps.mapPath(p, from, to, OS)).find(Boolean) || null : null);
+  for (const tab of tabs.list) {
+    const next = map(tab.path);
+    if (!next) continue;
+    tab.path = TabUtils.normalizePath(next);
+    // 快照记录新路径：清除版本号，否则内容未变时不会重写（specs/022）
+    if (tab.hasSnapshot) {
+      tab.snapshotRev = null;
+      flushSnapshot(tab);
+    }
+  }
+  for (const c of closedTabs) c.path = map(c.path) || c.path;
+  tabs.render();
+  updateTitle();
+  syncWatchFiles();
+  saveSessionSoon();
+  state.settings = await api.setSettings({
+    favorites: state.settings.favorites.map((f) => ({ ...f, path: map(f.path) || f.path })),
+    recent: state.settings.recent.map((p) => map(p) || p),
+  });
+  favorites.render();
+  refreshStars();
+  highlightTreeCurrent();
+}
+
+/** 删除到回收站后（FR-2405）：已打开的对应标签按 specs/018 的“文件已被删除”处理，内容不丢失 */
+function applyRemoved(paths) {
+  for (const tab of tabs.list) {
+    if (tab.path && paths.some((p) => FileTreeOps.under(tab.path, p, OS))) handleFileChanged({ path: tab.path, kind: 'deleted' });
+  }
+}
+
+const errorText = (e) => String(e?.message || e);
+
+const treeOps = FileTreeOps.create({
+  tree: $('#tree'),
+  pane: $('#pane-files'),
+  header: $('#folder-name'),
+  os: OS,
+  root: () => treeRoot,
+  revealLabel: REVEAL_LABEL,
+  activate: (row) => (row.dataset.dir === '1' ? toggleDir(row) : openPath(row.dataset.path)),
+  expand: async (dir) => {
+    const ul = dirList(dir);
+    if (ul && ul !== $('#tree')) await toggleDir(ul.previousElementSibling, true);
+    return ul;
+  },
+  ops: {
+    create: async (dir, name, kind) => {
+      let path;
+      try {
+        path = await api.fsCreate(dir, name, kind);
+      } catch (e) {
+        return errorText(e);
+      }
+      // 命名框关闭之后再刷新
+      setTimeout(async () => {
+        await refreshDir(dir);
+        treeOps.selectPath(path);
+        if (kind === 'file') await openPath(path);
+      });
+      return null;
+    },
+    rename: async (path, name) => {
+      let moved;
+      try {
+        ({ moved } = await api.fsRename(path, name));
+      } catch (e) {
+        return errorText(e);
+      }
+      setTimeout(async () => {
+        await applyMoves(moved);
+        await refreshDir(dirname(path), moved);
+      });
+      return null;
+    },
+    move: async (path, target) => {
+      let moved;
+      try {
+        ({ moved } = await api.fsMove(path, target));
+      } catch (e) {
+        showStatus(`无法移动：${errorText(e)}`);
+        return;
+      }
+      await applyMoves(moved);
+      await refreshDir(dirname(path), moved);
+      await refreshDir(target, moved);
+      if (moved.length) treeOps.selectPath(moved[0][1]);
+    },
+    trash: async (path, dir) => {
+      if (!(await api.confirmTrash(basename(path), dir, BIN))) return;
+      try {
+        const { removed } = await api.fsTrash(path);
+        applyRemoved(removed);
+      } catch (e) {
+        alert(`无法删除：\n${path}\n${errorText(e)}`);
+        return;
+      }
+      await refreshDir(dirname(path));
+    },
+  },
+  favoriteItem: (path, dir) => ({ label: favorites.has(path) ? '从收藏中移除' : '添加到收藏', action: () => favorites.toggle(path, dir) }),
+  reveal: (path) => api.revealPath(path).catch((e) => showStatus(`操作失败：${errorText(e)}`)),
+  copy: (text) =>
+    navigator.clipboard.writeText(text).then(
+      () => showStatus('已复制'),
+      (e) => showStatus(`操作失败：${errorText(e)}`),
+    ),
+  onEditEnd: () => {
+    const dirs = [...pendingDirs];
+    pendingDirs.clear();
+    dirs.forEach((d) => refreshDir(d));
+  },
+});
 
 // ---------------------------------------------------------------- 收藏夹（FR-210..214）
 
@@ -996,19 +1179,11 @@ function refreshStars() {
   updateFavoriteMenu();
 }
 
-function favoriteMenu(e, path, dir) {
-  e.preventDefault();
-  ContextMenu.show(e.clientX, e.clientY, [
-    { label: favorites.has(path) ? '从收藏中移除' : '添加到收藏', action: () => favorites.toggle(path, dir) },
-  ]);
-}
-
 function updateFavoriteMenu() {
   api.setFavoriteMenu(!!state.path && favorites.has(state.path), !!state.path);
 }
 
 $('#folder-name .star').addEventListener('click', () => favorites.toggle($('#folder-name').dataset.path, true));
-$('#folder-name').addEventListener('contextmenu', (e) => favoriteMenu(e, $('#folder-name').dataset.path, true));
 
 function highlightTreeCurrent() {
   favorites.markCurrent();

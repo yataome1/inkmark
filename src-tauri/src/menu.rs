@@ -43,6 +43,8 @@ const MAC_KEYS: &[(&str, &str)] = &[
     ("Alt+Shift+5", "Ctrl+Shift+`"),
     ("F1", "Shift+Mod+/"),
     ("F11", "Ctrl+Mod+F"),
+    ("F2", "Enter"),
+    ("Delete", "Mod+Backspace"),
     ("Alt+1", "Ctrl+1"),
     ("Alt+2", "Ctrl+2"),
     ("Alt+3", "Ctrl+3"),

@@ -20,6 +20,7 @@
   --alert-important: #8250df;
   --alert-warning: #9a6516;
   --alert-caution: #d1453b;
+  --danger: #d1453b; /* 错误提示文字（specs/024 命名框） */
   color-scheme: light;
 }
 
@@ -41,6 +42,7 @@
     --alert-important: #a37ff0;
     --alert-warning: #d29a3a;
     --alert-caution: #f06a5f;
+    --danger: #f06a5f;
     color-scheme: dark;
   }
 }
@@ -297,6 +299,51 @@ body {
 }
 .outline .empty:hover {
   background: none;
+}
+
+/* ---------- 文件树管理（specs/024 FR-2404） ---------- */
+#tree {
+  outline: none;
+}
+.tree .row.selected {
+  background: var(--hover);
+}
+#tree:focus .row.selected {
+  box-shadow: inset 2px 0 var(--accent);
+}
+.tree .row.dragging {
+  opacity: 0.5;
+}
+.tree .row.drop-target,
+.folder-name.drop-target {
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+body.tree-dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+.tree .row.editing {
+  cursor: default;
+  overflow: visible;
+}
+.tree-input {
+  flex: 1;
+  min-width: 0;
+  padding: 1px 6px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  outline: none;
+}
+.tree-error {
+  padding: 2px 14px 4px 34px;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: normal;
 }
 
 /* ---------- 分割线 ---------- */

@@ -72,6 +72,13 @@
       ],
     },
     {
+      group: '文件树',
+      items: [
+        { label: '重命名', keys: 'F2', where: '文件树中' },
+        { label: '移到回收站', keys: 'Delete', where: '文件树中' },
+      ],
+    },
+    {
       group: '视图',
       items: [
         { label: '键盘快捷键', keys: 'F1' },
