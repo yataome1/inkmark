@@ -28,8 +28,8 @@
 
 ## 阶段 4：用户故事 4 与文档 (P2)
 
-- [ ] T2215 [US4] 修改 `resources/samples/使用指南.md`：新增“恢复与版本历史”一节，更新 Windows 与 macOS 两张数据位置表（FR-2209）
-- [ ] T2216 修改 `CHANGELOG.md` 的 `[Unreleased]`：记录用户可见变更
+- [x] T2215 [US4] 修改 `resources/samples/使用指南.md`：新增“恢复与版本历史”一节，更新 Windows 与 macOS 两张数据位置表（FR-2209）
+- [x] T2216 修改 `CHANGELOG.md` 的 `[Unreleased]`：记录用户可见变更
 
 ## 阶段 5：验证
 
