@@ -59,7 +59,14 @@
       "scope": "findbar",
       "list": { "group": "编辑", "where": "查找栏" }
     },
-    { "id": "search-in-folder", "label": "在文件夹中搜索", "menu": "编辑", "keys": ["Mod+Shift+F"], "list": { "group": "编辑" } },
+    {
+      "id": "search-in-folder",
+      "label": "在文件夹中搜索",
+      "menu": "编辑",
+      "keys": ["Mod+Shift+4", "Mod+Shift+F"],
+      "mac": ["Mod+Shift+F", "Ctrl+Mod+4"],
+      "list": { "group": "编辑" }
+    },
 
     {
       "id": "heading:{n}",
