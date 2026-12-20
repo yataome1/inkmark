@@ -856,8 +856,25 @@ function renderOutline(md) {
       li.title = h.text;
       li.style.paddingLeft = `${14 + (h.level - min) * 16}px`;
       li.addEventListener('click', () => scrollToHeading(i));
+      li.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        ContextMenu.show(e.clientX, e.clientY, [{ label: '复制标题链接', action: () => copyHeadingLink(h) }]);
+      });
       return li;
     }),
+  );
+}
+
+/**
+ * 大纲“复制标题链接”（specs/023 FR-2307）：按行号对应导出规则的标题；行号对不上时，同文字的标题在两边数目相同才按序号对应，
+ * 否则提示失败，不复制可能错误的链接。剪贴板须在点击时同步写入。
+ */
+function copyHeadingLink(h) {
+  const hit = TextUtils.matchHeading(headings, Render.headings(editor.getValue()), h);
+  if (!hit) return showStatus('无法确定标题链接');
+  navigator.clipboard.writeText(`#${hit.slug}`).then(
+    () => showStatus('已复制标题链接'),
+    (e) => showStatus(`操作失败：${e.message || e}`),
   );
 }
 
@@ -1145,14 +1162,16 @@ async function importImages() {
 async function exportAs(kind) {
   const name = state.path ? basename(state.path).replace(/\.\w+$/, '') : '未命名';
   const defaultPath = state.path ? joinPath(dirname(state.path), `${name}.${kind}`) : `${name}.${kind}`;
-  const body = await localizeImages(await Render.renderDocument(editor.getValue()));
+  const md = editor.getValue();
+  const body = await localizeImages(await Render.renderDocument(md));
+  const title = TextUtils.frontMatter(md)?.title || name; // specs/023 FR-2302
   let out;
   if (kind === 'pdf') {
     // PDF 由临时 HTML 生成，需用 <base> 让相对图片指向原文档目录
     const baseUrl = state.path ? `${fileUrl(dirname(state.path))}/` : undefined;
-    out = await api.exportPdf(await ExportHtml.buildHtml({ title: name, body, baseUrl }), defaultPath);
+    out = await api.exportPdf(await ExportHtml.buildHtml({ title, body, baseUrl }), defaultPath);
   } else {
-    out = await api.exportHtml(await ExportHtml.buildHtml({ title: name, body }), defaultPath);
+    out = await api.exportHtml(await ExportHtml.buildHtml({ title, body }), defaultPath);
   }
   if (out) showStatus(`已导出：${out}`);
 }
@@ -1407,11 +1426,44 @@ window.addEventListener(
 
 // ---------------------------------------------------------------- 链接、拖放（FR-001/016）
 
+function decodeAnchor(raw) {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw; // 锚点中的 % 不是转义序列：按原样查找
+  }
+}
+
+/** 当前文档中跳到锚点对应的标题，规则与导出相同（specs/023 FR-2306）；找不到时一次性提示 */
+function jumpToAnchor(raw) {
+  const anchor = decodeAnchor(raw);
+  const list = Render.headings(editor.getValue());
+  const lower = anchor.toLowerCase();
+  const hit = list.find((h) => h.slug === anchor) || list.find((h) => h.slug.toLowerCase() === lower);
+  if (hit && hit.line >= 0) editor.jumpToLine(hit.line);
+  else showStatus(`找不到标题：#${anchor}`);
+}
+
+/** 打开的文件可能是尚未载入的标签：最多等 5 秒让它成为当前文档再跳转，超时也给出一次性提示 */
+async function jumpInFile(path, anchor) {
+  for (let i = 0; i < 100; i++) {
+    if (!tabs.find(TabUtils.pathKey(path))) return; // 打不开时已弹出提示
+    const tab = tabs.current;
+    if (tab?.doc && tab.path && TabUtils.pathKey(tab.path) === TabUtils.pathKey(path)) return jumpToAnchor(anchor);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  showStatus(`找不到标题：#${decodeAnchor(anchor)}`);
+}
+
 /** Ctrl+单击（macOS 为 ⌘+单击，specs/015）与右键“打开链接”（specs/014）共用 */
 function openLink(url) {
-  if (/^https?:/i.test(url)) api.openExternal(url);
-  else if (state.path && isMarkdownPath(url.split('#')[0])) {
-    openPath(resolvePath(dirname(state.path), decodeURI(url.split('#')[0])));
+  if (/^https?:/i.test(url)) return api.openExternal(url);
+  if (url.startsWith('#')) return jumpToAnchor(url.slice(1)); // specs/023 US3-1、US3-2
+  const hash = url.indexOf('#');
+  const file = hash === -1 ? url : url.slice(0, hash);
+  if (state.path && isMarkdownPath(file)) {
+    const path = resolvePath(dirname(state.path), decodeURI(file));
+    openPath(path).then(() => hash !== -1 && url.length > hash + 1 && jumpInFile(path, url.slice(hash + 1))); // US3-5
   }
 }
 

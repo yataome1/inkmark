@@ -1,6 +1,6 @@
 // 即时渲染（FR-604、FR-605）：只用装饰改变显示，文档文本不变。
 // 行内元素由 ViewPlugin 按可视区域计算；块级小部件必须由 StateField 提供。
-/* global CM, Render, Anchor, Finder, TableUi */
+/* global CM, Render, Anchor, Finder, TableUi, TextUtils, MarkdownHtml */
 'use strict';
 
 (function (root) {
@@ -34,6 +34,7 @@
   const isSpace = (c) => c === 32 || c === 9 || c === 10 || Number.isNaN(c) || c === -1;
 
   const HighlightDelim = { resolve: 'Highlight', mark: 'HighlightMark' };
+  const FRONT_MATTER_READ = 65537; // 多读一个字符，frontMatter 才能知道 64KB 处是否被截断
 
   const syntax = {
     remove: ['Superscript', 'Subscript', 'Emoji'], // 与 [^1] 脚注冲突，且 0.2.x 不支持
@@ -41,6 +42,7 @@
       { name: 'InlineMath' },
       { name: 'InlineMathMark' },
       { name: 'MathBlock', block: true },
+      { name: 'FrontMatter', block: true },
       { name: 'Highlight' },
       { name: 'HighlightMark' },
     ],
@@ -74,6 +76,21 @@
       },
     ],
     parseBlock: [
+      {
+        // specs/023 FR-2301：lezer 只能预读一行，借运行时的 cx.input 读出文档开头判定结束行（research.md）
+        name: 'FrontMatter',
+        before: 'HorizontalRule',
+        parse(cx, line) {
+          if (cx.lineStart !== 0 || cx.depth !== 1 || typeof cx.input?.read !== 'function') return false;
+          if (!/^(---|\+\+\+)\s*$/.test(line.text)) return false;
+          const fm = TextUtils.frontMatter(cx.input.read(0, Math.min(cx.input.length, FRONT_MATTER_READ)));
+          if (!fm) return false;
+          while (cx.lineStart + line.text.length < fm.end && cx.nextLine());
+          cx.nextLine();
+          cx.addElement(cx.elt('FrontMatter', 0, fm.end));
+          return true;
+        },
+      },
       {
         name: 'MathBlock',
         before: 'FencedCode',
@@ -117,6 +134,20 @@
   }
 
   const touches = (sel, from, to) => sel.ranges.some((r) => r.from <= to && r.to >= from);
+
+  /** Front Matter（位于 0…to）是否展开：光标或选区触及，或查找的当前匹配在其中 */
+  const frontMatterOpen = (state, to, matches = Finder.ranges(state)) =>
+    touches(state.selection, 0, to) || matches.some((m) => m.current && m.from < to);
+
+  /** GitHub 风格提示块（specs/023 FR-2303）：引用块第一段的第一行恰好为 [!TYPE] 时返回 { type, from, to }（标记区间） */
+  function alertOf(doc, quote) {
+    let c = quote.firstChild;
+    while (c && c.name === 'QuoteMark') c = c.nextSibling;
+    if (!c || c.name !== 'Paragraph') return null;
+    const text = doc.sliceString(c.from, doc.lineAt(c.from).to);
+    const type = MarkdownHtml.alertType(text);
+    return type && { type, from: c.from, to: c.from + text.trimEnd().length };
+  }
 
   /** 表格区间内的匹配 */
   function matchesIn(matches, from, to) {
@@ -200,6 +231,28 @@
       const el = document.createElement('span');
       el.className = this.cls;
       el.textContent = this.text;
+      return el;
+    }
+    ignoreEvent() {
+      return false;
+    }
+  }
+
+  /** 提示块标题：自绘图标与中文标题，替换 [!TYPE] 标记（光标不在块内时） */
+  class AlertTitleWidget extends WidgetType {
+    constructor(type) {
+      super();
+      this.type = type;
+    }
+    eq(o) {
+      return o.type === this.type;
+    }
+    toDOM() {
+      const el = document.createElement('span');
+      el.className = 'im-alert-title';
+      const { icon, title } = MarkdownHtml.ALERTS[this.type];
+      el.innerHTML = icon; // 固定常量
+      el.append(title);
       return el;
     }
     ignoreEvent() {
@@ -316,6 +369,37 @@
       if (this.kind === 'math') this.paint(el, view);
       else el.paintTimer = setTimeout(() => this.paint(el, view), 300);
       return true;
+    }
+    ignoreEvent() {
+      return true;
+    }
+  }
+
+  /** 收起的 Front Matter（FR-2301）：一行“属性 · N 项”；单击把光标放进首个键所在行，展开原文 */
+  class FrontMatterWidget extends WidgetType {
+    constructor(keys, caretOffset) {
+      super();
+      this.keys = keys;
+      this.caretOffset = caretOffset;
+    }
+    eq(o) {
+      return o.keys === this.keys && o.caretOffset === this.caretOffset;
+    }
+    get estimatedHeight() {
+      return 32;
+    }
+    toDOM(view) {
+      const el = document.createElement('div');
+      el.className = 'im-frontmatter-block';
+      el.textContent = `属性 · ${this.keys} 项`;
+      el.title = '单击展开';
+      el.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        view.dispatch({ selection: { anchor: view.posAtDOM(el) + this.caretOffset } });
+        view.focus();
+      });
+      return el;
     }
     ignoreEvent() {
       return true;
@@ -602,7 +686,15 @@
     tree.iterate({
       enter(n) {
         if (['Document', 'Blockquote', 'BulletList', 'OrderedList', 'ListItem'].includes(n.name)) return true;
-        if (n.name === 'MathBlock') {
+        if (n.name === 'FrontMatter') {
+          // 光标、选区或查找的当前匹配在区段内时展开，否则收起（US1-2、spec 边界情况）
+          if (!frontMatterOpen(state, n.to, matches)) {
+            const text = doc.sliceString(n.from, n.to);
+            const fm = TextUtils.frontMatter(text);
+            const caret = Math.min(text.indexOf('\n') + 1, text.length);
+            out.push(Decoration.replace({ widget: new FrontMatterWidget(fm ? fm.keys : 0, caret), block: true }).range(n.from, n.to));
+          }
+        } else if (n.name === 'MathBlock') {
           const text = doc.sliceString(n.from, n.to);
           const source = text.replace(/^\$\$\s*/, '').replace(/\s*\$\$\s*$/, '');
           showBlock(n, 'math', source, text.startsWith('$$\n') ? 3 : 2);
@@ -717,12 +809,14 @@
       if (doc.lineAt(from).number === doc.lineAt(to).number) out.push(Decoration.replace({ widget }).range(from, to));
     };
 
+    const alerts = []; // 提示块标记区间：其中的节点（被识别为链接的 [!TYPE]）不再装饰
     for (const { from, to } of view.visibleRanges) {
       syntaxTree(state).iterate({
         from,
         to,
         enter(n) {
           const { name } = n;
+          if (name !== 'Paragraph' && alerts.some((a) => a.from <= n.from && n.to <= a.to)) return false;
           const active = touches(sel, n.from, n.to);
           const heading = /^ATXHeading(\d)$/.exec(name) || /^SetextHeading(\d)$/.exec(name);
           if (heading) {
@@ -773,11 +867,23 @@
           } else if (name === 'MathBlock') {
             if (touches(sel, doc.lineAt(n.from).from, doc.lineAt(n.to).to)) codeLines('im-code', n.from, n.to);
             return false;
+          } else if (name === 'FrontMatter') {
+            if (frontMatterOpen(state, n.to)) codeLines('im-code im-frontmatter', n.from, n.to);
+            return false;
           } else if (name === 'FencedCode') {
             return fenced(n);
           } else if (name === 'CodeBlock') {
             codeLines('im-code', n.from, n.to);
             return false;
+          } else if (name === 'Blockquote') {
+            const alert = alertOf(doc, n.node);
+            if (alert) {
+              alerts.push(alert);
+              codeLines(`im-alert im-alert-${alert.type}`, n.from, n.to);
+              // 光标在块内显示原文标记，行为与普通引用块一致（US2-2）
+              if (touches(sel, doc.lineAt(n.from).from, doc.lineAt(n.to).to)) mark('im-marker', alert.from, alert.to);
+              else replace(new AlertTitleWidget(alert.type), alert.from, alert.to);
+            }
           } else if (name === 'QuoteMark') {
             line('im-quote', n.from);
             if (!touches(sel, doc.lineAt(n.from).from, doc.lineAt(n.from).to)) {
@@ -902,7 +1008,14 @@
       const dest = view.moveVertically(range, forward).head;
       let target = null;
       view.state.field(blocks).between(Math.min(range.head, dest), Math.max(range.head, dest), (from, to, deco) => {
-        if (from === to || !(deco.spec.widget instanceof BlockWidget) || range.head === from || range.head === to) return;
+        const widget = deco.spec.widget;
+        if (
+          from === to ||
+          !(widget instanceof BlockWidget || widget instanceof FrontMatterWidget) ||
+          range.head === from ||
+          range.head === to
+        )
+          return;
         if (target === null || forward) target ??= forward ? from : to;
         if (!forward) target = to;
       });
@@ -1010,6 +1123,9 @@
             if (closing.name === 'CodeMark' && closing.from !== node.firstChild.from) hideLine(closing.from);
           }
           return false;
+        } else if (name === 'Blockquote') {
+          const alert = alertOf(doc, n.node);
+          if (alert) hide(alert.from, alert.to, true); // 标记显示为标题小部件，查找不匹配（FR-2303）
         } else if (name === 'QuoteMark') {
           hideWithSpace(n.from, n.to);
         } else if (name === 'ListMark') {

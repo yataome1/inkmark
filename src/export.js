@@ -24,6 +24,7 @@
     return css.replace(/src:url\(fonts\/([^)]+)\.woff2\)[^;}]*/g, (_m, n) => `src:url(data:font/woff2;base64,${fonts[n]}) format("woff2")`);
   }
 
+  // 提示块色值同 styles.css 的浅色 --alert-*（导出为独立样式表，不能引用应用的 CSS 变量，specs/023）
   const DOC_CSS = `body{margin:0;background:#fff}
 .markdown-body{max-width:860px;margin:0 auto;padding:40px 24px;color:#24292e;font:16px/1.75 'Segoe UI','Microsoft YaHei',sans-serif}
 @media print{.markdown-body{padding:0}}
@@ -37,7 +38,13 @@ pre code,pre.hljs code{padding:0;background:none}
 table{border-collapse:collapse}th,td{padding:4px 12px;border:1px solid #dfe2e5}th{background:#f6f8fa;font-weight:600}
 img,svg{max-width:100%}hr{border:0;border-top:1px solid #dfe2e5;margin:1.5em 0}
 mark{background:#fff3a3}.math-block,.language-mermaid{text-align:center;margin:0 0 1em}
-.task-list-item{list-style:none}.task-list-item input{margin-right:6px}.toc{list-style:none;padding:0}`;
+.task-list-item{list-style:none}.task-list-item input{margin-right:6px}.toc{list-style:none;padding:0}
+.markdown-alert{color:#24292e}.markdown-alert-title{display:flex;align-items:center;gap:6px;margin:0 0 .25em;font-weight:600}
+.markdown-alert-icon{flex:none}.markdown-alert-note{border-left-color:#3a6cf0}.markdown-alert-note .markdown-alert-title{color:#3a6cf0}
+.markdown-alert-tip{border-left-color:#18834a}.markdown-alert-tip .markdown-alert-title{color:#18834a}
+.markdown-alert-important{border-left-color:#8250df}.markdown-alert-important .markdown-alert-title{color:#8250df}
+.markdown-alert-warning{border-left-color:#9a6516}.markdown-alert-warning .markdown-alert-title{color:#9a6516}
+.markdown-alert-caution{border-left-color:#d1453b}.markdown-alert-caution .markdown-alert-title{color:#d1453b}`;
 
   const escapeHtml = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
