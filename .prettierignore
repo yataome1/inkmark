@@ -5,3 +5,4 @@ package-lock.json
 src/vendor/
 src-tauri/target/
 src-tauri/gen/
+test/fixtures/

@@ -1,5 +1,5 @@
 // CodeMirror 6 编辑器（FR-601）：编辑状态即 Markdown 原文，换行统一为 LF（BOM、换行符由 doc-format.js 处理）。
-/* global CM, LivePreview, Finder, TableUtils, PasteTable, CellFormat, Scrollbar, TextUtils */
+/* global CM, LivePreview, Finder, TableUtils, PasteTable, HtmlToMd, CellFormat, Scrollbar, TextUtils */
 'use strict';
 
 (function (root) {
@@ -215,10 +215,10 @@
     return hitAt(from, -1) || hitAt(from, 1) || (to !== from && (hitAt(to, -1) || hitAt(to, 1)));
   }
 
-  /** 在正文合适空行边界内插入 Markdown 表格，光标落在表格下方新段落行，作为单步撤销（FR-2001、FR-2011） */
-  function insertTableBlock(view, markdown) {
+  /** 在正文合适空行边界内插入 Markdown 块（表格、富文本粘贴），光标落在其下方新段落行，作为单步撤销（FR-2001、FR-2011、FR-2604） */
+  function insertTableBlock(view, markdown, range = view.state.selection.main) {
     const { state } = view;
-    const { from, to } = state.selection.main;
+    const { from, to } = range;
     const head = state.doc.lineAt(from);
     const tail = state.doc.lineAt(to);
     const lead = from > head.from ? '\n\n' : head.number > 1 && state.doc.line(head.number - 1).text.trim() ? '\n' : '';
@@ -253,7 +253,7 @@
       return has(tr.startState.doc) || !has(tr.newDoc) ? null : { effects: langConf.reconfigure(markdownLang()) };
     });
 
-  function create(parent, { onChange, onPasteImages, imageUrl, onStatus, onReadOnly }) {
+  function create(parent, { onChange, onPasteImages, savePastedImage, imageUrl, onStatus, onReadOnly }) {
     // 源代码模式移除即时渲染，文本与选区不变（FR-607）
     const previewFor = (isSource) => (isSource ? [] : LivePreview.extension({ imageUrl }));
     const mode = new Compartment();
@@ -269,6 +269,59 @@
       if (!text) return;
       isolated(view, () => view.dispatch(view.state.replaceSelection(text), { userEvent: 'input.paste', scrollIntoView: true }));
     }
+
+    // 富文本粘贴等待图片保存期间的插入位置：随文档修改映射；换入其他文档时取消（plan 设计要点 3）
+    const pendingPastes = new Set();
+
+    /** 带格式内容转为 Markdown 粘贴（specs/026 FR-2601..2604）；返回 true 表示已消费粘贴事件 */
+    function tryPasteRich(view, html, files = []) {
+      if (!html || !root.HtmlToMd || isPlainPasteContext(view.state)) return false;
+      const res = HtmlToMd.convert(html);
+      if (res.kind === 'table-only') return tryPasteHtmlTable(view, html); // specs/020，行为不变
+      if (res.kind === 'too-large') onStatus?.('内容过大，已按纯文本粘贴');
+      if (res.kind !== 'markdown' && res.kind !== 'image-only') return false;
+      // 浏览器“复制图片”：交给粘贴图片流程，保存到图片文件夹（specs/011）
+      if (res.kind === 'image-only' && files.some((f) => f.type.startsWith('image/'))) return false;
+      const { from, to } = view.state.selection.main;
+      const pos = { from, to, cancelled: false };
+      const finish = (urls) => {
+        pendingPastes.delete(pos);
+        if (pos.cancelled) return onStatus?.('粘贴已取消');
+        const md = res.images.length ? HtmlToMd.fillImages(res.markdown, res.images, urls) : res.markdown;
+        const len = view.state.doc.length;
+        const range = { from: Math.min(pos.from, len), to: Math.min(pos.to, len) };
+        if (md) insertMarkdown(view, md, res.inline, range);
+        const failed = urls.filter((u) => !u).length;
+        if (failed) onStatus?.(`${failed} 张图片无法读取，已跳过`);
+      };
+      if (!res.images.length) {
+        finish([]);
+        return true;
+      }
+      pendingPastes.add(pos);
+      Promise.allSettled(res.images.map((img) => (savePastedImage ? savePastedImage(img) : Promise.reject()))).then((list) =>
+        finish(list.map((r) => (r.status === 'fulfilled' ? r.value : null))),
+      );
+      return true;
+    }
+
+    /** 只有一个段落时插入行内，否则作为独立的块；一步撤销 */
+    function insertMarkdown(view, md, inline, range) {
+      if (!inline) return insertTableBlock(view, md, range);
+      isolated(view, () =>
+        view.dispatch({
+          changes: { from: range.from, to: range.to, insert: md },
+          selection: EditorSelection.cursor(range.from + md.length),
+          userEvent: 'input.paste',
+          scrollIntoView: true,
+        }),
+      );
+    }
+
+    const cancelPendingPastes = () => {
+      for (const p of pendingPastes) p.cancelled = true;
+      pendingPastes.clear();
+    };
 
     /** 尝试将剪贴板 HTML 表格转换为 GFM 表格；返回 true 表示已消费粘贴事件 */
     function tryPasteHtmlTable(view, html) {
@@ -309,7 +362,9 @@
           typewriterConf.of(typewriterOn ? typewriterMode : []),
           Finder.extension,
           EditorView.updateListener.of((u) => {
-            if (u.docChanged) onChange();
+            if (!u.docChanged) return;
+            for (const p of pendingPastes) Object.assign(p, TextUtils.mapPasteRange(p, u.changes));
+            onChange();
           }),
           EditorView.domEventHandlers({
             paste(e, v) {
@@ -333,12 +388,12 @@
                 pastePlainText(v, text);
                 return true;
               }
-              if (tryPasteHtmlTable(v, html)) {
+              const images = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'));
+              if (tryPasteRich(v, html, images)) {
                 e.preventDefault();
                 return true;
               }
               if (hasText) return false;
-              const images = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'));
               if (!images.length) return false;
               e.preventDefault();
               onPasteImages(images);
@@ -367,6 +422,7 @@
     /** 换入另一个文档；未激活的文档只保留状态，不占用 DOM（NFR-802） */
     function activate(doc) {
       if (doc === current) return;
+      cancelPendingPastes();
       current.state = view.state;
       current.scroll = view.scrollSnapshot();
       current = doc;
@@ -402,6 +458,14 @@
       view,
       getValue: () => view.state.doc.toString(),
       getSelectionText: () => view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to),
+      /** 复制为富文本的内容（specs/026 FR-2606）：选区；没有选区时整篇，不含 Front Matter（specs/023） */
+      copySource() {
+        const { from, to } = view.state.selection.main;
+        if (from !== to) return view.state.sliceDoc(from, to);
+        const text = view.state.doc.toString();
+        const fm = TextUtils.frontMatter(text);
+        return fm ? text.slice(fm.end).replace(/^(\r?\n)+/, '') : text;
+      },
       createDoc,
       activate,
       docText: (doc) => docOf(doc).toString(),
@@ -438,6 +502,7 @@
           doc.saved = nextState.doc;
           return;
         }
+        cancelPendingPastes();
         const scrollTop = view.scrollDOM.scrollTop;
         const head = Math.min(view.state.selection.main.head, text.length);
         const withSel = nextState.update({ selection: EditorSelection.cursor(head) }).state;
@@ -489,7 +554,7 @@
       pasteClipboard({ html, text, files, plainOnly } = {}) {
         if (view.state.readOnly) return onReadOnly?.();
         if (plainOnly) return pastePlainText(view, text || '');
-        if (tryPasteHtmlTable(view, html)) return;
+        if (tryPasteRich(view, html, files || [])) return;
         if (text) return pastePlainText(view, text);
         if (files?.length) onPasteImages(files);
       },

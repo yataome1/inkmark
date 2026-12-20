@@ -7,23 +7,23 @@ const labels = (items) => items.map((i) => (i === '-' ? '-' : `${i.label}${i.dis
 const base = { hasSelection: false, canUndo: false, canRedo: false, readOnly: false };
 
 test('正文：无选区、无历史', () => {
-  assert.equal(labels(editorItems(base)), '文本格式,段落,插入,-,撤销(x),重做(x),-,剪切(x),复制(x),粘贴,粘贴为纯文本,全选');
+  assert.equal(labels(editorItems(base)), '文本格式,段落,插入,-,撤销(x),重做(x),-,剪切(x),复制(x),复制为富文本,粘贴,粘贴为纯文本,全选');
 });
 
 test('正文：有选区、可撤销重做，且文本格式支持激活态勾选', () => {
   const items = editorItems({ ...base, hasSelection: true, canUndo: true, canRedo: true, activeFormats: { bold: true, highlight: true } });
-  assert.equal(labels(items), '文本格式,段落,插入,-,撤销,重做,-,剪切,复制,粘贴,粘贴为纯文本,全选');
+  assert.equal(labels(items), '文本格式,段落,插入,-,撤销,重做,-,剪切,复制,复制为富文本,粘贴,粘贴为纯文本,全选');
   const fmt = items.find((i) => i.label === '文本格式');
   assert.equal(fmt.children.find((i) => i.label === '加粗').checked, true);
   assert.equal(fmt.children.find((i) => i.label === '高亮').checked, true);
   assert.equal(fmt.children.find((i) => i.label === '斜体').checked, false);
 });
 
-test('只读：只有复制、全选可用', () => {
+test('只读：只有复制、复制为富文本、全选可用（specs/026 边界情况）', () => {
   const items = editorItems({ hasSelection: true, canUndo: true, canRedo: true, readOnly: true });
   assert.deepEqual(
     items.filter((i) => i !== '-' && !i.disabled).map((i) => i.label),
-    ['复制', '全选'],
+    ['复制', '复制为富文本', '全选'],
   );
 });
 
@@ -43,6 +43,7 @@ test('菜单项的快捷键与键盘快捷键一致', () => {
   assert.equal(shortcuts['复制'], 'Mod+C');
   assert.equal(shortcuts['粘贴'], 'Mod+V');
   assert.equal(shortcuts['粘贴为纯文本'], 'Mod+Shift+V');
+  assert.equal(shortcuts['复制为富文本'], 'Mod+Shift+C');
   assert.equal(shortcuts['全选'], 'Mod+A');
   assert.equal(shortcuts['加粗'], 'Mod+B');
   assert.equal(shortcuts['斜体'], 'Mod+I');

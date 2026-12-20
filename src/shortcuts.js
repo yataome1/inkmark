@@ -33,6 +33,7 @@
       items: [
         { label: '撤销', keys: 'Mod+Z' },
         { label: '重做', keys: 'Mod+Y' },
+        { label: '复制为富文本', keys: 'Mod+Shift+C' },
         { label: '粘贴为纯文本', keys: 'Mod+Shift+V' },
         { label: '查找', keys: 'Mod+F' },
         { label: '替换', keys: 'Mod+H' },

@@ -5,6 +5,8 @@
 (function (root) {
   const table = {
     清: 'q',
+    制: 'z',
+    富: 'f',
     近: 'j',
     新: 'x',
     建: 'j',

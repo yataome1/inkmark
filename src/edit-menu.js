@@ -70,6 +70,8 @@
       sep,
       { label: '剪切', shortcut: 'Mod+X', command: 'cut', disabled: readOnly || !hasSelection },
       { label: '复制', shortcut: 'Mod+C', command: 'copy', disabled: !hasSelection },
+      // specs/026：没有选区时复制整篇；只读文档也可用
+      { label: '复制为富文本', shortcut: 'Mod+Shift+C', command: 'copy-rich' },
       { label: '粘贴', shortcut: 'Mod+V', command: 'paste', disabled: readOnly },
       { label: '粘贴为纯文本', shortcut: 'Mod+Shift+V', command: 'paste-plain', disabled: readOnly },
       { label: '全选', shortcut: 'Mod+A', command: 'select-all' },
@@ -94,10 +96,10 @@
 
   /**
    * @param {{ host: HTMLElement, editor: () => object, readOnly: () => boolean, openLink: (url: string) => void,
-   *   onInsertTable?: () => void, onStatus: (text: string) => void, nativePaste?: () => Promise<void> }} o
+   *   onInsertTable?: () => void, onStatus: (text: string) => void, onCopyRich?: () => void, nativePaste?: () => Promise<void> }} o
    *   nativePaste：macOS 上“粘贴”交给系统（与 ⌘V 相同），避免 WebKit 读剪贴板时弹出确认按钮（specs/015）
    */
-  function attach({ host, editor, readOnly, openLink, onInsertTable, onStatus, nativePaste }) {
+  function attach({ host, editor, readOnly, openLink, onInsertTable, onStatus, onCopyRich, nativePaste }) {
     const bind = (list, run) =>
       list.map((i) => (i === sep ? i : i.children ? { ...i, children: bind(i.children, run) } : { ...i, action: () => run(i.command) }));
     const show = (x, y, items, run) => ContextMenu.show(x, y, bind(items, run));
@@ -180,6 +182,7 @@
           redo: () => ed.redo(),
           cut: () => document.execCommand('cut'), // 由编辑器自己的剪贴板处理，与 Ctrl+X 相同
           copy: () => document.execCommand('copy'),
+          'copy-rich': () => onCopyRich?.(),
           paste: () => guarded(nativePaste || (() => pasteIntoEditor(false))),
           'paste-plain': () =>
             guarded(() => {

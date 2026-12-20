@@ -708,6 +708,17 @@ fn save_image_from_path(app: AppHandle, src_path: String) -> CmdResult<String> {
     store_image(&app, &name, &std::fs::read(src).map_err(err)?)
 }
 
+/// 富文本粘贴中的本机图片（specs/026 FR-2603）：只接受系统临时目录下的图片，见 fileops::clip_image
+#[tauri::command]
+async fn save_clip_image(app: AppHandle, path: String) -> CmdResult<String> {
+    let src = fileops::clip_image(Path::new(&path), &std::env::temp_dir()).map_err(err)?;
+    let name = src
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    store_image(&app, &name, &std::fs::read(&src).map_err(err)?)
+}
+
 /// 文档中的本地图片：解析（含自动查找）后授权，返回实际路径。只接受图片扩展名。
 #[tauri::command]
 fn allow_image(app: AppHandle, path: String) -> CmdResult<String> {
@@ -729,10 +740,12 @@ fn found_image(app: &AppHandle, path: &str) -> CmdResult<PathBuf> {
     fileops::resolve_image(Path::new(path), &image_dir(app).0).ok_or_else(|| "找不到图片".to_string())
 }
 
-/// 读取图片原始字节，前端转为 PNG 写入剪贴板
+/// 读取图片原始字节，前端转为 PNG 写入剪贴板或内嵌到富文本；max 为调用方的上限（复制为富文本为单张 10MB），
+/// 超过时报“图片过大”，且始终不超过 READ_IMAGE_MAX（specs/026 审查 M4）
 #[tauri::command]
-fn read_image(app: AppHandle, path: String) -> CmdResult<tauri::ipc::Response> {
-    let bytes = std::fs::read(found_image(&app, &path)?).map_err(err)?;
+fn read_image(app: AppHandle, path: String, max: Option<u64>) -> CmdResult<tauri::ipc::Response> {
+    let limit = max.map_or(fileops::READ_IMAGE_MAX, |m| m.min(fileops::READ_IMAGE_MAX));
+    let bytes = fileops::read_limited(&found_image(&app, &path)?, limit).map_err(err)?;
     Ok(tauri::ipc::Response::new(bytes))
 }
 
@@ -741,6 +754,19 @@ fn read_image(app: AppHandle, path: String) -> CmdResult<tauri::ipc::Response> {
 fn copy_image_file(app: AppHandle, window: tauri::WebviewWindow, path: String) -> CmdResult<()> {
     let file = found_image(&app, &path)?;
     sys::put_files(&window, &[&file])
+}
+
+/// 复制为富文本的 HTML 上限（内嵌图片合计不超过 30MB，base64 后约 40MB，specs/026）
+const RICH_HTML_MAX: usize = 64 * 1024 * 1024;
+
+/// 复制为富文本（specs/026 FR-2606）：同时写入 HTML 与 Markdown 源码。由 Rust 写入，不受网页“用户操作”时限约束
+/// async：在后台线程写入，不阻塞主线程（审查 L5）
+#[tauri::command]
+async fn clipboard_write_rich(window: tauri::WebviewWindow, html: String, text: String) -> CmdResult<()> {
+    if html.len() > RICH_HTML_MAX {
+        return Err("内容过大".into());
+    }
+    sys::put_rich(&window, &html, &text)
 }
 
 /// 图片另存为：只写入图片扩展名的目标；与原图相同时不操作
@@ -989,6 +1015,7 @@ pub fn run() {
             open_default_apps_settings,
             save_image,
             save_image_from_path,
+            save_clip_image,
             allow_image,
             resolve_image,
             image_folder,
@@ -998,6 +1025,7 @@ pub fn run() {
             import_images,
             read_image,
             copy_image_file,
+            clipboard_write_rich,
             save_image_as,
             open_image,
             get_settings,
