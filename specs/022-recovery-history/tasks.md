@@ -33,8 +33,8 @@
 
 ## 阶段 5：验证
 
-- [ ] T2217 运行全套检查：`npm run lint`、`npm test`、`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`
-- [ ] T2218 按 `spec.md` 验收场景在本机 macOS 上验证（含 `kill -9` 强制结束后恢复、1MB 文档保存耗时前后对比），记录于 `checklist.md`；Windows 真机项标注“待真机验证”
+- [x] T2217 运行全套检查：`npm run lint`、`npm test`、`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`
+- [ ] T2218 按 `spec.md` 验收场景在本机 macOS 上验证（含 `kill -9` 强制结束后恢复、1MB 文档保存耗时前后对比），记录于 `checklist.md`；Windows 真机项标注“待真机验证”（本机已完成不需要输入的部分，需要输入、点击的场景与 Windows 待手动补测）
 
 ## 依赖
 
