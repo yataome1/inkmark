@@ -5,8 +5,8 @@
 
 ## 阶段 1：基准与基线（NFR-2501、NFR-2502）
 
-- [ ] **T2501** `scripts/bench-docs.mjs`：用固定随机种子生成 `bench-1mb.md`（约 1MB、2 万行，200 表格、300 公式、300 代码块、20 Mermaid、约 600 标题）与 `bench-20mb.md`，默认输出到 `os.tmpdir()/inkmark-bench/`
-- [ ] **T2502** `scripts/bench-probe.js`：控制台测量脚本（按键：开头、中间、末尾各 300 次；块间光标移动 200 次；每次计“派发同步耗时 + 随后一次布局”），输出 p50、p95、最大值；`scripts/bench-webkit.swift`：在 macOS 系统 WebKit（WKWebView，自定义协议加载 `src/`，与 Tauri 相同）中自动打开基准文档并执行探针，输出 JSON
+- [x] **T2501** `scripts/bench-docs.mjs`：用固定随机种子生成 `bench-1mb.md`（约 1MB、2 万行，200 表格、300 公式、300 代码块、20 Mermaid、约 600 标题）与 `bench-20mb.md`，默认输出到 `os.tmpdir()/inkmark-bench/`
+- [x] **T2502** `scripts/bench-probe.js`：控制台测量脚本（按键：开头、中间、末尾各 300 次；块间光标移动 200 次；每次计“派发同步耗时 + 随后一次布局”），输出 p50、p95、最大值；`scripts/bench-webkit.swift`：在 macOS 系统 WebKit（WKWebView，自定义协议加载 `src/`，与 Tauri 相同）中自动打开基准文档并执行探针，输出 JSON
 - [ ] **T2503** 在合并 022/023 后的 `main` 代码（0.13.2 实现）上测出基线，记入 `research.md` 与 `checklist.md` 的“性能基准”表；同时原型确认 `new Worker('worker.js')` 与 `importScripts` 在自定义协议下可用（plan“风险”）
 
 ## 阶段 2：共用匹配模块（与 024 共用）
