@@ -1222,11 +1222,39 @@ window.addEventListener(
 
 // ---------------------------------------------------------------- 链接、拖放（FR-001/016）
 
+/** 当前文档中跳到锚点对应的标题，规则与导出相同（specs/023 FR-2306）；找不到时一次性提示 */
+function jumpToAnchor(raw) {
+  let anchor = raw;
+  try {
+    anchor = decodeURIComponent(raw);
+  } catch {
+    // 锚点中的 % 不是转义序列：按原样查找
+  }
+  const list = Render.headings(editor.getValue());
+  const lower = anchor.toLowerCase();
+  const hit = list.find((h) => h.slug === anchor) || list.find((h) => h.slug.toLowerCase() === lower);
+  if (hit && hit.line >= 0) editor.jumpToLine(hit.line);
+  else showStatus(`找不到标题：#${anchor}`);
+}
+
+/** 打开的文件可能是尚未载入的标签：等它成为当前文档再跳转 */
+async function jumpInFile(path, anchor) {
+  for (let i = 0; i < 40; i++) {
+    const tab = tabs.current;
+    if (tab?.doc && tab.path && TabUtils.pathKey(tab.path) === TabUtils.pathKey(path)) return jumpToAnchor(anchor);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
 /** Ctrl+单击（macOS 为 ⌘+单击，specs/015）与右键“打开链接”（specs/014）共用 */
 function openLink(url) {
-  if (/^https?:/i.test(url)) api.openExternal(url);
-  else if (state.path && isMarkdownPath(url.split('#')[0])) {
-    openPath(resolvePath(dirname(state.path), decodeURI(url.split('#')[0])));
+  if (/^https?:/i.test(url)) return api.openExternal(url);
+  if (url.startsWith('#')) return jumpToAnchor(url.slice(1)); // specs/023 US3-1、US3-2
+  const hash = url.indexOf('#');
+  const file = hash === -1 ? url : url.slice(0, hash);
+  if (state.path && isMarkdownPath(file)) {
+    const path = resolvePath(dirname(state.path), decodeURI(file));
+    openPath(path).then(() => hash !== -1 && url.length > hash + 1 && jumpInFile(path, url.slice(hash + 1))); // US3-5
   }
 }
 

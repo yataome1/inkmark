@@ -26,7 +26,7 @@
 
 ## 阶段 5：用户故事 3 —— 标题锚点 (P1)
 
-- [ ] **T2310** [US3] `src/editor.js`、`src/app.js`：`editor.jumpToLine(line)`；`openLink` 支持 `#锚点` 与 `文件.md#锚点`，找不到时一次性提示“找不到标题：#锚点”（FR-2306）
+- [x] **T2310** [US3] `src/editor.js`、`src/app.js`：`editor.jumpToLine(line)`；`openLink` 支持 `#锚点` 与 `文件.md#锚点`，找不到时一次性提示“找不到标题：#锚点”（FR-2306）
 - [ ] **T2311** [US3] `src/app.js`：大纲右键“复制标题链接”，按行号对应 `Render.headings()`，找不到时按文本匹配，仍找不到则提示失败（FR-2307）
 
 ## 阶段 6：用户故事 4 与文档 (P3)

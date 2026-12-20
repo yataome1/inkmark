@@ -494,6 +494,13 @@
         const { from } = view.state.doc.line(Math.min(line + 1, view.state.doc.lines));
         LivePreview.jumpTo(view, from);
       },
+      /** 滚动到第 line 行（0 起始）并把光标放到行首（specs/023 FR-2306） */
+      jumpToLine(line) {
+        const { from } = view.state.doc.line(Math.min(line + 1, view.state.doc.lines));
+        view.dispatch({ selection: EditorSelection.cursor(from) });
+        LivePreview.jumpTo(view, from);
+        view.focus();
+      },
       focus: () => view.focus(),
     };
   }
