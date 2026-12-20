@@ -680,10 +680,12 @@ function renderOutline(md) {
   );
 }
 
-/** 大纲“复制标题链接”（specs/023 FR-2307）：按行号对应导出规则的标题，找不到时按文字匹配；剪贴板须在点击时同步写入 */
+/**
+ * 大纲“复制标题链接”（specs/023 FR-2307）：按行号对应导出规则的标题；行号对不上时，同文字的标题在两边数目相同才按序号对应，
+ * 否则提示失败，不复制可能错误的链接。剪贴板须在点击时同步写入。
+ */
 function copyHeadingLink(h) {
-  const list = Render.headings(editor.getValue());
-  const hit = list.find((x) => x.line === h.line) || list.find((x) => x.text.trim() === h.text);
+  const hit = TextUtils.matchHeading(headings, Render.headings(editor.getValue()), h);
   if (!hit) return showStatus('无法确定标题链接');
   navigator.clipboard.writeText(`#${hit.slug}`).then(
     () => showStatus('已复制标题链接'),
@@ -1237,14 +1239,17 @@ window.addEventListener(
 
 // ---------------------------------------------------------------- 链接、拖放（FR-001/016）
 
+function decodeAnchor(raw) {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw; // 锚点中的 % 不是转义序列：按原样查找
+  }
+}
+
 /** 当前文档中跳到锚点对应的标题，规则与导出相同（specs/023 FR-2306）；找不到时一次性提示 */
 function jumpToAnchor(raw) {
-  let anchor = raw;
-  try {
-    anchor = decodeURIComponent(raw);
-  } catch {
-    // 锚点中的 % 不是转义序列：按原样查找
-  }
+  const anchor = decodeAnchor(raw);
   const list = Render.headings(editor.getValue());
   const lower = anchor.toLowerCase();
   const hit = list.find((h) => h.slug === anchor) || list.find((h) => h.slug.toLowerCase() === lower);
@@ -1252,13 +1257,15 @@ function jumpToAnchor(raw) {
   else showStatus(`找不到标题：#${anchor}`);
 }
 
-/** 打开的文件可能是尚未载入的标签：等它成为当前文档再跳转 */
+/** 打开的文件可能是尚未载入的标签：最多等 5 秒让它成为当前文档再跳转，超时也给出一次性提示 */
 async function jumpInFile(path, anchor) {
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 100; i++) {
+    if (!tabs.find(TabUtils.pathKey(path))) return; // 打不开时已弹出提示
     const tab = tabs.current;
     if (tab?.doc && tab.path && TabUtils.pathKey(tab.path) === TabUtils.pathKey(path)) return jumpToAnchor(anchor);
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
+  showStatus(`找不到标题：#${decodeAnchor(anchor)}`);
 }
 
 /** Ctrl+单击（macOS 为 ⌘+单击，specs/015）与右键“打开链接”（specs/014）共用 */

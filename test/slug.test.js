@@ -26,10 +26,11 @@ const SAMPLES = [
   ['「引号」与“双引号”', '「引号」与“双引号”', '引号与双引号'],
   ['A - B', 'A - B', 'a---b'],
   ['$E=mc^2$ 公式', 'E=mc^2 公式', 'emc2-公式'],
+  ['面积 m² 与 ① 号', '面积 m² 与 ① 号', '面积-m²-与-①-号'], // ²、① 为 \p{No}，保留
 ];
 
-test('slug: 20 个样例与 GitHub 规则一致（SC-003）', () => {
-  assert.equal(SAMPLES.length, 20);
+test('slug: 21 个样例与 GitHub 规则一致（SC-003）', () => {
+  assert.equal(SAMPLES.length, 21);
   const slug = createSlugger();
   for (const [, text, expected] of SAMPLES) assert.equal(slug(text), expected, text);
 });

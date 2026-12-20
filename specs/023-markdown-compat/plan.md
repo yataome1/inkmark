@@ -76,7 +76,7 @@
 
 **查找（spec 边界情况）**：`visibleText` 不隐藏 Front Matter 的文字，即时渲染模式下的查找也能匹配到。即时渲染模式下 `Finder.show` 不移动光标，所以展开条件中加入“当前匹配在区段内”（`Finder.ranges(state)` 中 `current` 为真的那一项）。
 
-**源代码模式**：不经过即时渲染装饰，显示原文，沿用现有着色，不额外处理。
+**源代码模式**：不经过即时渲染装饰，显示原文，不额外处理。编辑器没有启用 `syntaxHighlighting`，源代码模式中任何 Markdown 写法都不着色，Front Matter 与之一致（spec 边界情况已澄清）。
 
 **大纲与字数（US1-3）**：`parseHeadings(markdown)` 从 `frontMatter(markdown)?.endLine + 1` 行开始解析，返回的行号仍是全文行号；`countWords` 先去掉 `body` 部分。
 
@@ -131,10 +131,10 @@
 **编辑区跳转（US3-1、US3-2、US3-5）**：在 `app.js` 的 `openLink(url)` 中增加两个分支：
 
 - `#锚点`：先对锚点做 `decodeURIComponent`；在 `Render.headings(editor.getValue())` 中先精确匹配 slug，再不区分大小写匹配；找到后调用 `editor.jumpToLine(line)`（`LivePreview.jumpTo` 加上把光标设到行首）。找不到时用 `showStatus('找不到标题：#…')` 给出一次性提示。
-- `文件.md#锚点`：先 `await openPath(...)`，打开后（或切换到已有标签后）在新的当前文档中执行同样的查找。
+- `文件.md#锚点`：先 `await openPath(...)`，打开后（或切换到已有标签后）在新的当前文档中执行同样的查找。打开的标签可能需要异步载入：最多等 5 秒，超时也一次性提示“找不到标题：#…”；文件打不开时已有提示，不再重复。
 - `Ctrl+单击`（`data-href` 来自 `URL` 节点）和右键“打开链接”都已经走 `openLink`，不需要额外修改。
 
-**复制标题链接（US3-6）**：给大纲的 `li` 增加 `contextmenu` 事件，弹出 `ContextMenu.show` 菜单，只有一项“复制标题链接”。按大纲项的行号在 `Render.headings()` 中找到对应项，复制 `#slug`，并提示“已复制标题链接”。大纲显示仍用 `TextUtils.parseHeadings`，它更快；两者用行号对应。
+**复制标题链接（US3-6）**：给大纲的 `li` 增加 `contextmenu` 事件，弹出 `ContextMenu.show` 菜单，只有一项“复制标题链接”。由纯函数 `TextUtils.matchHeading` 按大纲项的行号在 `Render.headings()` 中找到对应项，复制 `#slug`，并提示“已复制标题链接”。大纲显示仍用 `TextUtils.parseHeadings`，它更快；两者用行号对应。
 
 ### 4. 使用指南与示例（FR-2308）
 
@@ -175,7 +175,7 @@
   - 5 种提示块的 class 与标题、未知类型按普通引用、标记后有文字时不识别、嵌套在列表中、标题后的段落保留；
   - 标题 id 为 slug，重复标题加 `-1`、`-2`；`[TOC]` 的 href 与 id 一致；
   - `headings()` 返回的行号正确，含 Front Matter 时也正确。
-- `slug.test.js`（新增）：20 个样例，覆盖中英文混排、中英文标点、emoji、行内代码、链接、`_`、连续空格、全角字符、重复标题。期望值在 GitHub 网页上实测得到，来源记录在 `checklist.md`（SC-003）。
+- `slug.test.js`（新增）：20 个以上样例（含 `²`、`①` 等其他数字字符），覆盖中英文混排、中英文标点、emoji、行内代码、链接、`_`、连续空格、全角字符、重复标题。期望值在 GitHub 网页上实测得到，来源记录在 `checklist.md`（SC-003）。
 
 **手动验收（`checklist.md`）**：按 spec 各验收场景逐条验证，在 Windows（WebView2）和 macOS（WebKit）、浅色和深色主题下各做一遍。重点检查：
 
@@ -199,7 +199,7 @@
   - 实现的第一个任务先做原型，验证这个字段可用，以及增量解析的表现（见下一条）。
 - **增量解析复用旧片段**：原型已证实（[research.md](research.md)）：结束行补在离首行较远处时，lezer 在块起点先尝试复用旧片段，开头的 `HorizontalRule` 被复用，不能立即识别为 Front Matter。`ensureSyntaxTree` 只会继续已有的增量解析，无法丢弃旧片段，因此改为：`editor.js` 把 `markdown(...)` 放进一个 `Compartment`，并用 `EditorState.transactionExtender` 在“修改前文档无 Front Matter、修改后有”时，于同一事务中附加 `compartment.reconfigure(markdown(...))`，语言状态重建后从头解析。只在修改落在前 64KB 且新文档首行为 `---` / `+++` 时才调用 `frontMatter` 判定，不影响普通输入。反方向（Front Matter 消失）不需要处理：修改位于 `FrontMatter` 节点内，该节点不会被复用。
 - **slug 与 GitHub 不一致的边缘情况**：行内公式、HTML 标签、脚注引用在 GitHub 上的 `textContent` 可能和这里取的文本不同。以 20 个样例为准，超出样例的差异记为已知限制，写进使用指南。
-- **大纲行号对应**：`parseHeadings` 与 markdown-it 对极端写法（如缩进的 setext 标题）的判断可能不一致，导致“复制标题链接”找不到对应项。找不到时退回为按文本匹配，仍找不到就提示失败，不会复制错误的链接。
+- **大纲行号对应**：`parseHeadings` 与 markdown-it 对极端写法（如缩进的 setext 标题）的判断可能不一致，导致“复制标题链接”找不到对应项。行号对不上时，只有同文字的标题在两边数目相同才按序号对应（重复标题仍得到 `-1`、`-2`）；否则提示“无法确定标题链接”，不会复制错误的链接。
 
 ## 发现的 spec 问题（不阻塞，可在 tasks 前确认）
 

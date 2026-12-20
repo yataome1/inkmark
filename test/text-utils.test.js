@@ -142,3 +142,31 @@ test('parseHeadings、countWords: 跳过 Front Matter，行号为全文行号', 
   assert.deepEqual(countWords(md), countWords('\n# 正文\n文字'));
   assert.deepEqual(parseHeadings('---\n标题\n==='), [{ level: 1, text: '标题', line: 1 }]); // 无结束行：保持原样
 });
+
+test('frontMatter: title 去掉行尾注释与引号（YAML、TOML）', () => {
+  assert.equal(frontMatter('+++\ntitle = "A" # 注释\n+++').title, 'A');
+  assert.equal(frontMatter('---\ntitle: A # 注释\n---').title, 'A');
+  assert.equal(frontMatter("---\ntitle: 'A # 不是注释'\n---").title, 'A # 不是注释');
+  assert.equal(frontMatter('---\ntitle: C#\n---').title, 'C#');
+});
+
+test('matchHeading: 按行号对应；行号对不上时按同文字序号，数目不一致则放弃（FR-2307）', () => {
+  const { matchHeading } = T;
+  const rendered = [
+    { text: 'foo', slug: 'foo', line: 4 },
+    { text: 'foo', slug: 'foo-1', line: 6 },
+  ];
+  const outline = [
+    { level: 1, text: 'foo', line: 4 },
+    { level: 1, text: 'foo', line: 6 },
+  ];
+  assert.equal(matchHeading(outline, rendered, outline[1]).slug, 'foo-1');
+  const shifted = [
+    { level: 1, text: 'foo', line: 5 },
+    { level: 1, text: 'foo', line: 7 },
+  ];
+  assert.equal(matchHeading(shifted, rendered, shifted[1]).slug, 'foo-1');
+  // 公式块中的“# foo”被大纲误认为标题：数目不一致，不复制
+  const extra = [{ level: 1, text: 'foo', line: 1 }, ...shifted];
+  assert.equal(matchHeading(extra, rendered, extra[2]), null);
+});

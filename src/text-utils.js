@@ -14,7 +14,11 @@
   }
 
   const FRONT_MATTER_LIMIT = 65536;
-  const unquote = (v) => v.replace(/^(["'])(.*)\1$/, '$2');
+  /** 标量值：成对引号内的原文；不带引号时去掉行尾的 ` #` 注释（YAML 与 TOML 相同） */
+  function scalar(v) {
+    const quoted = /^(["'])(.*?)\1(\s+#.*)?$/.exec(v);
+    return quoted ? quoted[2] : v.replace(/\s+#.*$/, '').trim();
+  }
 
   /**
    * 文档开头的 YAML（`---` … `---` / `...`）或 TOML（`+++` … `+++`）Front Matter（specs/023 FR-2301）。
@@ -48,7 +52,7 @@
           endLine: line,
           body,
           keys: rows.filter((r) => keyRe.test(r)).length,
-          title: titleRow ? unquote(titleRow[1].trim()) || null : null,
+          title: titleRow ? scalar(titleRow[1].trim()) || null : null,
         };
       }
       pos = next + 1;
@@ -102,6 +106,18 @@
       }
     }
     return out;
+  }
+
+  /**
+   * 大纲项 item（parseHeadings 的结果之一）对应的导出规则标题（rendered 为 MarkdownHtml headings() 的结果，specs/023 FR-2307）。
+   * 先按行号；对不上时，同文字的标题在两边数目相同才按序号对应，否则返回 null，避免复制错误的锚点。
+   */
+  function matchHeading(outline, rendered, item) {
+    const byLine = rendered.find((x) => x.line === item.line);
+    if (byLine) return byLine;
+    const same = rendered.filter((x) => x.text.trim() === item.text);
+    const mine = outline.filter((x) => x.text === item.text);
+    return same.length === mine.length ? same[mine.indexOf(item)] || null : null;
   }
 
   const ZOOM_MIN = 0.5;
@@ -172,6 +188,7 @@
 
   const api = {
     frontMatter,
+    matchHeading,
     countWords,
     parseHeadings,
     normalizeZoom,
