@@ -13,7 +13,7 @@
 ## 自动化检查
 
 - [x] `npm run lint`（ESLint + Prettier）：通过
-- [x] `npm test`：182/182 通过（新增 `test/search-query.test.js` 18 项、`test/block-cache.test.js` 8 项、`test/find-utils.test.js` 10 项；`test/external-change.test.js`、`test/shortcuts.test.js` 各 +1 项）
+- [x] `npm test`：199/199 通过（新增 `test/search-query.test.js` 18 项、`test/block-cache.test.js` 8 项、`test/find-utils.test.js` 10 项、`test/live-preview-incremental.test.js` 4 项、`test/find.test.js` 13 项；`test/external-change.test.js`、`test/shortcuts.test.js` 各 +1 项）
 - [x] `cargo fmt --check`：通过
 - [x] `cargo clippy --all-targets -- -D warnings`：通过
 - [x] `cargo test`：42/42 通过（`menu.rs` 新增菜单项与 macOS 快捷键断言、`settings.rs` 新增 `find` 默认值断言）
@@ -59,7 +59,19 @@
 - **SC-001**：⚠️ **部分达成**。按键平均耗时降低 41%，中间、末尾 p95 分别降低 43%、44%；合计 p95 由 8ms 降到 4～5ms（3 次中 1 次 −50%，2 次 −38%），**未稳定达到“p95 降低至少 50%”**。原因：剩余耗时与源代码模式（无任何块装饰）的 5ms 相同，属于 CodeMirror 自身的开销，不是即时渲染能再减少的部分；另外 1ms 的计时精度使 4 与 5 之间的跳动就相当于 12 个百分点。开头位置的基线 p95 本来就只有 4ms，与源代码模式相同。Windows WebView2 上的基线与结果 ⏳ 待真机验证。
 - **SC-003**：✅（macOS）。桩环境中 20MB 文件 118ms 显示、随即可输入（按键 p95 ≤62ms，无卡死）。真实 Tauri（见下文“macOS Tauri 实机打开”）中从进程启动到正文显示 1.70～2.39s（含程序自身启动约 1.2s），满足 3 秒。Windows ⏳ 待真机验证。
 
-**对拍（T2507）**：`--verify` 打开 `LivePreview.verifyIncremental`，每次增量更新后再整篇重建并比较装饰（位置、`side`、`widget.eq`）。最终代码上运行 444 次核对，0 处不一致，场景包括：三处按键；在文档中输入、删除围栏使后文结构翻转；查找、跳转、刷新、清除；表格单元格编辑；撤销、重做；全选；含 Front Matter、`[TOC]`、提示块、列表内公式与代码、表格、Mermaid 的样例逐行移动光标；删除 Front Matter 结束行；专注模式。人为注入一个漏标脏区间的缺陷时报告 138 处不一致，说明核对有效。
+**对拍（T2507）**：`--verify` 打开 `LivePreview.verifyIncremental`，每次增量更新后再整篇重建并比较装饰（位置、`side`、`widget.eq`）。首次提交 PR 时运行 444 次核对，0 处不一致，场景包括：三处按键；在文档中输入、删除围栏使后文结构翻转；查找、跳转、刷新、清除；表格单元格编辑；撤销、重做；全选；含 Front Matter、`[TOC]`、提示块、列表内公式与代码、表格、Mermaid 的样例逐行移动光标；删除 Front Matter 结束行；专注模式。人为注入一个漏标脏区间的缺陷时报告 138 处不一致，说明核对有效。
+
+**PR #13 审查后的修正与复核**（2026-12-20）：
+
+- 审查发现：在 `[toc]` 下一行的表头下输入表格分隔行，`[toc]` 应成为目录块，但增量更新漏掉了它（重扫从修改前一行开始，没有包括上方紧邻的段落）。上面的对拍没有发现，有两个原因：只比较装饰，不比较块条目；探针的查找步骤一直传入字符串，实际没有执行查找。
+- 修正：重扫起点改为修改前一行所在块、它上方紧邻的块、跨过修改处的旧块三者中最靠前的；新树开头的 Front Matter 与旧条目不同时从文档开头重扫。对拍开关改为同时比较块条目与装饰；探针改用查找条件对象。
+- 新增 `test/live-preview-incremental.test.js`（`npm test`）：审查给出的用例与另外两个固定用例，以及 24 个固定种子、各 800 步的随机编辑。对旧代码，这个测试会失败。
+- 补充随机对拍：本机另跑 1400 个种子、各 1500 步，共 2113832 次核对，0 处不一致。补充过程中发现了另外两类问题，已修正：删除 Front Matter 结束行后整块重新解释；远处修改使开头的 Front Matter 出现。
+- WebKit 复核：`--verify` 454 次核对，0 处不一致，其中包括实际执行的查找、跳转与刷新。同一时段的按键 p95 为 4ms，基线为 8ms；块间移动 p95 为 5ms，基线为 9ms；未见退化。
+- 查找：结果只在对应当前文档时使用，详见 plan 设计要点 5“结果与文档的对应”。新增 `test/find.test.js`，用延迟回复的 Worker 替身模拟正则在后台执行：查找期间修改文档、替换前修改文档、替换后重新查找期间修改文档、全部替换期间刷新与修改、关闭查找栏放弃全部替换、跳转前文档变短，在两种模式下各测一遍。换回旧的 `find.js`，13 项中有 10 项失败。
+- WebKit 桩环境：正则模式下修改文档后立即在替换框按 `Enter`，得到 `XYZaa bar bb foo`，正确；文档变短后跳转，选中正确的 `foo`。
+- macOS 12.0–12.2 兼容：按键路径上的 `Array.prototype.findLast`（Safari 15.4 起才支持）改为普通循环。本 PR 前端代码中没有其他 ES2022+ API：已检查 `.at()`、`findLast`、`Object.hasOwn`、`structuredClone`、静态块与后行断言。`??=` 自 Safari 14 起可用。macOS 12.0 真机 ⏳ 待真机验证。
+- `⌥⌘↩` / `Ctrl+Alt+Enter`：两个平台统一为与“编辑 → 全部替换”相同的行为，替换栏未打开时打开它，否则全部替换（plan 已同步）。WebKit 桩环境中，替换栏关闭时按 `⌥⌘↩` 打开替换栏，文档不变。
 
 ## macOS Tauri 实机打开（SC-003、US2-1）
 
