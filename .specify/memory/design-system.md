@@ -1,6 +1,6 @@
 # Inkmark 设计系统 (Design System)
 
-版本: 1.4.0 | 创建日期: 2026-11-30 | 最近修订: 2026-12-20
+版本: 1.5.0 | 创建日期: 2026-11-30 | 最近修订: 2026-12-20
 
 本文件定义 Inkmark 的统一视觉语言、设计变量（Design Tokens）与核心组件规范。所有后续 UI 迭代（规格、计划与实现）必须遵循本设计系统，优先级仅次于 [项目宪章](constitution.md)。
 
@@ -11,7 +11,7 @@
 1. **纸墨克制，内容优先**：编辑区永远是视觉主角；侧边栏、标签栏、状态栏与提示条保持低饱和度中性色，避免多余装饰与高饱和色块干扰阅读和写作。
 2. **原生质感，双主题一致**：尊重操作系统字体与浅色 / 深色偏好（`prefers-color-scheme`），所有组件必须同时在浅色与深色模式下具备清晰对比度。
 3. **层级明确，操作克制**：同一视图或对话框中主操作（Primary）最多 1 个；关闭、返回、收起等辅助动作退居次级或图标层级。
-4. **克制无干扰的交互反馈**：所有按钮默认与聚焦状态不显示突兀的蓝色外框；在 Inkmark 自带的所有二级界面（关于、MIT 许可证、第三方声明、键盘快捷键、图片文件夹、设为默认 Markdown 编辑器、起始页）中按 `Tab` 键不得出现元素被选中的外框（`outline: none; box-shadow: none;`），交互反馈以柔和的背景悬停态（`--hover`）与 `Esc` 关闭为主。
+4. **克制无干扰的交互反馈**：所有按钮默认与聚焦状态不显示突兀的蓝色外框；在 Inkmark 自带的所有二级界面（关于、MIT 许可证、第三方声明、键盘快捷键、图片文件夹、设为默认 Markdown 编辑器、版本历史、起始页）中按 `Tab` 键不得出现元素被选中的外框（`outline: none; box-shadow: none;`），交互反馈以柔和的背景悬停态（`--hover`）与 `Esc` 关闭为主。
 
 ---
 
@@ -34,13 +34,15 @@
 | `--accent` | `#4a7dff` | `#6b95ff` | 品牌强调色、主按钮背景、焦点环、未保存圆点、链接色 |
 | `--code-bg` | `#f3f4f6` | `#2a2c30` | 行内代码、代码块、路径展示卡片背景 |
 | `--mark-bg` | `#fff3a3` | `#6b5900` | Markdown `==高亮==` 背景 |
+| `--diff-add-bg` | `#e3f5e8` | `#1d3a28` | 版本差异中新增行的背景（specs/022） |
+| `--diff-del-bg` | `#fde8e8` | `#45252a` | 版本差异中删除行的背景（specs/022） |
 | `--alert-note` | `#3a6cf0` | `#6b95ff` | 提示块“注意”的左边框、图标与标题 |
 | `--alert-tip` | `#18834a` | `#3fb871` | 提示块“提示” |
 | `--alert-important` | `#8250df` | `#a37ff0` | 提示块“重要” |
 | `--alert-warning` | `#9a6516` | `#d29a3a` | 提示块“警告” |
 | `--alert-caution` | `#d1453b` | `#f06a5f` | 提示块“当心” |
 
-`--alert-*`（1.4.0，specs/023）只用于提示块的左边框、图标与标题文字，背景不着色，保持“低饱和、内容优先”；两组色值对各自 `--bg` 的对比度均不低于 4.5:1。导出 HTML 的样式表是独立文件、不能引用应用变量，直接写入浅色值（`src/export.js`）。图标为自绘几何线条图形，随标题颜色（`currentColor`）。
+`--alert-*`（1.5.0，specs/023）只用于提示块的左边框、图标与标题文字，背景不着色，保持“低饱和、内容优先”；两组色值对各自 `--bg` 的对比度均不低于 4.5:1。导出 HTML 的样式表是独立文件、不能引用应用变量，直接写入浅色值（`src/export.js`）。图标为自绘几何线条图形，随标题颜色（`currentColor`）。
 
 ### 2.2 字体与字号（Typography）
 
@@ -75,6 +77,7 @@
 |---|---|---|
 | **主按钮 (Primary)** | `.about-button.primary` / `button.primary`：`background: var(--accent); border-color: var(--accent); color: #fff;` | 对话框或提示条的核心推荐操作，**同一区域最多 1 个** |
 | **次按钮 (Secondary)** | `.about-button`：`border: 1px solid var(--border); background: var(--bg); color: var(--fg);`，悬停 `--hover` | 常规操作（如“重新检测”“保留当前内容”“打开文件夹”） |
+| **禁用态 (Disabled)** | `.about-button:disabled`：`opacity: 0.5`，不响应悬停与点击 | 操作暂不可用时（如版本内容仍在读取）使用，不隐藏按钮 |
 | **链接按钮 (Link)** | `.about-link` / `.link-button`：无边框透明背景，`color: var(--accent)` | 跳转或轻量次级入口 |
 | **图标关闭按钮 (Icon Close)** | `.dialog-close`：`28×28px`，无边框透明背景，圆角 `6px`，默认 `color: var(--muted)`，悬停 `background: var(--hover); color: var(--fg)`，居中渲染 crisp `×` 几何图标 | **所有模态对话框右上角必须使用此 `×` 图标按钮**，附带 `aria-label="关闭"` 与 `title="关闭 (Esc)"`；**禁止在对话框右上角使用“关闭”文字按钮** |
 
@@ -85,7 +88,7 @@
 - **结构**：统一采用 `.about-frame` → `.about-header`（左标题 + 右侧可选“返回” + 右上角 `.dialog-close` `×` 按钮）+ `.about-body`（内边距 `20px`，内容区可纵向滚动）。
 - **宽度档位**：
   - 紧凑引导 / 确认框：`min(520px, calc(100vw - 48px))`（如 `#default-editor`）
-  - 标准信息 / 设置框：`min(720px, calc(100vw - 48px))`（如 `#about`、`#image-folder`）
+  - 标准信息 / 设置框：`min(720px, calc(100vw - 48px))`（如 `#about`、`#image-folder`、`#history`）
 - **交互**：必须支持 `Esc` 关闭与点击遮罩（backdrop）关闭；打开时按钮区对齐在正文底部（`.image-folder-actions`，`gap: 8px`）。
 
 ### 3.3 非阻塞提示条（Banner，如 `#external-bar`）

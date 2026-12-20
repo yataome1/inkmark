@@ -2,8 +2,10 @@
 
 mod bundled;
 mod fileops;
+mod history;
 mod menu;
 mod pdf;
+mod recovery;
 mod settings;
 mod sys;
 mod watcher;
@@ -52,12 +54,24 @@ fn files_from_args(args: &[String], cwd: &Path) -> Vec<String> {
         .collect()
 }
 
-/// 内置文档的释放位置；随卸载时“删除应用程序数据”一并清除（specs/013 FR-1302）
+/// 程序数据目录：内置文档、恢复快照与版本历史都在这里，随卸载时“删除应用程序数据”一并清除
+fn data_dir(app: &AppHandle) -> PathBuf {
+    app.path().app_local_data_dir().unwrap_or_else(|_| std::env::temp_dir())
+}
+
+/// 内置文档的释放位置（specs/013 FR-1302）
 fn help_dir(app: &AppHandle) -> PathBuf {
-    app.path()
-        .app_local_data_dir()
-        .unwrap_or_else(|_| std::env::temp_dir())
-        .join("help")
+    data_dir(app).join("help")
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
+}
+
+fn sha_hex(bytes: &[u8]) -> Option<String> {
+    sys::sha256(bytes).ok().map(|h| fileops::hex(&h))
 }
 
 fn refresh_menu(app: &AppHandle) {
@@ -177,10 +191,29 @@ fn read_file(app: AppHandle, state: State<AppState>, path: String) -> CmdResult<
     Ok(Doc { path, content })
 }
 
+/// 保存之间串行化：写盘与记入历史成对完成，历史中最新的版本总是磁盘上最新的内容
+static SAVE_LOCK: Mutex<()> = Mutex::new(());
+
+/// 原子写入并以 `save` 记入版本历史（specs/022 FR-2205）；history 为 None 时不记。
+/// 记入在返回前完成，退出前最后一次保存也不会丢；记入失败只写日志、不影响保存结果
+fn write_and_record(p: &Path, bytes: &[u8], history: Option<&Path>) -> std::io::Result<()> {
+    let _guard = SAVE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    fileops::write_atomic(p, bytes)?;
+    if let Some(root) = history
+        && let Err(e) = history::record(root, &p.to_string_lossy(), bytes, "save", now_ms())
+    {
+        eprintln!("无法记入版本历史：{e}");
+    }
+    Ok(())
+}
+
+/// 异步命令不在主线程执行：落盘同步与记入历史不阻塞界面
 #[tauri::command]
-fn save_file(app: AppHandle, state: State<AppState>, path: String, content: String) -> CmdResult<String> {
+async fn save_file(app: AppHandle, path: String, content: String) -> CmdResult<String> {
     let p = PathBuf::from(&path);
-    fileops::write_atomic(&p, content.as_bytes()).map_err(err)?;
+    let history = history_allowed(&app, &p).then(|| history_dir(&app));
+    write_and_record(&p, content.as_bytes(), history.as_deref()).map_err(err)?;
+    let state = app.state::<AppState>();
     state.watcher.record_snapshot(&path, content.as_bytes());
     remember(&app, &state, &p);
     Ok(path)
@@ -189,6 +222,123 @@ fn save_file(app: AppHandle, state: State<AppState>, path: String, content: Stri
 #[tauri::command]
 fn watch_files(state: State<AppState>, paths: Vec<String>) {
     state.watcher.set_paths(paths);
+}
+
+// ---------------------------------------------------------------- 恢复快照（specs/022）
+// 异步命令不在主线程执行：写入大文档的快照时不阻塞界面（NFR-2201）
+
+fn recovery_dir(app: &AppHandle) -> PathBuf {
+    data_dir(app).join("recovery")
+}
+
+#[tauri::command]
+async fn recovery_write(app: AppHandle, id: String, snap: recovery::SnapIn) -> CmdResult<()> {
+    let disk_hash = snap.path.as_deref().and_then(|p| {
+        let known = app.state::<AppState>().watcher.known_hash(p);
+        known
+            .map(|h| fileops::hex(&h))
+            .or_else(|| std::fs::read(p).ok().and_then(|b| sha_hex(&b)))
+    });
+    recovery::write(&recovery_dir(&app), &id, snap, disk_hash, now_ms()).map_err(err)
+}
+
+#[tauri::command]
+async fn recovery_remove(app: AppHandle, id: String) -> CmdResult<()> {
+    recovery::remove(&recovery_dir(&app), &id).map_err(err)
+}
+
+#[tauri::command]
+async fn recovery_clear(app: AppHandle) -> CmdResult<()> {
+    recovery::clear(&recovery_dir(&app)).map_err(err)
+}
+
+#[tauri::command]
+async fn recovery_list(app: AppHandle) -> Vec<recovery::Recovered> {
+    recovery::list(&recovery_dir(&app), sha_hex)
+}
+
+// ---------------------------------------------------------------- 版本历史（specs/022）
+
+fn history_dir(app: &AppHandle) -> PathBuf {
+    data_dir(app).join("history")
+}
+
+/// 只记 Markdown 文件，内置文档没有版本历史（边界情况）
+fn history_allowed(app: &AppHandle, p: &Path) -> bool {
+    fileops::is_markdown(p) && !bundled::contains(&help_dir(app), p)
+}
+
+fn check_history_path(app: &AppHandle, path: &str) -> CmdResult<()> {
+    if history_allowed(app, Path::new(path)) {
+        Ok(())
+    } else {
+        Err("该文件没有版本历史".into())
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HistoryAdded {
+    added: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    skipped: Option<&'static str>,
+}
+
+#[tauri::command]
+async fn history_add(app: AppHandle, path: String, content: String, source: String) -> CmdResult<HistoryAdded> {
+    if source == "save" || !history::SOURCES.contains(&source.as_str()) {
+        return Err("未知的版本来源".into());
+    }
+    if !history_allowed(&app, Path::new(&path)) {
+        return Ok(HistoryAdded {
+            added: false,
+            skipped: Some("bundled"),
+        });
+    }
+    let outcome = history::record(&history_dir(&app), &path, content.as_bytes(), &source, now_ms()).map_err(err)?;
+    Ok(match outcome {
+        history::Outcome::Added => HistoryAdded {
+            added: true,
+            skipped: None,
+        },
+        history::Outcome::Duplicate => HistoryAdded {
+            added: false,
+            skipped: Some("duplicate"),
+        },
+        history::Outcome::TooLarge => HistoryAdded {
+            added: false,
+            skipped: Some("too-large"),
+        },
+    })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HistoryList {
+    versions: Vec<history::Version>,
+    /// 文件超过 10MB，不记版本历史
+    too_large: bool,
+}
+
+#[tauri::command]
+async fn history_list(app: AppHandle, path: String) -> CmdResult<HistoryList> {
+    check_history_path(&app, &path)?;
+    Ok(HistoryList {
+        versions: history::list(&history_dir(&app), &path).map_err(err)?,
+        too_large: std::fs::metadata(&path).is_ok_and(|m| m.len() > history::MAX_SIZE),
+    })
+}
+
+#[tauri::command]
+async fn history_read(app: AppHandle, path: String, id: String) -> CmdResult<String> {
+    check_history_path(&app, &path)?;
+    history::read(&history_dir(&app), &path, &id).map_err(err)
+}
+
+#[tauri::command]
+async fn history_clear(app: AppHandle, path: String) -> CmdResult<()> {
+    check_history_path(&app, &path)?;
+    history::clear(&history_dir(&app), &path).map_err(err)
 }
 
 #[tauri::command]
@@ -609,6 +759,14 @@ pub fn run() {
             read_file,
             save_file,
             watch_files,
+            recovery_write,
+            recovery_remove,
+            recovery_clear,
+            recovery_list,
+            history_add,
+            history_list,
+            history_read,
+            history_clear,
             list_dir,
             path_info,
             set_favorite_menu,
@@ -695,6 +853,11 @@ pub fn run() {
                 let _ = app.asset_protocol_scope().allow_directory(&images, false);
             }
             refresh_menu(app.handle());
+            // 版本历史后台清扫：删除过期版本与孤立文件（specs/022 FR-2207）
+            let history_root = history_dir(app.handle());
+            let _ = std::thread::Builder::new()
+                .name("inkmark-history-sweep".into())
+                .spawn(move || history::sweep(&history_root, now_ms()));
             #[cfg(target_os = "macos")]
             sys::install_terminate_hook(app.handle());
             Ok(())
@@ -732,6 +895,33 @@ mod tests {
     fn link_url_only_accepts_known_kinds() {
         assert_eq!(link_url("releases"), Some(format!("{REPO_URL}/releases")));
         assert_eq!(link_url("https://example.com"), None);
+    }
+
+    #[test]
+    fn save_records_history_before_returning_in_save_order() {
+        let dir = std::env::temp_dir().join(format!("inkmark-save-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let root = dir.join("history");
+        let doc = dir.join("a.md");
+        let path = doc.to_string_lossy().into_owned();
+        write_and_record(&doc, b"first", Some(&root)).unwrap();
+        assert_eq!(history::list(&root, &path).unwrap().len(), 1, "返回时已记入");
+
+        let handles: Vec<_> = (0..8)
+            .map(|i| {
+                let (doc, root) = (doc.clone(), root.clone());
+                std::thread::spawn(move || write_and_record(&doc, format!("v{i}").as_bytes(), Some(&root)).unwrap())
+            })
+            .collect();
+        handles.into_iter().for_each(|h| h.join().unwrap());
+        let newest = &history::list(&root, &path).unwrap()[0];
+        assert_eq!(
+            history::read(&root, &path, &newest.id).unwrap(),
+            std::fs::read_to_string(&doc).unwrap(),
+            "最新版本即磁盘上的内容"
+        );
+        write_and_record(&doc, b"no history", None).unwrap();
+        assert_eq!(std::fs::read_to_string(&doc).unwrap(), "no history");
     }
 
     #[test]

@@ -25,42 +25,71 @@
   }
 
   /**
-   * 编辑区顶部非阻塞提示条（FR-1806、FR-1808）
-   * @param {{ bar: HTMLElement, onReload: () => void, onKeep: () => void, onDismiss: () => void, saveShortcut: string }} options
+   * 提示条的文案与按钮（设计系统 3.3：每种最多两个按钮，主按钮最多一个）
+   * @returns {{ message: string, buttons: Array<{ label: string, action: string, primary?: boolean }> } | null}
    */
-  function createBanner({ bar, onReload, onKeep, onDismiss, saveShortcut }) {
-    function button(label, className, onClick) {
+  function bannerContent(state, saveShortcut) {
+    const recovered = '已恢复上次未保存的修改';
+    const recoveredButtons = [
+      { label: '查看差异', action: 'diff', primary: true },
+      { label: '丢弃恢复内容', action: 'discard' },
+    ];
+    switch (state) {
+      case 'modified':
+        return {
+          message: '文件已在外部修改，当前有未保存的编辑。',
+          buttons: [
+            { label: '重新加载', action: 'reload', primary: true },
+            { label: '保留当前内容', action: 'keep' },
+          ],
+        };
+      case 'deleted':
+        return { message: `文件已在外部删除或移动，按 ${saveShortcut} 可重新保存。`, buttons: [{ label: '知道了', action: 'dismiss' }] };
+      // specs/022 FR-2202：启动时恢复的标签
+      case 'recovered':
+        return { message: `${recovered}。`, buttons: recoveredButtons };
+      case 'recovered-changed':
+        return { message: `${recovered}，磁盘上的文件在此期间已变化。`, buttons: recoveredButtons };
+      case 'recovered-deleted':
+        return {
+          message: `${recovered}，原文件已不存在，按 ${saveShortcut} 可保存回原路径。`,
+          buttons: [{ label: '知道了', action: 'dismiss' }],
+        };
+      default:
+        return null;
+    }
+  }
+
+  /**
+   * 编辑区顶部非阻塞提示条（FR-1806、FR-1808、FR-2202）
+   * @param {{ bar: HTMLElement, onReload: () => void, onKeep: () => void, onDismiss: () => void,
+   *   onDiff: () => void, onDiscard: () => void, saveShortcut: string }} options
+   */
+  function createBanner({ bar, onReload, onKeep, onDismiss, onDiff, onDiscard, saveShortcut }) {
+    const handlers = { reload: onReload, keep: onKeep, dismiss: onDismiss, diff: onDiff, discard: onDiscard };
+
+    function button({ label, action, primary }) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      if (className) btn.className = className;
+      if (primary) btn.className = 'primary';
       btn.textContent = label;
-      btn.addEventListener('click', onClick);
+      btn.addEventListener('click', () => handlers[action]());
       return btn;
     }
 
     function show(state) {
-      if (!state) {
+      const content = state ? bannerContent(state, saveShortcut) : null;
+      if (!content) {
         bar.hidden = true;
         bar.replaceChildren();
         return;
       }
       const msg = document.createElement('span');
       msg.className = 'external-bar-msg';
+      msg.textContent = content.message;
       const actions = document.createElement('span');
       actions.className = 'external-bar-actions';
-
-      if (state === 'modified') {
-        msg.textContent = '文件已在外部修改，当前有未保存的编辑。';
-        actions.append(button('重新加载', 'primary', onReload), button('保留当前内容', '', onKeep));
-      } else if (state === 'deleted') {
-        msg.textContent = `文件已在外部删除或移动，按 ${saveShortcut} 可重新保存。`;
-        actions.append(button('知道了', '', onDismiss));
-      } else {
-        bar.hidden = true;
-        bar.replaceChildren();
-        return;
-      }
-
+      actions.append(...content.buttons.map(button));
       bar.replaceChildren(msg, actions);
       bar.hidden = false;
     }
@@ -68,7 +97,7 @@
     return { show };
   }
 
-  const api = { decide, createBanner };
+  const api = { decide, bannerContent, createBanner };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ExternalChange = api;
 })(this);

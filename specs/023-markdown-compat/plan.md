@@ -46,7 +46,7 @@
 | `src/app.js` | `openLink` 支持 `#锚点` 与 `文件.md#锚点`；大纲右键“复制标题链接”；`exportAs` 网页标题取 Front Matter `title` | FR-2302、FR-2306、FR-2307 |
 | `src/export.js` | `DOC_CSS` 增加提示块样式（浅色） | FR-2303 |
 | `src/styles.css` | 新增 5 个 `--alert-*` 变量（浅色 / 深色）、`.im-frontmatter`、`.im-alert*` 样式 | FR-2301、FR-2303 |
-| `.specify/memory/design-system.md` | 色彩表增加 `--alert-*`，版本升至 1.4.0 | 设计系统同步 |
+| `.specify/memory/design-system.md` | 色彩表增加 `--alert-*`，版本升至 1.5.0（022 先合并占用 1.4.0，按约定顺延） | 设计系统同步 |
 | `resources/samples/使用指南.md`、`resources/samples/demo.md` | 新增写法说明和示例；“常见问题”增加换行规则差异 | FR-2308 |
 | `test/text-utils.test.js`、`test/markdown-html.test.js`、`test/slug.test.js`（新增） | 单元测试 | 见“测试策略” |
 
@@ -205,4 +205,4 @@
 
 - **提示块入口**：US2-5 写的是“段落 ▸”或“插入 ▸”中的“提示块”下级菜单。现有右键菜单只支持一级子菜单，计划只在“插入 ▸”中直接列出 5 项。建议把 spec 改为“在‘插入 ▸’中选择提示块类型”。
 - **导出提示块的标题**：导出 HTML 中的标题为中文（与编辑区一致），GitHub 网页上是英文的 Note、Tip 等。SC-002 写的是“语义一致”，可以接受，在此记录。
-- **设计系统**：spec 没有提到要新增配色变量。按 AGENTS.md 第 3 节，需要同步修订 `design-system.md`（1.3.0 → 1.4.0），已列入变更文件。
+- **设计系统**：spec 没有提到要新增配色变量。按 AGENTS.md 第 3 节，需要同步修订 `design-system.md`（022 合并后为 1.4.0 → 1.5.0），已列入变更文件。
