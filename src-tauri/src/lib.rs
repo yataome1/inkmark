@@ -952,7 +952,8 @@ fn export_html(path: String, html: String) -> CmdResult<()> {
 async fn export_pdf(app: AppHandle, html: String, out: String) -> CmdResult<()> {
     let tmp = std::env::temp_dir().join(format!("inkmark-export-{}.html", std::process::id()));
     std::fs::write(&tmp, html).map_err(err)?;
-    let result = pdf::print_to_pdf(&app, &tmp, Path::new(&out)).await;
+    let theme = theme_of(app.state::<AppState>().settings.lock().unwrap().theme());
+    let result = pdf::print_to_pdf(&app, &tmp, Path::new(&out), theme).await;
     let _ = std::fs::remove_file(&tmp);
     result
 }
