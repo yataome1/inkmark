@@ -24,7 +24,7 @@
 ## 阶段 4：用户故事 2 —— 超大文件保护 (P2)
 
 - [x] **T2510** [US2] `src/find-utils.js`：`utf8Length`；`src/app.js`、`src/external-change.js`、`src/styles.css`：超过 5MB 以源代码模式打开，提示条 `large-file`（“仍切换到即时渲染”“知道了”），`Ctrl+/` 或按钮切换后不再提示；优先级低于外部修改与恢复提示（FR-2502）
-- [ ] **T2511** [US2] 实测 20MB 文件打开到可输入的时间（SC-003），记入 `checklist.md`（WebKit 桩环境已测；含 IPC 的真机时间待真机验证）
+- [x] **T2511** [US2] 实测 20MB 文件打开到可输入的时间（SC-003），记入 `checklist.md`（WebKit 桩环境与 macOS Tauri 开发版已测；Windows 与正式版待真机验证）
 
 ## 阶段 5：用户故事 3、4 —— 查找选项与替换 (P1)
 
