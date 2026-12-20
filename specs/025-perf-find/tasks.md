@@ -7,7 +7,7 @@
 
 - [x] **T2501** `scripts/bench-docs.mjs`：用固定随机种子生成 `bench-1mb.md`（约 1MB、2 万行，200 表格、300 公式、300 代码块、20 Mermaid、约 600 标题）与 `bench-20mb.md`，默认输出到 `os.tmpdir()/inkmark-bench/`
 - [x] **T2502** `scripts/bench-probe.js`：控制台测量脚本（按键：开头、中间、末尾各 300 次；块间光标移动 200 次；每次计“派发同步耗时 + 随后一次布局”），输出 p50、p95、最大值；`scripts/bench-webkit.swift`：在 macOS 系统 WebKit（WKWebView，自定义协议加载 `src/`，与 Tauri 相同）中自动打开基准文档并执行探针，输出 JSON
-- [ ] **T2503** 在合并 022/023 后的 `main` 代码（0.13.2 实现）上测出基线，记入 `research.md` 与 `checklist.md` 的“性能基准”表；同时原型确认 `new Worker('worker.js')` 与 `importScripts` 在自定义协议下可用（plan“风险”）
+- [x] **T2503** 在合并 022/023 后的 `main` 代码（0.13.2 实现）上测出基线，记入 `research.md` 与 `checklist.md` 的“性能基准”表；同时原型确认 `new Worker('worker.js')` 与 `importScripts` 在自定义协议下可用（plan“风险”）
 
 ## 阶段 2：共用匹配模块（与 024 共用）
 
@@ -18,7 +18,7 @@
 - [x] **T2505** [US1] `src/block-cache.js`（纯函数）：脏区间收集与合并、条目映射与相交判定、复用/重算决策；`test/block-cache.test.js`（FR-2501）
 - [x] **T2506** [US1] `src/live-preview.js`：`blocks` StateField 改为 `{ deco, entries }` 按块增量更新（修改区间、光标进出、查找变化、语法树推进、顶层边界不一致时继续标脏）；`TableWidget` 预计算 `marksKey`；`[TOC]` 仅文档变化时重算标题；`isHidden`、`moveIntoBlock` 读 `deco`；保留 `rebuildAll` 与开发用对拍开关 `LivePreview.verifyIncremental`（FR-2501）
 - [x] **T2507** [US1] 用对拍开关在基准文档上执行按键、光标移动、查找、表格编辑、围栏开合、Front Matter、提示块，确认增量结果与整篇重建一致；结果记入 `checklist.md`
-- [ ] **T2508** [US1] `src/worker.js`、`src/app.js`：字数与大纲改由 Worker 计算（请求编号丢弃过期结果），大纲未变时不重建 DOM，防抖随文档大小调整，Worker 不可用时退回主线程（FR-2503）
+- [x] **T2508** [US1] `src/worker.js`、`src/app.js`：字数与大纲改由 Worker 计算（请求编号丢弃过期结果），大纲未变时不重建 DOM，防抖随文档大小调整，Worker 不可用时退回主线程（FR-2503）
 - [ ] **T2509** [US1] 优化后重新测量，记入 `checklist.md`，核对 SC-001 与 NFR-2501；`live-preview.js` 文件头注释引用基准步骤（NFR-2502）
 
 ## 阶段 4：用户故事 2 —— 超大文件保护 (P2)

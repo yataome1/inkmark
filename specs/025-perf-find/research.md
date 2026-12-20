@@ -36,3 +36,10 @@
 - 按键耗时随光标位置增加：语法树只解析到可视区之后约 100KB，越靠后需要整篇重建的块越多。
 - 在这台机器上基线已低于 16ms，但 SC-001 仍以 p95 降低 50% 为目标；块间移动（13ms）离预算最近。
 - 字数与大纲刷新（约 18ms，20MB 时约 390ms）在输入停顿 250ms 后于主线程执行，期间的按键会被挡住，这是 FR-2503 要消除的。
+
+## R2 Worker 在自定义协议下的可用性（T2503，plan“风险”）
+
+- **macOS WKWebView**：`scripts/bench-webkit.swift` 与 Tauri 一样用自定义协议（`inkmark://localhost/`）提供 `src/`。`new Worker('worker.js')` 与其中的 `importScripts('text-utils.js', 'search-query.js', 'find-utils.js')` 均可用：基准文档的大纲（600 项）和字数（221216 词 · 589583 字符）由 Worker 返回，与主线程计算结果相同。
+- **Tauri CSP**：未设置 `worker-src`，回退到 `script-src 'self'`，同源 Worker 脚本允许。
+- **Windows WebView2**：未测（本机无 Windows），待真机验证；`new Worker` 抛错或脚本加载失败（`onerror`）时退回主线程计算（设计要点 3、5）。
+- **RegExp 子类**：`search-query.js` 的全词匹配用 RegExp 子类实现（不用后行断言），结构化克隆会丢失子类，因此发往 Worker 的是查找条件，Worker 内重新 `compile`。

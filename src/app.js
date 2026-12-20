@@ -70,7 +70,32 @@ function syncDirty(tab) {
 
 const refreshDirty = () => syncDirty(tabs.current);
 
-const refreshPanels = debounce(() => updatePanels(), 250);
+// 字数与大纲在 Worker 中计算（specs/025 FR-2503）；Worker 不可用时退回主线程。长文档的刷新间隔更长
+const LARGE_DOC_CHARS = 200 * 1024;
+function startWorker() {
+  try {
+    return new Worker('worker.js');
+  } catch {
+    return null;
+  }
+}
+let panelsWorker = startWorker();
+let panelsSeq = 0;
+if (panelsWorker) {
+  panelsWorker.onmessage = (e) => {
+    if (e.data.id === panelsSeq) showPanels(e.data);
+  };
+  panelsWorker.onerror = () => {
+    panelsWorker = null;
+    updatePanels();
+  };
+}
+let panelsTimer = null;
+function refreshPanels() {
+  clearTimeout(panelsTimer);
+  const slow = !panelsWorker || editor.view.state.doc.length >= LARGE_DOC_CHARS;
+  panelsTimer = setTimeout(updatePanels, slow ? 800 : 250);
+}
 
 function onChange() {
   refreshDirty();
@@ -90,10 +115,20 @@ async function imageUrl(src) {
 }
 
 function updatePanels() {
+  clearTimeout(panelsTimer);
   const md = editor.getValue();
+  const id = ++panelsSeq;
+  if (panelsWorker) {
+    panelsWorker.postMessage({ id, type: 'panels', text: md });
+    return;
+  }
   const { words, chars } = TextUtils.countWords(md);
+  showPanels({ words, chars, headings: TextUtils.parseHeadings(md) });
+}
+
+function showPanels({ words, chars, headings: list }) {
   $('#status-count').textContent = isStart() ? '' : `${words} 词 · ${chars} 字符`;
-  renderOutline(md);
+  renderOutline(list);
 }
 
 // ---------------------------------------------------------------- 标签（specs/008）
@@ -841,8 +876,13 @@ function toggleSourceMode() {
 // ---------------------------------------------------------------- 大纲（FR-007）
 
 let headings = [];
-function renderOutline(md) {
-  headings = TextUtils.parseHeadings(md);
+let outlineKey = null;
+/** 大纲只在标题的级别或文字变化时重建（specs/025）；行号随时更新，点击时读取 */
+function renderOutline(list) {
+  headings = list;
+  const key = JSON.stringify(list.map((h) => [h.level, h.text]));
+  if (key === outlineKey) return;
+  outlineKey = key;
   const ul = $('#outline');
   if (!headings.length) {
     ul.innerHTML = '<li class="empty">（无标题）</li>';
@@ -858,7 +898,7 @@ function renderOutline(md) {
       li.addEventListener('click', () => scrollToHeading(i));
       li.addEventListener('contextmenu', (e) => {
         e.preventDefault();
-        ContextMenu.show(e.clientX, e.clientY, [{ label: '复制标题链接', action: () => copyHeadingLink(h) }]);
+        ContextMenu.show(e.clientX, e.clientY, [{ label: '复制标题链接', action: () => copyHeadingLink(headings[i]) }]);
       });
       return li;
     }),

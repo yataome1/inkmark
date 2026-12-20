@@ -238,6 +238,9 @@
       await frame();
     }
     result.panels = stats(panels);
+    for (let i = 0; i < 30; i++) await frame();
+    result.outline = document.querySelectorAll('#outline li').length;
+    result.count = document.querySelector('#status-count').textContent;
     if (verify) {
       await scenarios(view);
       result.verify = root.LivePreview.verifyStats();
