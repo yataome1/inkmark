@@ -4,6 +4,7 @@ mod bundled;
 mod fileops;
 mod menu;
 mod pdf;
+mod recovery;
 mod settings;
 mod sys;
 mod watcher;
@@ -52,12 +53,24 @@ fn files_from_args(args: &[String], cwd: &Path) -> Vec<String> {
         .collect()
 }
 
-/// 内置文档的释放位置；随卸载时“删除应用程序数据”一并清除（specs/013 FR-1302）
+/// 程序数据目录：内置文档、恢复快照与版本历史都在这里，随卸载时“删除应用程序数据”一并清除
+fn data_dir(app: &AppHandle) -> PathBuf {
+    app.path().app_local_data_dir().unwrap_or_else(|_| std::env::temp_dir())
+}
+
+/// 内置文档的释放位置（specs/013 FR-1302）
 fn help_dir(app: &AppHandle) -> PathBuf {
-    app.path()
-        .app_local_data_dir()
-        .unwrap_or_else(|_| std::env::temp_dir())
-        .join("help")
+    data_dir(app).join("help")
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
+}
+
+fn sha_hex(bytes: &[u8]) -> Option<String> {
+    sys::sha256(bytes).ok().map(|h| fileops::hex(&h))
 }
 
 fn refresh_menu(app: &AppHandle) {
@@ -189,6 +202,39 @@ fn save_file(app: AppHandle, state: State<AppState>, path: String, content: Stri
 #[tauri::command]
 fn watch_files(state: State<AppState>, paths: Vec<String>) {
     state.watcher.set_paths(paths);
+}
+
+// ---------------------------------------------------------------- 恢复快照（specs/022）
+// 异步命令不在主线程执行：写入大文档的快照时不阻塞界面（NFR-2201）
+
+fn recovery_dir(app: &AppHandle) -> PathBuf {
+    data_dir(app).join("recovery")
+}
+
+#[tauri::command]
+async fn recovery_write(app: AppHandle, id: String, snap: recovery::SnapIn) -> CmdResult<()> {
+    let disk_hash = snap.path.as_deref().and_then(|p| {
+        let known = app.state::<AppState>().watcher.known_hash(p);
+        known
+            .map(|h| fileops::hex(&h))
+            .or_else(|| std::fs::read(p).ok().and_then(|b| sha_hex(&b)))
+    });
+    recovery::write(&recovery_dir(&app), &id, snap, disk_hash, now_ms()).map_err(err)
+}
+
+#[tauri::command]
+async fn recovery_remove(app: AppHandle, id: String) -> CmdResult<()> {
+    recovery::remove(&recovery_dir(&app), &id).map_err(err)
+}
+
+#[tauri::command]
+async fn recovery_clear(app: AppHandle) -> CmdResult<()> {
+    recovery::clear(&recovery_dir(&app)).map_err(err)
+}
+
+#[tauri::command]
+async fn recovery_list(app: AppHandle) -> Vec<recovery::Recovered> {
+    recovery::list(&recovery_dir(&app), sha_hex)
 }
 
 #[tauri::command]
@@ -609,6 +655,10 @@ pub fn run() {
             read_file,
             save_file,
             watch_files,
+            recovery_write,
+            recovery_remove,
+            recovery_clear,
+            recovery_list,
             list_dir,
             path_info,
             set_favorite_menu,

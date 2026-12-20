@@ -45,6 +45,11 @@
     },
     saveFile: (path, content) => invoke('save_file', { path, content }),
     watchFiles: (paths) => invoke('watch_files', { paths }),
+    // 恢复快照（specs/022）
+    recoveryWrite: (id, snap) => invoke('recovery_write', { id, snap }),
+    recoveryRemove: (id) => invoke('recovery_remove', { id }),
+    recoveryClear: () => invoke('recovery_clear'),
+    recoveryList: () => invoke('recovery_list'),
     askSavePath: (defaultPath) => T.dialog.save({ defaultPath, filters: MD_FILTERS }),
     listDir: (dir) => invoke('list_dir', { dir }),
     pathInfo: (paths) => invoke('path_info', { paths }),

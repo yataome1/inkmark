@@ -6,13 +6,13 @@
 ## 阶段 1：基础设施
 
 - [x] T2201 修改 `src-tauri/src/fileops.rs`：`write_atomic` 在 `rename` 前对临时文件 `sync_all`（NFR-2202），既有测试继续通过
-- [ ] T2202 [P] 修改 `src-tauri/src/watcher.rs`：新增 `known_hash(path)`，返回最近一次读取、保存或外部重载时的磁盘内容哈希，供快照记录 `diskHash`；补单元测试
+- [x] T2202 [P] 修改 `src-tauri/src/watcher.rs`：新增 `known_hash(path)`，返回最近一次读取、保存或外部重载时的磁盘内容哈希，供快照记录 `diskHash`；补单元测试
 - [ ] T2203 [P] 新增 `src/line-diff.js`（Myers 行级差异、相同片段折叠、编辑距离上限 5000 返回 `tooLarge`）与 `test/line-diff.test.js`（NFR-2204）
 
 ## 阶段 2：用户故事 1、2 —— 恢复快照与启动恢复 (P1)
 
-- [ ] T2204 [US1/US2] 新增 `src-tauri/src/recovery.rs`：快照写入、删除、清空、列出；id 严格校验（`^[0-9a-f-]{36}$`）；列出时计算 `diskChanged`、`diskMissing` 并附带磁盘内容；损坏的快照移到 `recovery/corrupt/`；Rust 单元测试（FR-2201、FR-2202、FR-2204）
-- [ ] T2205 [US1/US2] 修改 `src-tauri/src/lib.rs` 与 `src/platform.js`：注册 `recovery_write`、`recovery_remove`、`recovery_clear`、`recovery_list`，前端暴露对应接口
+- [x] T2204 [US1/US2] 新增 `src-tauri/src/recovery.rs`：快照写入、删除、清空、列出；id 严格校验（`^[0-9a-f-]{36}$`）；列出时计算 `diskChanged`、`diskMissing` 并附带磁盘内容；损坏的快照移到 `recovery/corrupt/`；Rust 单元测试（FR-2201、FR-2202、FR-2204）
+- [x] T2205 [US1/US2] 修改 `src-tauri/src/lib.rs` 与 `src/platform.js`：注册 `recovery_write`、`recovery_remove`、`recovery_clear`、`recovery_list`，前端暴露对应接口
 - [ ] T2206 [P] [US1/US2] 新增 `src/recovery.js`：纯函数 `createScheduler`（2 秒防抖 / 5 秒上限、变干净时转为删除）与 `mergeTabs`（会话标签与恢复项合并排序、活动标签选择）；`test/recovery.test.js`（FR-2201、FR-2203）
 - [ ] T2207 [P] [US1/US3] 修改 `src/editor.js`：新增 `replaceDoc(text)`（一次可撤销的整篇替换）、`docRevision(doc)`、`setSavedText(doc, text)`（以磁盘内容为已保存基准）
 - [ ] T2208 [P] [US1] 修改 `src/external-change.js`：提示条新增 `recovered`、`recovered-changed`、`recovered-deleted` 三种状态；扩充 `test/external-change.test.js`

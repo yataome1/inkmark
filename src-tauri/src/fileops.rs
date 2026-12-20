@@ -95,13 +95,18 @@ pub fn list_dir(dir: &Path) -> io::Result<Vec<Entry>> {
     Ok(out)
 }
 
+/// 小写十六进制
+pub fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// 内容哈希名：SHA-256 前 128 位的十六进制 + 小写扩展名（FR-1102）
 pub fn hash_name(bytes: &[u8], ext: &str) -> io::Result<String> {
-    let hex: String = crate::sys::sha256(bytes)?[..16]
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    Ok(format!("{hex}.{}", ext.to_ascii_lowercase()))
+    Ok(format!(
+        "{}.{}",
+        hex(&crate::sys::sha256(bytes)?[..16]),
+        ext.to_ascii_lowercase()
+    ))
 }
 
 pub fn is_hash_name(name: &str) -> bool {
