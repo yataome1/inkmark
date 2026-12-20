@@ -67,6 +67,8 @@ src-tauri/src/menu.rs     改：MAC_KEYS 与 platform-keys 同步（测试检查
 src-tauri/src/settings.rs 改：defaults() 增加 "find": { "caseSensitive": false, "wholeWord": false, "regex": false }
 scripts/bench-docs.mjs    新：生成基准文档（1MB / 2 万行与 20MB），纯 node，固定随机种子
 scripts/bench-probe.js    新：在开发版 WebView 控制台中粘贴执行的测量脚本，输出 p50 / p95
+scripts/bench-webkit.swift 新：macOS 上自动测量用的 WKWebView 壳（系统 WebKit，自定义协议加载 src/，与 Tauri 相同），
+                          不打包进安装包
 resources/samples/使用指南.md 改：查找选项、逐个替换、正则替换、大文件说明
 test/block-cache.test.js、test/find-utils.test.js（新），test/search-query.test.js（新或由 024 创建后补充用例），
 test/shortcuts.test.js（扩充）
@@ -261,6 +263,8 @@ Entry = { from, to, name, active, matchKey, ranges: Range<Decoration>[] }
 - **输出**：p50、p95、最大值。
 
 Event Timing API 在 WebKit 上不可用，所以两个平台统一使用上述方法。真实键盘的手感另外在 checklist 中人工确认。
+
+**macOS 自动测量**（实现阶段补充）：在 Tauri 窗口里粘贴控制台脚本需要人工操作，不便重复执行。`swift scripts/bench-webkit.swift <基准文档>` 打开一个 WKWebView 窗口，用自定义协议加载 `src/`（与 Tauri 在 macOS 上加载前端的方式相同），以内存桩代替 `window.__TAURI__` 打开基准文档，自动执行 `bench-probe.js` 并把结果打印为 JSON。它测的是同一个系统 WebKit 与同一套前端代码，但不经过 Rust 后端与 IPC，因此“打开到可输入”不含磁盘读取与 IPC 时间，checklist 中如实注明。Windows 上仍按控制台方式测量。
 
 **记录与回归门槛**：
 
