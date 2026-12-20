@@ -1,6 +1,6 @@
 // 即时渲染（FR-604、FR-605）：只用装饰改变显示，文档文本不变。
 // 行内元素由 ViewPlugin 按可视区域计算；块级小部件必须由 StateField 提供。
-/* global CM, Render, Anchor, Finder, TableUi, TextUtils */
+/* global CM, Render, Anchor, Finder, TableUi, TextUtils, MarkdownHtml */
 'use strict';
 
 (function (root) {
@@ -139,6 +139,16 @@
   const frontMatterOpen = (state, to, matches = Finder.ranges(state)) =>
     touches(state.selection, 0, to) || matches.some((m) => m.current && m.from < to);
 
+  /** GitHub 风格提示块（specs/023 FR-2303）：引用块第一段的第一行恰好为 [!TYPE] 时返回 { type, from, to }（标记区间） */
+  function alertOf(doc, quote) {
+    let c = quote.firstChild;
+    while (c && c.name === 'QuoteMark') c = c.nextSibling;
+    if (!c || c.name !== 'Paragraph') return null;
+    const text = doc.sliceString(c.from, doc.lineAt(c.from).to);
+    const type = MarkdownHtml.alertType(text);
+    return type && { type, from: c.from, to: c.from + text.trimEnd().length };
+  }
+
   /** 表格区间内的匹配 */
   function matchesIn(matches, from, to) {
     const out = [];
@@ -221,6 +231,28 @@
       const el = document.createElement('span');
       el.className = this.cls;
       el.textContent = this.text;
+      return el;
+    }
+    ignoreEvent() {
+      return false;
+    }
+  }
+
+  /** 提示块标题：自绘图标与中文标题，替换 [!TYPE] 标记（光标不在块内时） */
+  class AlertTitleWidget extends WidgetType {
+    constructor(type) {
+      super();
+      this.type = type;
+    }
+    eq(o) {
+      return o.type === this.type;
+    }
+    toDOM() {
+      const el = document.createElement('span');
+      el.className = 'im-alert-title';
+      const { icon, title } = MarkdownHtml.ALERTS[this.type];
+      el.innerHTML = icon; // 固定常量
+      el.append(title);
       return el;
     }
     ignoreEvent() {
@@ -777,12 +809,14 @@
       if (doc.lineAt(from).number === doc.lineAt(to).number) out.push(Decoration.replace({ widget }).range(from, to));
     };
 
+    const alerts = []; // 提示块标记区间：其中的节点（被识别为链接的 [!TYPE]）不再装饰
     for (const { from, to } of view.visibleRanges) {
       syntaxTree(state).iterate({
         from,
         to,
         enter(n) {
           const { name } = n;
+          if (name !== 'Paragraph' && alerts.some((a) => a.from <= n.from && n.to <= a.to)) return false;
           const active = touches(sel, n.from, n.to);
           const heading = /^ATXHeading(\d)$/.exec(name) || /^SetextHeading(\d)$/.exec(name);
           if (heading) {
@@ -841,6 +875,15 @@
           } else if (name === 'CodeBlock') {
             codeLines('im-code', n.from, n.to);
             return false;
+          } else if (name === 'Blockquote') {
+            const alert = alertOf(doc, n.node);
+            if (alert) {
+              alerts.push(alert);
+              codeLines(`im-alert im-alert-${alert.type}`, n.from, n.to);
+              // 光标在块内显示原文标记，行为与普通引用块一致（US2-2）
+              if (touches(sel, doc.lineAt(n.from).from, doc.lineAt(n.to).to)) mark('im-marker', alert.from, alert.to);
+              else replace(new AlertTitleWidget(alert.type), alert.from, alert.to);
+            }
           } else if (name === 'QuoteMark') {
             line('im-quote', n.from);
             if (!touches(sel, doc.lineAt(n.from).from, doc.lineAt(n.from).to)) {
@@ -1080,6 +1123,9 @@
             if (closing.name === 'CodeMark' && closing.from !== node.firstChild.from) hideLine(closing.from);
           }
           return false;
+        } else if (name === 'Blockquote') {
+          const alert = alertOf(doc, n.node);
+          if (alert) hide(alert.from, alert.to, true); // 标记显示为标题小部件，查找不匹配（FR-2303）
         } else if (name === 'QuoteMark') {
           hideWithSpace(n.from, n.to);
         } else if (name === 'ListMark') {

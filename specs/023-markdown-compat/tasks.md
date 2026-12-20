@@ -21,7 +21,7 @@
 ## 阶段 4：用户故事 2 —— 提示块 (P1)
 
 - [x] **T2307** [US2] `src/styles.css`、`.specify/memory/design-system.md`、`src/export.js`：新增 `--alert-*` 浅色/深色变量（对比度检查定稿）、`.im-alert*` 与导出 `.markdown-alert*` 样式；设计系统升至 1.4.0（FR-2303）
-- [ ] **T2308** [US2] `src/live-preview.js`：`Blockquote` 命中提示块时加 `im-alert im-alert-<type>` 行样式，光标不在块内时 `[!TYPE]` 换成图标加中文标题小部件，光标在块内显示原文标记；`visibleText` 隐藏标记（FR-2303）
+- [x] **T2308** [US2] `src/live-preview.js`：`Blockquote` 命中提示块时加 `im-alert im-alert-<type>` 行样式，光标不在块内时 `[!TYPE]` 换成图标加中文标题小部件，光标在块内显示原文标记；`visibleText` 隐藏标记（FR-2303）
 - [ ] **T2309** [US2] `src/editor.js`、`src/edit-menu.js`、`src/app.js`、`test/edit-menu.test.js`：`format.alert(type)`；“插入 ▸”末尾加分隔线与 5 项提示块（FR-2304）
 
 ## 阶段 5：用户故事 3 —— 标题锚点 (P1)
