@@ -398,3 +398,83 @@ test('往返：markdown-it 渲染后再转回，渲染结构一致', () => {
   const back = md(html);
   assert.equal(shapeOf(render(back)), shapeOf(html), back);
 });
+
+// ---------------------------------------------------------------- 审查意见（PR #14）
+
+test('H1：相邻文本节点拼接后不能组成 HTML 或链接', () => {
+  const cases = [
+    '<p><b>x</b> <span>&lt;</span>img src=x onerror=alert(1)&gt;</p>',
+    '<p><b>x</b> <span>[</span>click<span>](javascript:alert(1))</span></p>',
+    '<p><b>x</b> <span>&lt;</span>style&gt;body{display:none}<span>&lt;</span>/style&gt;</p>',
+    '<p><b>x</b> <span>\\</span><span>[</span>a<span>](https://e.com)</span></p>',
+    '<p><b>x</b> &lt;<i>img</i> src=x onerror=alert(1)&gt;</p>',
+  ];
+  for (const html of cases) {
+    const out = md(html);
+    const rendered = render(out);
+    assert.doesNotMatch(rendered, /<(img|style)\b|href="javascript|>(a|click)<\/a>/i, `${html} → ${out} → ${rendered}`);
+  }
+  assert.equal(textOf(render(md(cases[0]))), 'x <img src=x onerror=alert(1)>');
+});
+
+test('M3：表格单元格中的 < 与 [ ] 被转义（含 specs/020 的表格粘贴）', () => {
+  const html =
+    '<table><tr><td>&lt;img src=x onerror=alert(1)&gt;</td><td>[a](javascript:b)</td></tr><tr><td><a href="https://e.com">a[1]</a></td><td>2</td></tr></table>';
+  for (const out of [md(html + '<p><b>x</b></p>'), PasteTable.fromHtml(html, { parseHtml, tableUtils: TableUtils }).markdown]) {
+    const rendered = render(out);
+    assert.doesNotMatch(rendered, /<img|href="javascript/i, out);
+    assert.match(rendered, /<a href="https:\/\/e.com">a\[1\]<\/a>/, out);
+  }
+});
+
+test('H2：TeX 会跳出公式定界符时不写成公式', () => {
+  const inline = (tex) => md(`<p><b>a</b> ${katexLike(tex.replace(/</g, '&lt;'), false)}</p>`);
+  assert.equal(inline('x^2'), '**a** $x^2$');
+  assert.equal(inline('\\$5'), '**a** $\\$5$');
+  for (const tex of ['x$ <img src=x onerror=alert(1)> $y', 'a\\', '2x', 'a\nb']) {
+    const out = inline(tex);
+    assert.doesNotMatch(out, /\$/.test(tex) ? /^\*\*a\*\* \$/ : /^\*\*a\*\* \$(?!`)/, out);
+    assert.doesNotMatch(render(out), /<img/, out);
+  }
+  const block = md(
+    `<div class="katex-display"><annotation encoding="application/x-tex">a\n$$\n&lt;img src=x onerror=alert(1)&gt;</annotation></div>`,
+  );
+  assert.equal(block, '```tex\na\n$$\n<img src=x onerror=alert(1)>\n```');
+  assert.doesNotMatch(render(block), /<img/);
+});
+
+test('M1：强调标记不满足 CommonMark 定界规则时写为 HTML 标签，渲染结果都是强调', () => {
+  const cases = [
+    ['<p><b>注意：</b>内容</p>', '<strong>注意：</strong>内容'],
+    ['<p>中文<b>(注)</b>中文</p>', '中文<strong>(注)</strong>中文'],
+    ['<p>前<i>“引”</i>后</p>', '前<em>“引”</em>后'],
+    ['<p>前<s>（删）</s>后</p>', '前<del>（删）</del>后'],
+    ['<p><b>粗</b>体</p>', '**粗**体'],
+    ['<p>中文 <b>(注)</b> 中文</p>', '中文 **(注)** 中文'],
+    ['<p><b><i>x</i></b> 文</p>', '***x*** 文'],
+  ];
+  for (const [html, expected] of cases) {
+    const out = md(html);
+    assert.equal(out, expected);
+    const rendered = render(out);
+    assert.doesNotMatch(textOf(rendered), /\*|~~/, `${out} → ${rendered}`);
+    assert.match(rendered, /<(strong|em|del)>/, rendered);
+  }
+});
+
+test('L6：列表项中的多段不合并；相邻的同种列表不合成一个', () => {
+  assert.equal(md('<ul><li><p>a</p><p>b</p></li></ul>'), '- a\n\n  b');
+  assert.match(render(md('<ul><li><p>a</p><p>b</p></li></ul>')), /<p>a<\/p>\s*<p>b<\/p>/);
+  for (const tag of ['ol', 'ul']) {
+    const out = md(`<${tag}><li>a</li></${tag}><${tag}><li>b</li></${tag}>`);
+    assert.equal((render(out).match(new RegExp(`<${tag}>`, 'g')) || []).length, 2, out);
+  }
+  assert.equal(md('<ul><li>a</li></ul><ol><li>b</li></ol>'), '- a\n\n1. b');
+});
+
+test('L1：Inkmark 复制为富文本生成的内容按纯文本粘贴', () => {
+  assert.equal(
+    convert('<div data-inkmark="1" style="color:#333"><h1>标题</h1><p><img src="data:image/png;base64,AA=="></p></div>').kind,
+    'plain',
+  );
+});

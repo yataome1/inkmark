@@ -363,10 +363,7 @@
           Finder.extension,
           EditorView.updateListener.of((u) => {
             if (!u.docChanged) return;
-            for (const p of pendingPastes) {
-              p.from = u.changes.mapPos(p.from, -1);
-              p.to = u.changes.mapPos(p.to, 1);
-            }
+            for (const p of pendingPastes) Object.assign(p, TextUtils.mapPasteRange(p, u.changes));
             onChange();
           }),
           EditorView.domEventHandlers({

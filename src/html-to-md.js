@@ -7,6 +7,15 @@
   const MAX_HTML = 2 * 1024 * 1024;
   const MAX_LINES = 10000;
   const BR = '\u0001'; // 段落内的硬换行，组装段落时转为 `\` 加换行
+  const OPEN = '\u0002'; // 强调标记的占位（后跟种类字母），组装段落时按左右字符决定写法（审查 M1）
+  const CLOSE = '\u0003';
+  const DELIM = {
+    b: ['**', '<strong>', '</strong>'],
+    i: ['*', '<em>', '</em>'],
+    s: ['~~', '<del>', '</del>'],
+    m: ['==', '<mark>', '</mark>'],
+  };
+  const PUNCT = /[\p{P}\p{S}]/u;
   const placeholder = (n) => `\u0000IMG${n}\u0000`;
   const PLACEHOLDER_RE = /\u0000IMG(\d+)\u0000/g;
 
@@ -62,11 +71,12 @@
         out += /[\s\d]/.test(next) || !next ? c : '\\$'; // 行内公式须 $ 后紧跟非空白非数字
       else if ((c === '~' || c === '=') && (prev === c || next === c))
         out += '\\' + c; // ~~删除线~~、==高亮==
-      else if (c === '<' && /[A-Za-z/!?]/.test(next)) out += '\\<';
+      // < [ ] 一律转义：相邻文本节点拼接后不能组成 HTML 标签或链接（审查 H1）
+      else if (c === '<' || c === '[' || c === ']') out += '\\' + c;
       else if (c === '&' && /^&(#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);/i.test(s.slice(i))) out += '\\&';
       else out += c;
     }
-    return /\[/.test(out) && /\]/.test(out) ? out.replace(/[[\]]/g, '\\$&') : out;
+    return out;
   }
 
   /** 行首字符的转义：组装后的段落行只可能因原文文字而以这些字符开头 */
@@ -95,6 +105,49 @@
     const m = /^([\s\u0001]*)([\s\S]*?)([\s\u0001]*)$/.exec(inner);
     if (!m[2]) return inner;
     return m[1] + open + m[2] + close + m[3];
+  }
+
+  /** CommonMark 的字符分类：空白（含行首尾、硬换行）、标点（含其他标记与图片占位）、其他 */
+  function charType(text, i) {
+    const c = text[i];
+    if (c === undefined || c === BR || /\s/.test(c)) return 'space';
+    if (c === '\u0000' || PUNCT.test(c)) return 'punct';
+    if (i > 0 && (text[i - 1] === OPEN || text[i - 1] === CLOSE)) return 'punct'; // 标记的种类字母
+    return 'other';
+  }
+
+  /**
+   * 把强调占位写成 Markdown 标记；按 CommonMark 定界规则不成立时（如 `**注意：**内容`）改写为 HTML 标签。
+   * 相邻的标记无论写成哪种都以标点开头和结尾，因此按标点判断。
+   */
+  function resolveDelims(text) {
+    if (!text.includes(OPEN)) return text;
+    const pairs = new Map();
+    const stack = [];
+    for (let i = 0; i < text.length; i++) {
+      if (text[i] === OPEN) stack.push(i);
+      else if (text[i] === CLOSE) pairs.set(stack.pop(), i);
+    }
+    const typeAt = (i) => (text[i] === OPEN || text[i] === CLOSE ? 'punct' : charType(text, i));
+    const html = new Set();
+    for (const [o, c] of pairs) {
+      const before = typeAt(o - 1);
+      const after = typeAt(o + 2);
+      const left = after !== 'space' && (after !== 'punct' || before !== 'other');
+      const inner = typeAt(c - 1);
+      const next = typeAt(c + 2);
+      const right = inner !== 'space' && (inner !== 'punct' || next !== 'other');
+      if (!left || !right) html.add(o).add(c);
+    }
+    let out = '';
+    for (let i = 0; i < text.length; i++) {
+      if (text[i] === OPEN || text[i] === CLOSE) {
+        const [md, open, close] = DELIM[text[i + 1]];
+        out += html.has(i) ? (text[i] === OPEN ? open : close) : md;
+        i++;
+      } else out += text[i];
+    }
+    return out;
   }
 
   // ---------------------------------------------------------------- 行内
@@ -142,6 +195,19 @@
     return walk(el);
   }
 
+  /** TeX 能否原样写成 $…$：与 markdown-html.js 的行内公式规则一致，且不能含未转义的 $ 与换行（审查 H2） */
+  function inlineTexOk(tex) {
+    if (/[\s\d$]/.test(tex[0] || ' ') || /\s$/.test(tex) || /\n/.test(tex)) return false;
+    for (let i = 0; i < tex.length; i++) {
+      if (tex[i] === '\\') i++;
+      else if (tex[i] === '$') return false;
+    }
+    return !/(^|[^\\])(\\\\)*\\$/.test(tex); // 以奇数个反斜杠结尾会吃掉闭合的 $
+  }
+
+  /** 块级 TeX 中不能有单独一行 $$（会提前结束公式块） */
+  const blockTexOk = (tex) => !tex.split('\n').some((l) => l.trim().startsWith('$$') || l.trimEnd().endsWith('$$'));
+
   function imageMd(el, ctx) {
     const alt = escapeAlt(attr(el, 'alt') || attr(el, 'title') || '');
     let src = (attr(el, 'src') || '').trim();
@@ -188,7 +254,7 @@
       if (tex !== null && tex.trim()) {
         ctx.structure = true;
         ctx.hasText = true;
-        return `$${tex.trim()}$`;
+        return inlineTexOk(tex.trim()) ? `$${tex.trim()}$` : codeSpan(tex.trim());
       }
       if (tag === 'MATH') return escapeText((node.textContent || '').trim());
     }
@@ -214,11 +280,11 @@
     const before = out;
     if (f.sub) out = wrap(out, '<sub>', '</sub>');
     if (f.sup) out = wrap(out, '<sup>', '</sup>');
-    if (f.mark) out = wrap(out, '==');
+    if (f.mark) out = wrap(out, OPEN + 'm', CLOSE + 'm');
     if (f.underline && !ctx.inUnderline) out = wrap(out, '<u>', '</u>');
-    if (f.strike && !ctx.inStrike) out = wrap(out, '~~');
-    if (f.italic && !ctx.inItalic) out = wrap(out, '*');
-    if (f.bold && !ctx.inBold) out = wrap(out, '**');
+    if (f.strike && !ctx.inStrike) out = wrap(out, OPEN + 's', CLOSE + 's');
+    if (f.italic && !ctx.inItalic) out = wrap(out, OPEN + 'i', CLOSE + 'i');
+    if (f.bold && !ctx.inBold) out = wrap(out, OPEN + 'b', CLOSE + 'b');
     if (out !== before) ctx.structure = true;
     return out;
   }
@@ -332,7 +398,7 @@
   }
 
   function finishParagraph(inline) {
-    const lines = inline
+    const lines = resolveDelims(inline)
       .replace(/[ \t\n\r\f]+/g, ' ')
       .split(BR)
       .map((l) => l.trim());
@@ -467,7 +533,8 @@
       if (tex !== null && tex.trim()) {
         ctx.structure = true;
         ctx.hasText = true;
-        return [{ md: `$$\n${tex.trim()}\n$$`, para: false }];
+        const body = tex.trim();
+        return [{ md: blockTexOk(body) ? `$$\n${body}\n$$` : fence(body, 'tex'), para: false }];
       }
     }
     const heading = /^H([1-6])$/.exec(tag) || (attr(el, 'role') === 'heading' && /^[1-6]$/.exec(attr(el, 'aria-level') || ''));
@@ -577,11 +644,25 @@
     return out;
   }
 
-  const joinBlocks = (list, sep) =>
-    list
-      .map((b) => b.md)
-      .filter(Boolean)
-      .join(sep);
+  /** 列表块的种类：无序（-）或有序（1.）；同种列表相邻时 Markdown 会把它们合成一个 */
+  const listKind = (b) => (b.para ? null : (/^ *(-|\d+\.) /.exec(b.md) || [])[1]?.replace(/\d+/, '1') || null);
+
+  /** 段落之间至少空一行（列表项中的多个段落）；相邻的同种列表之间插入空注释隔开（审查 L6） */
+  function joinBlocks(list, sep) {
+    let out = '';
+    let prev = null;
+    for (const b of list) {
+      if (!b.md) continue;
+      if (prev) {
+        const kind = listKind(b);
+        if (kind && kind === listKind(prev)) out += '\n\n<!-- -->\n\n';
+        else out += prev.para && b.para ? '\n\n' : sep;
+      }
+      out += b.md;
+      prev = b;
+    }
+    return out;
+  }
 
   /** 去掉行尾空白（代码块内除外）、多余空行 */
   function tidy(md) {
@@ -650,6 +731,8 @@
   function convert(html, opts = {}) {
     if (!html || !html.trim()) return { kind: 'plain' };
     if (html.length > MAX_HTML) return { kind: 'too-large' };
+    // Inkmark“复制为富文本”生成的内容：剪贴板中的纯文本就是原 Markdown，不再二次转换（审查 L1）
+    if (/<[^>]*\sdata-inkmark[\s=>]/i.test(html)) return { kind: 'plain' };
     const parse = opts.parseHtml || ((h) => new DOMParser().parseFromString(h, 'text/html'));
     const pasteTable = opts.pasteTable || root.PasteTable;
     const doc = parse(html);

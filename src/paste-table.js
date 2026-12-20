@@ -80,7 +80,11 @@
   function extractNodeText(node, hiddenClasses) {
     if (!node) return '';
     if (node.nodeType === 3) {
-      return (node.nodeValue || '').replace(/\r?\n/g, ' ').replace(/\u00a0/g, ' ');
+      // \ < [ ] 转义：相邻文本拼接后不能组成 HTML 标签或链接（specs/026 审查 H1/M3）
+      return (node.nodeValue || '')
+        .replace(/\r?\n/g, ' ')
+        .replace(/\u00a0/g, ' ')
+        .replace(/[\\<[\]]/g, '\\$&');
     }
     if (node.nodeType !== 1) return '';
     const tag = (node.tagName || '').toUpperCase();
