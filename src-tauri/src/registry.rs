@@ -17,6 +17,8 @@ pub struct Command {
     /// 与 `keys` 一一对应的 macOS 例外按键
     #[serde(default)]
     pub mac: Vec<Option<String>>,
+    /// 所属菜单的显示路径；没有时不在菜单中
+    pub menu: Option<String>,
     /// 只在某平台存在：`windows` / `macos`
     pub os: Option<String>,
     each: Option<[u32; 2]>,
@@ -42,6 +44,7 @@ pub fn parse(json: &str) -> serde_json::Result<Vec<Command>> {
                         label: sub(&c.label),
                         keys: c.keys.iter().map(|k| sub(k)).collect(),
                         mac: c.mac.iter().map(|m| m.as_deref().map(sub)).collect(),
+                        menu: c.menu.clone(),
                         os: c.os.clone(),
                         each: None,
                     });

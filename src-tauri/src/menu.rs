@@ -565,6 +565,63 @@ mod tests {
         assert_eq!(mac_accelerator("Mod+Q", None), "Cmd+Q");
     }
 
+    /// 按平台比较菜单中的命令 id 与登记表中适用于该平台、有 `menu` 的记录，返回差异
+    fn menu_id_mismatches(commands: &[Command], os: Os) -> Vec<String> {
+        fn collect(nodes: &[Node], out: &mut std::collections::BTreeSet<String>) {
+            for node in nodes {
+                match node {
+                    Node::Menu { items, .. } => collect(items, out),
+                    // “清除最近打开”在动态子菜单中，由 fill_recent 按 id 引用
+                    Node::Recent => {
+                        out.insert("clear-recent".to_string());
+                    }
+                    Node::Item { id, .. } | Node::Check { id, .. } => {
+                        out.insert(id.clone());
+                    }
+                    Node::System(..) | Node::Sep => {}
+                }
+            }
+        }
+        let mut in_menu = std::collections::BTreeSet::new();
+        collect(&spec(commands, os), &mut in_menu);
+        let os_name = if os == Os::Macos { "macos" } else { "windows" };
+        let registered: std::collections::BTreeSet<String> = commands
+            .iter()
+            .filter(|c| c.menu.is_some() && c.os.as_deref().is_none_or(|o| o == os_name))
+            .map(|c| c.id.clone())
+            .collect();
+        let mut out: Vec<String> = registered
+            .difference(&in_menu)
+            .map(|id| format!("{os_name}：{id} 登记了 menu 但该平台菜单中没有"))
+            .collect();
+        out.extend(
+            in_menu
+                .difference(&registered)
+                .map(|id| format!("{os_name}：菜单中的 {id} 未在该平台登记")),
+        );
+        out
+    }
+
+    /// FR-2705：两个平台的菜单项都来自登记表，登记表中该平台有 menu 的记录都在菜单中
+    #[test]
+    fn menu_ids_match_registry_per_platform() {
+        for os in [Os::Windows, Os::Macos] {
+            assert_eq!(menu_id_mismatches(registry::commands(), os), Vec::<String>::new());
+        }
+        // 只在 macOS 菜单中的“撤销”去掉 os 后，Windows 上缺少该项
+        let json = include_str!("../../src/commands.json").replacen(
+            r#""keys": ["Mod+Z"], "scope": "editor", "os": "macos""#,
+            r#""keys": ["Mod+Z"], "scope": "editor""#,
+            1,
+        );
+        let commands = registry::parse(&json).unwrap();
+        assert_eq!(
+            menu_id_mismatches(&commands, Os::Windows),
+            ["windows：undo 登记了 menu 但该平台菜单中没有"]
+        );
+        assert!(menu_id_mismatches(&commands, Os::Macos).is_empty());
+    }
+
     /// SC-001：登记表新增一条带快捷键与 macOS 例外的命令，menu.rs 只需按 id 引用，两平台文字与快捷键正确
     #[test]
     fn new_command_needs_only_registry_entry() {
