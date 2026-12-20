@@ -31,7 +31,7 @@
 
 ## 阶段 4：文档与验证
 
-- [ ] T2618 使用指南新增“粘贴与复制”，“数据与隐私”说明图片进入剪贴板；`CHANGELOG.md` `[Unreleased]`
+- [x] T2618 使用指南新增“粘贴与复制”，“数据与隐私”说明图片进入剪贴板；`CHANGELOG.md` `[Unreleased]`
 - [ ] T2619 `npm run lint`、`npm test`、`cargo fmt --check`、`cargo clippy`、`cargo test`
 - [ ] T2620 按 spec 验收场景验证，记录于 `checklist.md`（目标应用、Windows 项待真机）
 

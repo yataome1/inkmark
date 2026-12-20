@@ -4,7 +4,7 @@
 
 ## [Unreleased]
 
-实现规格 [022-recovery-history](specs/022-recovery-history/spec.md)、[023-markdown-compat](specs/023-markdown-compat/spec.md)、[024-workspace](specs/024-workspace/spec.md)。
+实现规格 [022-recovery-history](specs/022-recovery-history/spec.md)、[023-markdown-compat](specs/023-markdown-compat/spec.md)、[024-workspace](specs/024-workspace/spec.md)、[026-rich-clipboard](specs/026-rich-clipboard/spec.md)。
 
 ### 新增
 
@@ -22,6 +22,9 @@
 - 改名、移动已打开的文件时，标签、未保存的修改、收藏、最近文件、恢复快照与版本历史跟随新路径；删除已打开的文件时标签保留并提示
 - 文件树在其他程序新建、删除、改名文件后约 1 秒内自动刷新，保留展开状态与选中项
 - 使用指南新增“工作区”一节
+- 粘贴带格式的内容：从网页、Word、WPS、飞书、Google 文档等复制后普通粘贴，自动转换为 Markdown（标题、列表、任务列表、引用、代码块、表格、链接等），内嵌图片存入图片文件夹，网络图片保留地址；在代码块、公式、表格单元格内或内容本为纯文本时按纯文本粘贴；一步可撤销；脚本与 `javascript:` 链接被丢弃
+- 复制为富文本：“编辑 → 复制为富文本”、编辑区右键或 `Ctrl+Shift+C`（Mac 为 `⇧⌘C`），把选中内容或整篇文档以浅色排版放入剪贴板，可直接粘贴到公众号、飞书、邮件、Word；公式与 Mermaid 图表转为图片，本地图片内嵌（单张 10MB、合计 30MB 以内），同时放入 Markdown 源码
+- 使用指南新增“粘贴与复制”，“数据与隐私”说明复制为富文本会把图片内容放入剪贴板
 
 ### 变更
 
