@@ -26,6 +26,8 @@ pub struct TabMenu {
     any_dirty: bool,
     can_close_others: bool,
     can_reopen: bool,
+    /// 当前标签是已保存的本地文件（非内置文档），可查看版本历史（specs/022 FR-2206）
+    can_history: bool,
 }
 
 /// macOS 例外表，与 `src/platform-keys.js` 的 MAC 相同（test/shortcuts.test.js 检查）；键为规范写法
@@ -153,6 +155,7 @@ pub fn sync<R: Runtime>(
         "save-all" => Some(tab.any_dirty),
         "close-others" | "menu-tabs" => Some(tab.can_close_others),
         "reopen-tab" => Some(tab.can_reopen),
+        "version-history" => Some(tab.can_history),
         "toggle-favorite-current" => Some(can_favorite),
         _ => None,
     };
@@ -221,6 +224,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&i("save", "保存", "Mod+S")?)
         .item(&i("save-as", "另存为…", "Mod+Shift+S")?)
         .item(&i("save-all", "全部保存", "Mod+Alt+S")?)
+        .item(&i("version-history", "版本历史…", "")?)
         .item(&sep()?)
         .item(&i("close-tab", "关闭标签", "Mod+W")?)
         .item(&i("close-others", "关闭其他标签", "")?)

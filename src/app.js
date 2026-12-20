@@ -1,4 +1,4 @@
-/* global PlatformKeys, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, DefaultEditor, ImageMenu, EditMenu, StatusMessage, ExternalChange */
+/* global PlatformKeys, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, DefaultEditor, ImageMenu, EditMenu, StatusMessage, ExternalChange, Recovery, HistoryDialog */
 'use strict';
 
 const api = window.inkmark;
@@ -62,6 +62,7 @@ function syncDirty(tab) {
   const dirty = editor.isDocDirty(tab.doc);
   if (dirty === tab.dirty) return;
   tab.dirty = dirty;
+  snapshots.schedule(tab); // specs/022：变脏时写快照，变干净时删除
   tabs.update(tab);
   if (tab === tabs.current) updateTitle();
   updateTabMenu();
@@ -73,6 +74,7 @@ const refreshPanels = debounce(() => updatePanels(), 250);
 
 function onChange() {
   refreshDirty();
+  snapshots.schedule(tabs.current); // specs/022 FR-2201
   refreshPanels();
   findStale = true;
   refreshFindSoon();
@@ -137,6 +139,7 @@ function updateTabMenu() {
     anyDirty: tabs.list.some((t) => t.dirty),
     canCloseOthers: !start && tabs.list.length > 1,
     canReopen: closedTabs.length > 0,
+    canHistory: !start && !!tabs.current.path && !tabs.current.bundled, // specs/022 FR-2206
   };
   const key = JSON.stringify(menu);
   if (key !== lastTabMenu) {
@@ -309,6 +312,7 @@ async function saveTab(tab, as = false) {
   }
   editor.markSaved(tab.doc);
   syncDirty(tab);
+  removeSnapshot(tab); // specs/022 US2-2
   tab.externalState = null;
   if (tab === tabs.current) {
     externalBar.show(null);
@@ -358,6 +362,7 @@ async function settleDirty(targets) {
 }
 
 function removeTabs(targets) {
+  targets.forEach(removeSnapshot); // 未保存内容已在 settleDirty 中保存或放弃（specs/022）
   for (const tab of targets) {
     if (tab.path) closedTabs.push({ path: tab.path, index: tabs.list.indexOf(tab), bundled: tab.bundled });
   }
@@ -400,30 +405,73 @@ async function writeSession() {
 
 const saveSessionSoon = debounce(writeSession, 300);
 
-/** 恢复上次的标签，只读取当前标签；有标签显示时返回 true */
+/**
+ * 恢复上次的标签与异常退出时残留的快照（FR-811、specs/022 FR-2202、FR-2203），只读取当前标签；有标签显示时返回 true
+ */
 async function restoreSession() {
-  if (!state.settings.restoreTabs) return false;
-  const { paths, active } = state.settings.tabs;
-  if (!paths.length) return false;
-  const info = await api.pathInfo(paths);
-  const restored = paths
-    .filter((_, i) => info[i].exists && !info[i].dir)
-    .map((p) => ({ kind: 'doc', path: p, untitledNo: 0, format: { bom: false, eol: '\n' }, doc: null, dirty: false }));
-  const skipped = paths.length - restored.length;
+  const recovered = await api.recoveryList().catch(() => []);
+  let session = { paths: [], active: 0 };
+  let skipped = 0;
+  if (state.settings.restoreTabs && state.settings.tabs.paths.length) {
+    const { paths, active } = state.settings.tabs;
+    const info = await api.pathInfo(paths);
+    const kept = paths.filter((_, i) => info[i].exists && !info[i].dir);
+    skipped = paths.length - kept.length;
+    session = { paths: kept, active: Math.max(kept.indexOf(paths[active]), 0) };
+  }
+  const merged = Recovery.mergeTabs(session, recovered, TabUtils.pathKey);
+  const restored = merged.tabs.map(({ path, recovered: rec }) =>
+    rec ? recoveredTab(rec) : { kind: 'doc', path, untitledNo: 0, format: { bom: false, eol: '\n' }, doc: null, dirty: false },
+  );
   restored.forEach((tab) => tabs.insert(tab));
-  const first = restored.find((t) => t.path === paths[active]) || restored[0];
+  const notes = [];
+  if (recovered.length) notes.push(`已恢复 ${recovered.length} 个文档中未保存的修改`);
+  if (skipped) notes.push(`已跳过 ${skipped} 个不存在的文件`);
+  const first = restored[merged.active];
   for (const tab of first ? [first, ...restored.filter((t) => t !== first)] : []) {
-    try {
-      Object.assign(tab, docFields(await api.readFile(tab.path)));
-      showTab(tab);
-      syncWatchFiles();
-      if (skipped) showStatus(`已跳过 ${skipped} 个不存在的文件`);
-      return true;
-    } catch {
-      tabs.remove([tab]);
+    if (!tab.doc) {
+      try {
+        Object.assign(tab, docFields(await api.readFile(tab.path)));
+      } catch {
+        tabs.remove([tab]);
+        continue;
+      }
     }
+    showTab(tab);
+    syncWatchFiles();
+    if (notes.length) showStatus(notes.join('，'));
+    return true;
   }
   return false;
+}
+
+/** 由快照建立恢复的标签：已保存基准为磁盘当前内容，标签显示为未保存（plan 设计要点 4） */
+function recoveredTab(rec) {
+  const path = rec.path ? TabUtils.normalizePath(rec.path) : null;
+  const tab = {
+    kind: 'doc',
+    path,
+    untitledNo: path ? 0 : rec.untitledNo || 1,
+    format: { bom: rec.bom, eol: rec.eol },
+    doc: editor.createDoc(rec.content),
+    dirty: true,
+    bundled: null,
+    readOnly: false,
+    externalState: null,
+    recoveryId: rec.id,
+    hasSnapshot: true,
+    snapshotRev: null,
+  };
+  if (!path || rec.diskMissing) {
+    editor.setSavedText(tab.doc, null);
+    if (path) tab.externalState = 'recovered-deleted';
+    return tab;
+  }
+  editor.setSavedText(tab.doc, DocFormat.split(rec.disk ?? '').body);
+  tab.dirty = editor.isDocDirty(tab.doc);
+  if (tab.dirty) tab.externalState = rec.diskChanged ? 'recovered-changed' : 'recovered';
+  else removeSnapshot(tab); // 快照与磁盘内容相同，无需恢复
+  return tab;
 }
 
 function cycleTab(step) {
@@ -592,6 +640,7 @@ async function reloadCurrentFromDisk() {
   if (!tab?.path || !tab.doc) return;
   try {
     const doc = await api.readFile(tab.path);
+    recordHistory(tab, 'discarded'); // 被放弃的编辑记入版本历史（specs/022 US3-5）
     applyExternalReload(tab, doc.content, '已重新加载最新内容');
   } catch (e) {
     alert(`无法重新加载文件：\n${tab.path}\n${e}`);
@@ -611,6 +660,8 @@ const externalBar = ExternalChange.createBanner({
   onReload: reloadCurrentFromDisk,
   onKeep: dismissExternalBar,
   onDismiss: dismissExternalBar,
+  onDiff: diffRecovered,
+  onDiscard: discardRecovered,
   saveShortcut: keyLabel('Mod+S'),
 });
 
@@ -624,6 +675,7 @@ function handleFileChanged({ path, kind, content }) {
     active: tab === tabs.current,
   });
   if (decision.action === 'reload' && typeof content === 'string') {
+    recordHistory(tab, 'external'); // 干净标签的文本即重载前的磁盘内容（specs/022 US3-4）
     applyExternalReload(tab, content, decision.status);
   } else if (decision.action === 'prompt') {
     tab.externalState = decision.externalState;
@@ -634,6 +686,139 @@ function handleFileChanged({ path, kind, content }) {
     tab.externalState = decision.externalState;
     if (tab === tabs.current) externalBar.show(tab.externalState);
   }
+}
+
+// ---------------------------------------------------------------- 恢复快照与版本历史（specs/022）
+
+let recoveryQueue = Promise.resolve();
+/** 快照的写入、删除依次执行，删除不会先于之前的写入完成 */
+function recoveryOp(fn) {
+  recoveryQueue = recoveryQueue.then(fn).catch(() => {});
+  return recoveryQueue;
+}
+
+const recoveryErrors = new Set();
+/** 写入失败不影响编辑，同一原因本次运行只提示一次（US2-3、FR-2204） */
+function recoveryFailed(e) {
+  const reason = String(e);
+  if (recoveryErrors.has(reason)) return;
+  recoveryErrors.add(reason);
+  showStatus('无法写入恢复快照');
+}
+
+/** 内置文档（使用指南、示例文档）不写快照 */
+const snapshotEligible = (tab) => tab.kind === 'doc' && !!tab.doc && !tab.bundled && !tab.readOnly && tabs.list.includes(tab);
+
+function flushSnapshot(tab) {
+  const action = Recovery.snapshotAction({
+    eligible: snapshotEligible(tab),
+    dirty: editor.isDocDirty(tab.doc),
+    hasSnapshot: !!tab.hasSnapshot,
+    revision: tab.doc && editor.docRevision(tab.doc),
+    lastRevision: tab.snapshotRev,
+  });
+  if (action === 'remove') return removeSnapshot(tab);
+  if (action !== 'write') return;
+  tab.recoveryId ||= crypto.randomUUID();
+  tab.snapshotRev = editor.docRevision(tab.doc);
+  tab.hasSnapshot = true;
+  const snap = {
+    path: tab.path,
+    untitledNo: tab.untitledNo,
+    order: tabs.list.indexOf(tab),
+    active: tab === tabs.current,
+    bom: tab.format.bom,
+    eol: tab.format.eol,
+    content: editor.docText(tab.doc),
+  };
+  recoveryOp(() =>
+    api.recoveryWrite(tab.recoveryId, snap).catch((e) => {
+      tab.snapshotRev = null;
+      recoveryFailed(e);
+    }),
+  );
+}
+
+// 停止输入 2 秒、最长 5 秒写一次快照（FR-2201、SC-001）
+const snapshots = Recovery.createScheduler({ flush: flushSnapshot });
+
+function removeSnapshot(tab) {
+  snapshots.cancel(tab);
+  if (!tab.recoveryId || !tab.hasSnapshot) return;
+  tab.hasSnapshot = false;
+  tab.snapshotRev = null;
+  const id = tab.recoveryId;
+  recoveryOp(() => api.recoveryRemove(id));
+}
+
+/** 正常退出：未保存的修改已在 settleDirty 中保存或放弃，删除全部快照（US1-5、SC-003） */
+async function clearSnapshots() {
+  snapshots.cancelAll();
+  for (const tab of tabs.list) tab.hasSnapshot = false;
+  await recoveryOp(() => api.recoveryClear());
+}
+
+/** 把标签当前内容（按原有 BOM 与换行符）记入版本历史；内容在调用时取得 */
+function recordHistory(tab, source) {
+  if (!tab?.path || tab.bundled || !tab.doc) return;
+  api.historyAdd(tab.path, DocFormat.join(editor.docText(tab.doc), tab.format), source).catch((e) => console.warn('无法记入版本历史', e));
+}
+
+/** 恢复提示条“查看差异”：与磁盘最新内容比较（US1-1、US1-3） */
+async function diffRecovered() {
+  const tab = tabs.current;
+  if (!tab?.path) return;
+  let disk;
+  try {
+    disk = await api.readFile(tab.path);
+  } catch (e) {
+    alert(`无法读取文件：\n${tab.path}\n${e}`);
+    return;
+  }
+  historyDialog.compare({ name: basename(tab.path), before: DocFormat.split(disk.content).body, after: editor.docText(tab.doc) });
+}
+
+/** 恢复提示条“丢弃恢复内容”：被丢弃的内容记入版本历史，载入磁盘内容（US1-4） */
+async function discardRecovered() {
+  const tab = tabs.current;
+  if (!tab?.path || !(await api.confirmDiscardRecovered(basename(tab.path)))) return;
+  let doc;
+  try {
+    doc = await api.readFile(tab.path);
+  } catch (e) {
+    alert(`无法读取文件：\n${tab.path}\n${e}`);
+    return;
+  }
+  recordHistory(tab, 'discarded');
+  applyExternalReload(tab, doc.content, '已丢弃恢复内容');
+  removeSnapshot(tab);
+}
+
+/**
+ * 恢复此版本：一步可撤销的整篇替换，不写盘（US3-3）。只替换正文，标签的 BOM 与换行符保持不变，
+ * 保存时沿用文件当前的格式；Ctrl+Z 可完整撤回，撤回后标签重新变为干净
+ */
+function restoreVersion(raw) {
+  const tab = tabs.current;
+  historyDialog.close();
+  recordHistory(tab, 'before-restore');
+  editor.replaceDoc(DocFormat.split(raw).body);
+  editor.focus();
+  showStatus('已恢复所选版本，保存后才会写入文件');
+}
+
+const historyDialog = HistoryDialog.create({
+  dialog: $('#history'),
+  api,
+  onStatus: (text) => showStatus(text),
+  currentText: () => editor.getValue(),
+  onRestore: restoreVersion,
+  confirmClear: api.confirmClearHistory,
+});
+
+function openVersionHistory() {
+  const tab = tabs.current;
+  if (tab.path && !tab.bundled) historyDialog.open({ path: tab.path, name: basename(tab.path) });
 }
 
 /** 持续状态：只读、专注、打字机（FR-1603） */
@@ -1024,6 +1209,7 @@ const COMMANDS = {
   save: () => saveTab(tabs.current),
   'save-as': () => saveTab(tabs.current, true),
   'save-all': saveAll,
+  'version-history': openVersionHistory,
   // macOS：没有文档时 ⌘W 关闭窗口（FR-1508）
   'close-tab': () => (isStart() ? OS === 'macos' && !documentTabs().length && api.close() : closeTabs([tabs.current])),
   'close-others': () => closeTabs(tabs.list.filter((t) => t !== tabs.current)),
@@ -1100,6 +1286,7 @@ const DOCUMENT_COMMANDS = new Set([
   'import-images',
   'save',
   'save-as',
+  'version-history',
   'export-html',
   'export-pdf',
   'find',
@@ -1284,6 +1471,7 @@ api.onFileChanged(handleFileChanged);
 api.onCloseRequested(async (e) => {
   if (OS === 'macos') return closeWindowMac(e);
   if (busy || !(await settleDirty(tabs.list))) return e.preventDefault();
+  await clearSnapshots();
   await writeSession();
 });
 
@@ -1312,6 +1500,7 @@ async function quitApp() {
   } finally {
     busy = false;
   }
+  await clearSnapshots();
   await writeSession();
   await api.quitApp();
 }

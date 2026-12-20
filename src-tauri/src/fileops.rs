@@ -28,15 +28,19 @@ pub fn read_text(p: &Path) -> io::Result<String> {
     Ok(String::from_utf8_lossy(&fs::read(p)?).into_owned())
 }
 
-/// 先写临时文件再替换，避免写一半时崩溃导致原文件损坏。
+/// 先写临时文件、落盘后再替换，避免写一半时崩溃或断电导致原文件损坏（specs/022 NFR-2202）。
 pub fn write_atomic(p: &Path, content: &[u8]) -> io::Result<()> {
     if let Some(dir) = p.parent() {
         fs::create_dir_all(dir)?;
     }
     let mut tmp = p.as_os_str().to_owned();
     tmp.push(format!(".{}.tmp", std::process::id()));
-    fs::write(&tmp, content)?;
-    fs::rename(&tmp, p).inspect_err(|_| {
+    let written = (|| {
+        let mut file = fs::File::create(&tmp)?;
+        io::Write::write_all(&mut file, content)?;
+        file.sync_all()
+    })();
+    written.and_then(|()| fs::rename(&tmp, p)).inspect_err(|_| {
         let _ = fs::remove_file(&tmp);
     })
 }
@@ -91,13 +95,18 @@ pub fn list_dir(dir: &Path) -> io::Result<Vec<Entry>> {
     Ok(out)
 }
 
+/// 小写十六进制
+pub fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// 内容哈希名：SHA-256 前 128 位的十六进制 + 小写扩展名（FR-1102）
 pub fn hash_name(bytes: &[u8], ext: &str) -> io::Result<String> {
-    let hex: String = crate::sys::sha256(bytes)?[..16]
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    Ok(format!("{hex}.{}", ext.to_ascii_lowercase()))
+    Ok(format!(
+        "{}.{}",
+        hex(&crate::sys::sha256(bytes)?[..16]),
+        ext.to_ascii_lowercase()
+    ))
 }
 
 pub fn is_hash_name(name: &str) -> bool {

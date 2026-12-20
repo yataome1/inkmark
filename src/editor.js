@@ -382,6 +382,17 @@
       markSaved(doc = current) {
         doc.saved = docOf(doc);
       },
+      /** 文档内容的版本：CodeMirror 的 Text 不可变，内容未变时为同一对象（specs/022 快照去重） */
+      docRevision: (doc) => docOf(doc),
+      /** 以 text 为已保存基准（specs/022：恢复的标签以磁盘当前内容为基准）；null 表示始终未保存 */
+      setSavedText(doc, text) {
+        doc.saved = text === null ? null : EditorState.create({ doc: text }).doc;
+      },
+      /** 当前文档整篇替换为 text：一步可撤销的编辑，不改变已保存基准（specs/022 恢复此版本） */
+      replaceDoc(text) {
+        const head = Math.min(view.state.selection.main.head, text.length);
+        isolated(view, () => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, selection: { anchor: head } }));
+      },
       /** 外部删除时标记为未保存，保留当前编辑内容（FR-1808） */
       markUnsaved(doc = current) {
         doc.saved = null;
