@@ -70,14 +70,15 @@ src/palette.js                 新：快速打开 / 命令面板 UI（前缀 # �
 src/workspace-search.js        新：侧边栏“搜索”页：输入、三开关、结果分组、取消、上限 2000
 src/file-tree-ops.js           新：文件树内联命名框、右键菜单项、拖动移动（pointer 事件，沿用 favorites.js 写法）
 src/app.js                     改：KEYMAP 三项；COMMANDS 增加 quick-open / command-palette / search-in-folder；
-                                    抽出 commandAvailable(cmd)；文件树接入操作与选中状态；dir-changed 刷新；
+                                    抽出 paletteEnabled(cmd)（与菜单启用规则一致）；文件树接入操作与选中状态；dir-changed 刷新；
                                     applyMoves(pairs) 更新标签、收藏、最近文件、022 恢复快照
-src/platform.js                改：暴露 workspace* / fs* 接口与 onDirChanged
+src/platform.js                改：暴露 workspace* / fs* 接口与 confirmTrash；dir-changed 沿用已有的 onFileChanged
 src/shortcuts.js               改：新增快速打开、命令面板、在文件夹中搜索、文件树中的 F2 / Delete
 src/platform-keys.js           改：MAC 例外表增加 F2 → Enter、Delete → Mod+Backspace（与 menu.rs MAC_KEYS 同步）
 src/index.html                 改：侧边栏“搜索”页签与面板；#palette；引入新脚本
-src/styles.css                 改：面板、搜索页、内联命名框、拖动落点样式（只用设计变量）
-.specify/memory/design-system.md 改：新增“3.6 快速面板”组件规范（版本号在 022/023 之后顺延）
+src/styles.css                 改：面板、搜索页、内联命名框、拖动落点样式（只用设计变量）；新增 --danger 变量
+src/editor.js                  改：revealRange(line, from, to)，搜索结果跳转后选中命中文字（FR-2402）
+.specify/memory/design-system.md 改：新增 --danger 变量、“3.6 快速面板”“3.7 文件树编辑态”（版本 1.6.0，先合并者用）
 resources/samples/使用指南.md   改：新增“工作区”一节（FR-2408）
 test/fuzzy.test.js             新
 test/commands.test.js          新：menu.rs 每个菜单项都在 commands.js 中且名称、快捷键一致；命令名中的每个汉字都有拼音首字母
@@ -295,8 +296,8 @@ test/workspace-search.test.js  新：结果分组、2000 截断、未保存标�
 | 方法 | 方向 | 说明 |
 |---|---|---|
 | `workspace_open(root: String) -> String` | 前端 → 后端 | 校验并记住工作区根目录（规范化后返回）；同时 `watcher.set_dirs([root])`。错误：不存在或不是目录 |
-| `workspace_files() -> { files: [{ rel, mtime }], truncated: bool }` | 前端 → 后端 | 遍历当前工作区的 Markdown 文件，最多 50000 个 |
-| `workspace_search(query: { text, caseSensitive, wholeWord, regex }, skip: Vec<String>, onEvent: Channel<SearchEvent>) -> u32` | 前端 → 后端 | 返回搜索 id。事件：`{ kind: 'file', path, content }` / `{ kind: 'done', scanned }` / `{ kind: 'error', message }` |
+| `workspace_files() -> { files: [{ path, rel, mtime }], truncated: bool }` | 前端 → 后端 | 遍历当前工作区的 Markdown 文件，最多 50000 个；`path` 与 `workspace_open` 传入的写法一致，供前端直接打开、与标签比较 |
+| `workspace_search(query: { text, caseSensitive, regex }, skip: Vec<String>, onEvent: Channel<SearchEvent>) -> u32` | 前端 → 后端 | 返回搜索 id。事件：`{ kind: 'file', path, content }` / `{ kind: 'progress', scanned }`（每 200 个文件）/ `{ kind: 'done', scanned, truncated }`。全词只在前端判定（预筛对全词不起作用）；读不了的文件跳过，不单独报错 |
 | `workspace_search_cancel(id: u32)` | 前端 → 后端 | 置取消标志，id 不存在时忽略 |
 | `fs_create(dir: String, name: String, kind: "file" \| "dir") -> String` | 前端 → 后端 | 返回新路径。错误：越界、名称非法、已存在 |
 | `fs_rename(path: String, name: String) -> { moved: [[old, new]] }` | 前端 → 后端 | 同一文件夹内改名，含只改大小写 |
@@ -376,6 +377,19 @@ test/workspace-search.test.js  新：结果分组、2000 截断、未保存标�
 
 - **023**：修改 `TextUtils.parseHeadings`，让大纲跳过 Front Matter。快速打开的 `#` 前缀直接复用，不重复处理。
 - **025**：共用 `search-query.js`（设计要点 4）。查找条的三个开关与搜索页的开关在外观和快捷键提示上保持一致。
+
+## 实现与本计划的差异
+
+实现完成后回填，均不改变 spec 的行为：
+
+1. 搜索事件增加 `progress`（状态栏显示已扫描文件数），`done` 带 `truncated`；没有 `error` 事件，读不了的文件直接跳过。
+2. `workspace_files` 同时返回 `path`，前端不再自己拼接路径，避免分隔符与大小写写法不一致。
+3. `dir-changed` 沿用已有的 `onFileChanged` 通道分发，不新增 `onDirChanged`。
+4. 在文件树中单击文件打开后，焦点留在文件树，便于连续用方向键、重命名键和删除键操作；Windows 上在文件树中按 Enter 也会打开。
+5. 快速打开的候选除工作区文件外，始终包含已打开的标签、最近文件和收藏（未打开工作区时也可用）。
+6. 设计系统新增 `--danger` 变量（名称错误提示、删除按钮），以及“3.7 文件树编辑态”一节。
+7. `editor.js` 增加 `revealRange`，搜索结果跳转时选中命中的文字。
+8. Windows 的 `SHFileOperationW` 在 CI 中只测路径编码与参数校验，不真正删除（避免无人值守时弹出系统对话框），真实删除留待真机验证。
 
 ## 发现的 spec 问题（需确认）
 
