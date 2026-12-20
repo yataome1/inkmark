@@ -13,7 +13,7 @@ module.exports = [
     languageOptions: { sourceType: 'module', globals: globals.node },
   },
   {
-    files: ['src/**/*.js'],
+    files: ['src/**/*.js', 'scripts/bench-probe.js'],
     languageOptions: { sourceType: 'script', globals: { ...globals.browser, module: 'readonly' } },
   },
   {

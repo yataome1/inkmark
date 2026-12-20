@@ -24,6 +24,10 @@
     F2: 'Enter', // 文件树中重命名：与访达一致（specs/024）
     Delete: 'Mod+Backspace', // 文件树中删除：与访达“移到废纸篓”一致
     ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`Alt+${n}`, `Ctrl+${n}`])),
+    // ⌥ 加字母在 Mac 上输入特殊字符（⌥C 为 ç）：查找选项改用 ⌥⌘（specs/025）
+    'Alt+C': 'Alt+Mod+C',
+    'Alt+W': 'Alt+Mod+W',
+    'Alt+R': 'Alt+Mod+R',
   };
 
   const SYMBOL = { Equal: '=', Minus: '-', Slash: '/', BracketLeft: '[', BracketRight: ']', Backquote: '`' };
