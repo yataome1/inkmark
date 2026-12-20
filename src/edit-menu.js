@@ -5,6 +5,13 @@
 
 (function (root) {
   const sep = '-';
+  const ALERT_ITEMS = [
+    ['note', '注意'],
+    ['tip', '提示'],
+    ['important', '重要'],
+    ['warning', '警告'],
+    ['caution', '当心'],
+  ];
 
   /** 编辑区菜单（FR-1402、FR-1403、FR-2109）；纯函数，便于测试 */
   function editorItems({ hasSelection, canUndo, canRedo, readOnly, link, math, mermaid, activeFormats = {} }) {
@@ -52,6 +59,9 @@
           { label: '代码块', shortcut: 'Mod+Shift+K', command: 'format:code-block' },
           { label: '公式块', shortcut: 'Mod+Shift+M', command: 'format:math-block' },
           { label: '水平分割线', shortcut: 'Mod+Shift+-', command: 'format:line' },
+          sep,
+          // specs/023 FR-2304：右键菜单只支持一级子菜单，提示块类型直接列出
+          ...ALERT_ITEMS.map(([type, name]) => ({ label: `提示块：${name}`, command: `alert:${type}` })),
         ],
       },
       sep,
@@ -158,6 +168,7 @@
         ed.focus();
         if (cmd.startsWith('format:')) return ed.format[cmd.slice(7)]();
         if (cmd.startsWith('heading:')) return ed.format.heading(Number(cmd.slice(8)));
+        if (cmd.startsWith('alert:')) return ed.format.alert(cmd.slice(6));
         const run = {
           'insert-table': () => (onInsertTable ? onInsertTable() : ed.format.table()),
           'open-link': () => openLink(link),

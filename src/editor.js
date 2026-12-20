@@ -167,6 +167,7 @@
     'math-block': () => insertBlock(view, '$$\n', '\n$$'),
     table: ({ rows, cols } = { rows: 3, cols: 3 }) => insertBlock(view, TableUtils.formatTable(TableUtils.createTable(rows, cols)), ''),
     line: () => insertBlock(view, '---', ''),
+    alert: (type) => insertBlock(view, `> [!${type.toUpperCase()}]\n> `, ''), // specs/023 FR-2304
   });
 
   // ---------------------------------------------------------------- 专注 / 打字机（FR-008）
