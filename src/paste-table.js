@@ -143,7 +143,11 @@
   function extractTableFromDoc(doc) {
     const table = doc && doc.querySelector ? doc.querySelector('table') : null;
     if (!table) return null;
-    const hiddenClasses = hiddenClassesFromDoc(doc);
+    return gridFromTable(table, hiddenClassesFromDoc(doc));
+  }
+
+  /** 单个 <table> 元素 → { rows, merged }；富文本粘贴（specs/026）对文档中的每个表格复用 */
+  function gridFromTable(table, hiddenClasses = new Set()) {
     if (isHidden(table, hiddenClasses)) return null;
     const hiddenCols = hiddenColIndices(table, hiddenClasses);
     const trList = directRows(table).filter((tr) => !isHidden(tr, hiddenClasses));
@@ -240,7 +244,9 @@
     MAX_COLS,
     formatCellText,
     trimGrid,
+    hiddenClassesFromDoc,
     extractTableFromDoc,
+    gridFromTable,
     convertGrid,
     fromHtml,
   };
