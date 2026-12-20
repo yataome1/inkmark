@@ -37,8 +37,8 @@
 
 ## 阶段 6：验证
 
-- [ ] T2418 运行全套检查：`npm run lint`、`npm test`、`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`
-- [ ] T2419 按 `spec.md` 验收场景在本机 macOS 上验证，按 plan 方法实测 NFR-2401（5000 个文件、50MB），记录于 `checklist.md`；Windows 真机项标注“待真机验证”
+- [x] T2418 运行全套检查：`npm run lint`、`npm test`、`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`
+- [x] T2419 按 `spec.md` 验收场景在本机 macOS 上验证，按 plan 方法实测 NFR-2401（5000 个文件、50MB），记录于 `checklist.md`；Windows 真机项标注“待真机验证”
 
 ## 依赖
 
