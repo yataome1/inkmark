@@ -101,7 +101,6 @@ function onChange() {
   refreshDirty();
   snapshots.schedule(tabs.current); // specs/022 FR-2201
   refreshPanels();
-  findStale = true;
   refreshFindSoon();
 }
 
@@ -1091,7 +1090,6 @@ const findInput = $('#find-input');
 const replaceInput = $('#replace-input');
 const findCount = $('#find-count');
 
-let findStale = false; // 查找后文档被修改，匹配位置需要重新计算
 let keepFindNotice = false;
 const findRendered = () => !editor.isSource();
 
@@ -1121,8 +1119,8 @@ function toggleFindOption(id) {
   runFind();
 }
 
+// 匹配位置是否对应当前文档由 Finder 保证：跳转、替换前文档已修改时先重新查找（specs/025）
 function refreshFind() {
-  findStale = false;
   if (keepFindNotice) {
     keepFindNotice = false; // 全部替换后保留“已替换”提示
     return;
@@ -1152,7 +1150,6 @@ function showFindResult(r) {
 
 function runFindNow() {
   clearTimeout(runFindTimer);
-  findStale = false;
   return Finder.search(editor.view, findQuery(), findRendered()).then(showFindResult);
 }
 // 正则在 Worker 中执行，输入时稍等再查；普通查找立即执行
@@ -1184,24 +1181,17 @@ function hideFindbar() {
 }
 
 async function findStep(forward) {
-  if (findStale) await runFindRefresh();
-  showFindResult(Finder.step(editor.view, forward, findRendered()));
+  showFindResult(await Finder.step(editor.view, forward, findQuery(), findRendered()));
 }
-const runFindRefresh = () => {
-  findStale = false;
-  return Finder.refresh(editor.view, findQuery(), findRendered()).then(showFindResult);
-};
 
 const replaceOpen = () => !findbar.hidden && findbar.classList.contains('with-replace');
 
 /** 替换当前一处并跳到下一处（FR-2505）；只读文档不可用（READ_ONLY_BLOCKED） */
 async function replaceOne() {
   if (!findInput.value || tabs.current?.readOnly) return;
-  if (findStale) await runFindRefresh();
   const r = await Finder.replaceOne(editor.view, findQuery(), replaceInput.value, findRendered());
   if (!r) return;
-  findStale = false;
-  clearTimeout(refreshFindTimer); // 替换后已重新查找
+  if (Finder.isCurrent(editor.view)) clearTimeout(refreshFindTimer); // 替换后已重新查找，其后没有新的修改
   showFindResult(r);
   if (r.skipped) findCount.textContent = `已跳过跨格式匹配 · ${findCount.textContent}`;
 }
@@ -1578,7 +1568,7 @@ const KEYMAP = PlatformKeys.keymap({
   F11: ['fullscreen'],
   'Mod+F': ['find'],
   'Mod+H': ['replace'],
-  'Mod+Alt+Enter': ['replace-all'], // 只在替换栏打开时生效（specs/025）
+  'Mod+Alt+Enter': ['replace-all'], // 与菜单相同：替换栏未打开时打开它，否则全部替换（specs/025）
   'Alt+C': ['find-case'], // 以下三项只在查找栏打开时生效；macOS 为 ⌥⌘C/W/R
   'Alt+W': ['find-word'],
   'Alt+R': ['find-regex'],
@@ -1593,7 +1583,6 @@ window.addEventListener(
     if (hit[0] === 'paste-plain' && (isTextInput(e.target) || e.target.closest?.('.im-table'))) return;
     if (hit[0].startsWith('table-') && !TableUi.isActive()) return; // 只在表格单元格内生效
     if (hit[0] in FIND_TOGGLES && findbar.hidden) return; // 查找栏关闭时交给系统与输入法
-    if (hit[0] === 'replace-all' && !replaceOpen()) return;
     if (FORMAT[hit[0]] && (!modeElement().contains(e.target) || (e.target.closest('.im-table') && !CELL_INLINE_FORMATS.has(hit[0]))))
       return;
     e.preventDefault();
