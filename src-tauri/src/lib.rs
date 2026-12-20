@@ -2,6 +2,7 @@
 
 mod bundled;
 mod fileops;
+mod history;
 mod menu;
 mod pdf;
 mod recovery;
@@ -196,6 +197,16 @@ fn save_file(app: AppHandle, state: State<AppState>, path: String, content: Stri
     fileops::write_atomic(&p, content.as_bytes()).map_err(err)?;
     state.watcher.record_snapshot(&path, content.as_bytes());
     remember(&app, &state, &p);
+    // 记入版本历史（specs/022 FR-2205）：在后台线程执行，失败只写日志、不影响保存结果
+    if history_allowed(&app, &p) {
+        let root = history_dir(&app);
+        let saved = path.clone();
+        std::thread::spawn(move || {
+            if let Err(e) = history::record(&root, &saved, content.as_bytes(), "save", now_ms()) {
+                eprintln!("无法记入版本历史：{e}");
+            }
+        });
+    }
     Ok(path)
 }
 
@@ -235,6 +246,90 @@ async fn recovery_clear(app: AppHandle) -> CmdResult<()> {
 #[tauri::command]
 async fn recovery_list(app: AppHandle) -> Vec<recovery::Recovered> {
     recovery::list(&recovery_dir(&app), sha_hex)
+}
+
+// ---------------------------------------------------------------- 版本历史（specs/022）
+
+fn history_dir(app: &AppHandle) -> PathBuf {
+    data_dir(app).join("history")
+}
+
+/// 只记 Markdown 文件，内置文档没有版本历史（边界情况）
+fn history_allowed(app: &AppHandle, p: &Path) -> bool {
+    fileops::is_markdown(p) && !bundled::contains(&help_dir(app), p)
+}
+
+fn check_history_path(app: &AppHandle, path: &str) -> CmdResult<()> {
+    if history_allowed(app, Path::new(path)) {
+        Ok(())
+    } else {
+        Err("该文件没有版本历史".into())
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HistoryAdded {
+    added: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    skipped: Option<&'static str>,
+}
+
+#[tauri::command]
+async fn history_add(app: AppHandle, path: String, content: String, source: String) -> CmdResult<HistoryAdded> {
+    if source == "save" || !history::SOURCES.contains(&source.as_str()) {
+        return Err("未知的版本来源".into());
+    }
+    if !history_allowed(&app, Path::new(&path)) {
+        return Ok(HistoryAdded {
+            added: false,
+            skipped: Some("bundled"),
+        });
+    }
+    let outcome = history::record(&history_dir(&app), &path, content.as_bytes(), &source, now_ms()).map_err(err)?;
+    Ok(match outcome {
+        history::Outcome::Added => HistoryAdded {
+            added: true,
+            skipped: None,
+        },
+        history::Outcome::Duplicate => HistoryAdded {
+            added: false,
+            skipped: Some("duplicate"),
+        },
+        history::Outcome::TooLarge => HistoryAdded {
+            added: false,
+            skipped: Some("too-large"),
+        },
+    })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HistoryList {
+    versions: Vec<history::Version>,
+    /// 文件超过 10MB，不记版本历史
+    too_large: bool,
+}
+
+#[tauri::command]
+async fn history_list(app: AppHandle, path: String) -> CmdResult<HistoryList> {
+    check_history_path(&app, &path)?;
+    Ok(HistoryList {
+        versions: history::list(&history_dir(&app), &path).map_err(err)?,
+        too_large: std::fs::metadata(&path).is_ok_and(|m| m.len() > history::MAX_SIZE),
+    })
+}
+
+#[tauri::command]
+async fn history_read(app: AppHandle, path: String, id: String) -> CmdResult<String> {
+    check_history_path(&app, &path)?;
+    history::read(&history_dir(&app), &path, &id).map_err(err)
+}
+
+#[tauri::command]
+async fn history_clear(app: AppHandle, path: String) -> CmdResult<()> {
+    check_history_path(&app, &path)?;
+    history::clear(&history_dir(&app), &path).map_err(err)
 }
 
 #[tauri::command]
@@ -659,6 +754,10 @@ pub fn run() {
             recovery_remove,
             recovery_clear,
             recovery_list,
+            history_add,
+            history_list,
+            history_read,
+            history_clear,
             list_dir,
             path_info,
             set_favorite_menu,
@@ -745,6 +844,11 @@ pub fn run() {
                 let _ = app.asset_protocol_scope().allow_directory(&images, false);
             }
             refresh_menu(app.handle());
+            // 版本历史后台清扫：删除过期版本与孤立文件（specs/022 FR-2207）
+            let history_root = history_dir(app.handle());
+            let _ = std::thread::Builder::new()
+                .name("inkmark-history-sweep".into())
+                .spawn(move || history::sweep(&history_root, now_ms()));
             #[cfg(target_os = "macos")]
             sys::install_terminate_hook(app.handle());
             Ok(())

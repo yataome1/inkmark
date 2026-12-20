@@ -50,6 +50,11 @@
     recoveryRemove: (id) => invoke('recovery_remove', { id }),
     recoveryClear: () => invoke('recovery_clear'),
     recoveryList: () => invoke('recovery_list'),
+    // 版本历史（specs/022）
+    historyAdd: (path, content, source) => invoke('history_add', { path, content, source }),
+    historyList: (path) => invoke('history_list', { path }),
+    historyRead: (path, id) => invoke('history_read', { path, id }),
+    historyClear: (path) => invoke('history_clear', { path }),
     askSavePath: (defaultPath) => T.dialog.save({ defaultPath, filters: MD_FILTERS }),
     listDir: (dir) => invoke('list_dir', { dir }),
     pathInfo: (paths) => invoke('path_info', { paths }),

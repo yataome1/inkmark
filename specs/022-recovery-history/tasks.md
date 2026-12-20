@@ -20,8 +20,8 @@
 
 ## 阶段 3：用户故事 3 —— 版本历史 (P1)
 
-- [ ] T2210 [US3/US4] 新增 `src-tauri/src/history.rs`：版本记入（先正文后索引）、相同内容去重、超过 10MB 跳过、保留 50 个 / 90 天、列出、读取、清除、启动清扫（孤立正文与空目录）；路径键与前端 `pathKey` 一致；排除内置文档目录；Rust 单元测试（FR-2205、FR-2207、FR-2208）
-- [ ] T2211 [US3] 修改 `src-tauri/src/lib.rs` 与 `src/platform.js`：注册 `history_add`、`history_list`、`history_read`、`history_clear`；`save_file` 成功后以 `save` 记入历史；`setup` 中启动后台清扫线程
+- [x] T2210 [US3/US4] 新增 `src-tauri/src/history.rs`：版本记入（先正文后索引）、相同内容去重、超过 10MB 跳过、保留 50 个 / 90 天、列出、读取、清除、启动清扫（孤立正文与空目录）；路径键与前端 `pathKey` 一致；排除内置文档目录；Rust 单元测试（FR-2205、FR-2207、FR-2208）
+- [x] T2211 [US3] 修改 `src-tauri/src/lib.rs` 与 `src/platform.js`：注册 `history_add`、`history_list`、`history_read`、`history_clear`；`save_file` 成功后以 `save` 记入历史；`setup` 中启动后台清扫线程
 - [ ] T2212 [US3] 修改 `src-tauri/src/menu.rs`：“文件”菜单新增“版本历史…”（无快捷键），`TabMenu` 增加 `can_history`
 - [ ] T2213 [US3/US4] 新增 `src/history-dialog.js`，修改 `src/index.html`、`src/styles.css`、`.specify/memory/design-system.md`：版本历史对话框（列表、差异 / 全文切换、恢复此版本、复制全文、清除此文件的历史、超过 10MB 的说明）与“与磁盘版本比较”视图；新增设计变量 `--diff-add-bg`、`--diff-del-bg`（FR-2206）
 - [ ] T2214 [US3] 修改 `src/app.js`：命令 `version-history`（加入 `DOCUMENT_COMMANDS`）、`can_history` 菜单状态；记入点 `external`（干净标签外部重载前）、`discarded`（提示条“重新加载”与“丢弃恢复内容”）、`before-restore`（恢复此版本前）；恢复版本后 `format` 取该版本的 BOM 与换行符
