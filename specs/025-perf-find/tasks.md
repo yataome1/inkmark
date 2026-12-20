@@ -19,12 +19,12 @@
 - [x] **T2506** [US1] `src/live-preview.js`：`blocks` StateField 改为 `{ deco, entries }` 按块增量更新（修改区间、光标进出、查找变化、语法树推进、顶层边界不一致时继续标脏）；`TableWidget` 预计算 `marksKey`；`[TOC]` 仅文档变化时重算标题；`isHidden`、`moveIntoBlock` 读 `deco`；保留 `rebuildAll` 与开发用对拍开关 `LivePreview.verifyIncremental`（FR-2501）
 - [x] **T2507** [US1] 用对拍开关在基准文档上执行按键、光标移动、查找、表格编辑、围栏开合、Front Matter、提示块，确认增量结果与整篇重建一致；结果记入 `checklist.md`
 - [x] **T2508** [US1] `src/worker.js`、`src/app.js`：字数与大纲改由 Worker 计算（请求编号丢弃过期结果），大纲未变时不重建 DOM，防抖随文档大小调整，Worker 不可用时退回主线程（FR-2503）
-- [ ] **T2509** [US1] 优化后重新测量，记入 `checklist.md`，核对 SC-001 与 NFR-2501；`live-preview.js` 文件头注释引用基准步骤（NFR-2502）
+- [x] **T2509** [US1] 优化后重新测量，记入 `checklist.md`，核对 SC-001 与 NFR-2501；`live-preview.js` 文件头注释引用基准步骤（NFR-2502）
 
 ## 阶段 4：用户故事 2 —— 超大文件保护 (P2)
 
 - [x] **T2510** [US2] `src/find-utils.js`：`utf8Length`；`src/app.js`、`src/external-change.js`、`src/styles.css`：超过 5MB 以源代码模式打开，提示条 `large-file`（“仍切换到即时渲染”“知道了”），`Ctrl+/` 或按钮切换后不再提示；优先级低于外部修改与恢复提示（FR-2502）
-- [ ] **T2511** [US2] 实测 20MB 文件打开到可输入的时间（SC-003），记入 `checklist.md`
+- [ ] **T2511** [US2] 实测 20MB 文件打开到可输入的时间（SC-003），记入 `checklist.md`（WebKit 桩环境已测；含 IPC 的真机时间待真机验证）
 
 ## 阶段 5：用户故事 3、4 —— 查找选项与替换 (P1)
 
@@ -36,8 +36,8 @@
 
 ## 阶段 6：文档与验证
 
-- [ ] **T2517** `resources/samples/使用指南.md`：查找选项、逐个替换、正则替换（含 `u` 标志说明）、大文件说明；`CHANGELOG.md` 的 `[Unreleased]`
-- [ ] **T2518** 运行 `npm run lint`、`npm test`、`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`；按 spec 验收场景验证并填写 `checklist.md`（Windows WebView2 测量与真机交互项标为待真机验证）
+- [x] **T2517** `resources/samples/使用指南.md`：查找选项、逐个替换、正则替换（含 `u` 标志说明）、大文件说明；`CHANGELOG.md` 的 `[Unreleased]`
+- [x] **T2518** 运行 `npm run lint`、`npm test`、`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`；按 spec 验收场景验证并填写 `checklist.md`（Windows WebView2 测量与真机交互项标为待真机验证）
 
 ## 依赖
 
