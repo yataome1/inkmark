@@ -132,6 +132,7 @@
           const li = document.createElement('li');
           li.className = `palette-item${it.disabled ? ' disabled' : ''}`;
           li.setAttribute('role', 'option');
+          if (it.disabled) li.setAttribute('aria-disabled', 'true');
           const line = document.createElement('div');
           line.className = 'palette-line';
           const title = document.createElement('span');
