@@ -960,14 +960,16 @@ async function importImages() {
 async function exportAs(kind) {
   const name = state.path ? basename(state.path).replace(/\.\w+$/, '') : '未命名';
   const defaultPath = state.path ? joinPath(dirname(state.path), `${name}.${kind}`) : `${name}.${kind}`;
-  const body = await localizeImages(await Render.renderDocument(editor.getValue()));
+  const md = editor.getValue();
+  const body = await localizeImages(await Render.renderDocument(md));
+  const title = TextUtils.frontMatter(md)?.title || name; // specs/023 FR-2302
   let out;
   if (kind === 'pdf') {
     // PDF 由临时 HTML 生成，需用 <base> 让相对图片指向原文档目录
     const baseUrl = state.path ? `${fileUrl(dirname(state.path))}/` : undefined;
-    out = await api.exportPdf(await ExportHtml.buildHtml({ title: name, body, baseUrl }), defaultPath);
+    out = await api.exportPdf(await ExportHtml.buildHtml({ title, body, baseUrl }), defaultPath);
   } else {
-    out = await api.exportHtml(await ExportHtml.buildHtml({ title: name, body }), defaultPath);
+    out = await api.exportHtml(await ExportHtml.buildHtml({ title, body }), defaultPath);
   }
   if (out) showStatus(`已导出：${out}`);
 }

@@ -16,7 +16,7 @@
 ## 阶段 3：用户故事 1 —— Front Matter (P1)
 
 - [x] **T2305** [US1] `src/live-preview.js`、`src/styles.css`：lezer `FrontMatter` 块解析（`cx.input` 缺失时退回）；收起为“属性 · N 项”小部件、点击或光标进入展开为 `im-code im-frontmatter` 原文行；查找当前匹配在区段内时展开；`moveIntoBlock` 识别属性块（FR-2301）
-- [ ] **T2306** [US1] `src/app.js`：`exportAs` 网页标题取 Front Matter `title`，无则用文件名（FR-2302）
+- [x] **T2306** [US1] `src/app.js`：`exportAs` 网页标题取 Front Matter `title`，无则用文件名（FR-2302）
 
 ## 阶段 4：用户故事 2 —— 提示块 (P1)
 

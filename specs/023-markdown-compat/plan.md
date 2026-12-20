@@ -70,6 +70,7 @@
 **属性块装饰**：在 `buildBlocks` 中处理 `FrontMatter`，方式与 `MathBlock` 类似。
 
 - 收起：用块级 `Decoration.replace` 换成 `FrontMatterWidget`，显示一行“属性 · N 项”，使用等宽字体、`--code-bg` 底色。鼠标按下时把光标放进区段首行（复用 `BlockWidget` 的 mousedown 写法），即展开。
+- 打开文档时光标默认在位置 0，会落在区段内使其展开；因此 `newState` 在文档含 Front Matter 时把初始光标放在区段之后（正文开头），属性块默认收起（US1-1）。不改动文本。
 - 展开：光标或选区触及区段，或查找的当前匹配位于区段内时展开。展开后不替换，`buildInline` 给区段所有行加 `im-code im-frontmatter` 行样式，显示原文、可直接编辑；光标离开后恢复收起（US1-2）。
 - `moveIntoBlock` 需要能识别 `FrontMatterWidget`，让上下方向键可以进入属性块。
 
