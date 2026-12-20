@@ -28,15 +28,19 @@ pub fn read_text(p: &Path) -> io::Result<String> {
     Ok(String::from_utf8_lossy(&fs::read(p)?).into_owned())
 }
 
-/// 先写临时文件再替换，避免写一半时崩溃导致原文件损坏。
+/// 先写临时文件、落盘后再替换，避免写一半时崩溃或断电导致原文件损坏（specs/022 NFR-2202）。
 pub fn write_atomic(p: &Path, content: &[u8]) -> io::Result<()> {
     if let Some(dir) = p.parent() {
         fs::create_dir_all(dir)?;
     }
     let mut tmp = p.as_os_str().to_owned();
     tmp.push(format!(".{}.tmp", std::process::id()));
-    fs::write(&tmp, content)?;
-    fs::rename(&tmp, p).inspect_err(|_| {
+    let written = (|| {
+        let mut file = fs::File::create(&tmp)?;
+        io::Write::write_all(&mut file, content)?;
+        file.sync_all()
+    })();
+    written.and_then(|()| fs::rename(&tmp, p)).inspect_err(|_| {
         let _ = fs::remove_file(&tmp);
     })
 }

@@ -5,7 +5,7 @@
 
 ## 阶段 1：基础设施
 
-- [ ] T2201 修改 `src-tauri/src/fileops.rs`：`write_atomic` 在 `rename` 前对临时文件 `sync_all`（NFR-2202），既有测试继续通过
+- [x] T2201 修改 `src-tauri/src/fileops.rs`：`write_atomic` 在 `rename` 前对临时文件 `sync_all`（NFR-2202），既有测试继续通过
 - [ ] T2202 [P] 修改 `src-tauri/src/watcher.rs`：新增 `known_hash(path)`，返回最近一次读取、保存或外部重载时的磁盘内容哈希，供快照记录 `diskHash`；补单元测试
 - [ ] T2203 [P] 新增 `src/line-diff.js`（Myers 行级差异、相同片段折叠、编辑距离上限 5000 返回 `tooLarge`）与 `test/line-diff.test.js`（NFR-2204）
 
