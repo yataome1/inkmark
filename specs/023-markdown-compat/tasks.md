@@ -5,7 +5,7 @@
 
 ## 阶段 1：原型验证（plan“风险”）
 
-- [ ] **T2301** 原型：在 Node 中用 `@lezer/markdown` 1.8.1 验证 `cx.input` 多行预读可用，以及首行 `---` 后补结束行时增量解析能否立即识别 `FrontMatter`；结论写入 `research.md`，不可行时按 plan 的降级方案先修订 plan
+- [x] **T2301** 原型：在 Node 中用 `@lezer/markdown` 1.8.1 验证 `cx.input` 多行预读可用，以及首行 `---` 后补结束行时增量解析能否立即识别 `FrontMatter`；结论写入 `research.md`，不可行时按 plan 的降级方案先修订 plan
 
 ## 阶段 2：共用纯函数与导出（基础）
 

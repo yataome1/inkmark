@@ -41,7 +41,7 @@
 | `src/markdown-html.js` | 新增 `slugify`、`createSlugger`、`frontMatterRule`、`alertRule`；`tocRule` 改用 slug；`create()` 返回值增加 `headings(markdown)` | FR-2301、FR-2303、FR-2305 |
 | `src/render.js` | 向 `MarkdownHtml.create` 传入 `frontMatter`；暴露 `Render.headings(markdown)` | FR-2305、FR-2306 |
 | `src/live-preview.js` | `syntax.parseBlock` 新增 `FrontMatter`；`buildBlocks` 渲染属性块；`buildInline` 渲染提示块；`visibleText` 处理两者 | FR-2301、FR-2303 |
-| `src/editor.js` | `format.alert(type)`；新增 `jumpToLine(line)`（滚动并把光标放到行首） | FR-2304、FR-2306 |
+| `src/editor.js` | `format.alert(type)`；新增 `jumpToLine(line)`（滚动并把光标放到行首）；markdown 语言放入 `Compartment`，Front Matter 由无变有时重新配置（见“风险”） | FR-2301、FR-2304、FR-2306 |
 | `src/edit-menu.js` | “插入 ▸”末尾加分隔线和 5 个提示块项 | FR-2304 |
 | `src/app.js` | `openLink` 支持 `#锚点` 与 `文件.md#锚点`；大纲右键“复制标题链接”；`exportAs` 网页标题取 Front Matter `title` | FR-2302、FR-2306、FR-2307 |
 | `src/export.js` | `DOC_CSS` 增加提示块样式（浅色） | FR-2303 |
@@ -64,7 +64,7 @@
 **编辑区（lezer）**：在 `LivePreview.syntax` 中增加：
 
 - `defineNodes: [{ name: 'FrontMatter', block: true }]`
-- `parseBlock`：`{ name: 'FrontMatter', before: 'HorizontalRule', parse(cx, line) {…} }`。只在 `cx.lineStart === 0 && cx.depth === 0` 时尝试。lezer 只能预读一行，没有多行预读接口，所以用 `cx.input.read(0, 65536)` 调用 `TextUtils.frontMatter` 得到结束位置，再逐行 `cx.nextLine()` 消费到结束行，产出 `cx.elt('FrontMatter', 0, end)`。`cx.input` 在 1.8.1 的运行时中存在，但 TypeScript 类型里是私有字段，见“风险”。
+- `parseBlock`：`{ name: 'FrontMatter', before: 'HorizontalRule', parse(cx, line) {…} }`。只在 `cx.lineStart === 0 && cx.depth === 1`（`Document` 本身计入深度，见 [research.md](research.md)）时尝试。lezer 只能预读一行，没有多行预读接口，所以用 `cx.input.read(0, 65536)` 调用 `TextUtils.frontMatter` 得到结束位置，再逐行 `cx.nextLine()` 消费到结束行，产出 `cx.elt('FrontMatter', 0, end)`。`cx.input` 在 1.8.1 的运行时中存在，但 TypeScript 类型里是私有字段，见“风险”。
 - 有了 `FrontMatter` 节点，原来被误识别的 `HorizontalRule` 和 `SetextHeading2` 就不会再产生。`headingsOf`、编辑区的 `[TOC]` 小部件、行内装饰都会自动正确。
 
 **属性块装饰**：在 `buildBlocks` 中处理 `FrontMatter`，方式与 `MathBlock` 类似。
@@ -196,7 +196,7 @@
   - 版本已锁定为 1.8.1，升级时必须重跑 checklist（AGENTS.md）；
   - 在 `FrontMatter` 解析器中加防御：`cx.input` 不存在时返回 `false`，退回现有行为，不会崩溃；
   - 实现的第一个任务先做原型，验证这个字段可用，以及增量解析的表现（见下一条）。
-- **增量解析复用旧片段**：在首行 `---` 已存在、尚无结束行时，在下方补上结束 `---`，lezer 可能复用开头已经解析为 `HorizontalRule` 的片段，导致不能立即识别为 Front Matter。原型阶段要验证。如果出现这个问题，就在文档前 64KB 内发生修改、且首行为 `---` 或 `+++` 时，让 `FrontMatter` 解析器所在的片段失效：在编辑器的 `updateListener` 中检测，并用 `ensureSyntaxTree` 强制从头重新解析。
+- **增量解析复用旧片段**：原型已证实（[research.md](research.md)）：结束行补在离首行较远处时，lezer 在块起点先尝试复用旧片段，开头的 `HorizontalRule` 被复用，不能立即识别为 Front Matter。`ensureSyntaxTree` 只会继续已有的增量解析，无法丢弃旧片段，因此改为：`editor.js` 把 `markdown(...)` 放进一个 `Compartment`，并用 `EditorState.transactionExtender` 在“修改前文档无 Front Matter、修改后有”时，于同一事务中附加 `compartment.reconfigure(markdown(...))`，语言状态重建后从头解析。只在修改落在前 64KB 且新文档首行为 `---` / `+++` 时才调用 `frontMatter` 判定，不影响普通输入。反方向（Front Matter 消失）不需要处理：修改位于 `FrontMatter` 节点内，该节点不会被复用。
 - **slug 与 GitHub 不一致的边缘情况**：行内公式、HTML 标签、脚注引用在 GitHub 上的 `textContent` 可能和这里取的文本不同。以 20 个样例为准，超出样例的差异记为已知限制，写进使用指南。
 - **大纲行号对应**：`parseHeadings` 与 markdown-it 对极端写法（如缩进的 setext 标题）的判断可能不一致，导致“复制标题链接”找不到对应项。找不到时退回为按文本匹配，仍找不到就提示失败，不会复制错误的链接。
 
