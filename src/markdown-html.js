@@ -69,6 +69,28 @@
     return true;
   }
 
+  // ---------------------------------------------------------------- 标题锚点（specs/023 FR-2305）
+  // 与 GitHub（github-slugger）相同：转小写，删去字母、组合符号、数字、连接符标点、空格和 - 以外的字符，空格逐个换成 -
+
+  const SLUG_STRIP = /[^\p{L}\p{M}\p{N}\p{Pc} -]/gu;
+  const slugify = (text) => text.toLowerCase().replace(SLUG_STRIP, '').replace(/ /g, '-');
+
+  /** 按文档顺序生成锚点：重复时依次加 -1、-2…（与 github-slugger 的计数方式一致） */
+  function createSlugger() {
+    const seen = new Map();
+    return (text) => {
+      const base = slugify(text);
+      let slug = base;
+      while (seen.has(slug)) {
+        const n = seen.get(base) + 1;
+        seen.set(base, n);
+        slug = `${base}-${n}`;
+      }
+      seen.set(slug, 0);
+      return slug;
+    };
+  }
+
   function tocRule(state) {
     const { tokens } = state;
     const headings = [];
@@ -124,7 +146,7 @@
     return (markdown) => md.render(markdown);
   }
 
-  const api = { create, mathInlineRule, brInlineRule, uInlineRule, validateLink };
+  const api = { create, slugify, createSlugger, mathInlineRule, brInlineRule, uInlineRule, validateLink };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MarkdownHtml = api;
 })(this);
