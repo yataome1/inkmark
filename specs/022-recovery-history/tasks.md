@@ -16,7 +16,7 @@
 - [x] T2206 [P] [US1/US2] 新增 `src/recovery.js`：纯函数 `createScheduler`（2 秒防抖 / 5 秒上限、变干净时转为删除）与 `mergeTabs`（会话标签与恢复项合并排序、活动标签选择）；`test/recovery.test.js`（FR-2201、FR-2203）
 - [x] T2207 [P] [US1/US3] 修改 `src/editor.js`：新增 `replaceDoc(text)`（一次可撤销的整篇替换）、`docRevision(doc)`、`setSavedText(doc, text)`（以磁盘内容为已保存基准）
 - [x] T2208 [P] [US1] 修改 `src/external-change.js`：提示条新增 `recovered`、`recovered-changed`、`recovered-deleted` 三种状态；扩充 `test/external-change.test.js`
-- [ ] T2209 [US1/US2] 修改 `src/app.js`（及 `src/index.html` 引入脚本）：标签 `recoveryId`、快照调度与删除时机（保存、关闭、正常退出、撤销回原样）、写入失败一次性提示、启动时恢复并与 FR-811 会话合并、提示条“查看差异”“丢弃恢复内容”
+- [x] T2209 [US1/US2] 修改 `src/app.js`（及 `src/index.html` 引入脚本）：标签 `recoveryId`、快照调度与删除时机（保存、关闭、正常退出、撤销回原样）、写入失败一次性提示、启动时恢复并与 FR-811 会话合并、提示条“查看差异”“丢弃恢复内容”
 
 ## 阶段 3：用户故事 3 —— 版本历史 (P1)
 
@@ -24,7 +24,7 @@
 - [x] T2211 [US3] 修改 `src-tauri/src/lib.rs` 与 `src/platform.js`：注册 `history_add`、`history_list`、`history_read`、`history_clear`；`save_file` 成功后以 `save` 记入历史；`setup` 中启动后台清扫线程
 - [x] T2212 [US3] 修改 `src-tauri/src/menu.rs`：“文件”菜单新增“版本历史…”（无快捷键），`TabMenu` 增加 `can_history`
 - [x] T2213 [US3/US4] 新增 `src/history-dialog.js`，修改 `src/index.html`、`src/styles.css`、`.specify/memory/design-system.md`：版本历史对话框（列表、差异 / 全文切换、恢复此版本、复制全文、清除此文件的历史、超过 10MB 的说明）与“与磁盘版本比较”视图；新增设计变量 `--diff-add-bg`、`--diff-del-bg`（FR-2206）
-- [ ] T2214 [US3] 修改 `src/app.js`：命令 `version-history`（加入 `DOCUMENT_COMMANDS`）、`can_history` 菜单状态；记入点 `external`（干净标签外部重载前）、`discarded`（提示条“重新加载”与“丢弃恢复内容”）、`before-restore`（恢复此版本前）；恢复版本后 `format` 取该版本的 BOM 与换行符
+- [x] T2214 [US3] 修改 `src/app.js`：命令 `version-history`（加入 `DOCUMENT_COMMANDS`）、`can_history` 菜单状态；记入点 `external`（干净标签外部重载前）、`discarded`（提示条“重新加载”与“丢弃恢复内容”）、`before-restore`（恢复此版本前）；恢复版本后 `format` 取该版本的 BOM 与换行符
 
 ## 阶段 4：用户故事 4 与文档 (P2)
 

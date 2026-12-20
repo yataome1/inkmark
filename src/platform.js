@@ -93,6 +93,24 @@
       });
       return r === '覆盖' || r === 'Ok';
     },
+    /** 恢复提示条“丢弃恢复内容”（specs/022 US1-4） */
+    async confirmDiscardRecovered(name) {
+      const r = await T.dialog.message(`将载入磁盘上的“${name}”。被丢弃的内容会保存在该文件的版本历史中。`, {
+        title: '是否丢弃恢复的内容？',
+        kind: 'warning',
+        buttons: { ok: '丢弃', cancel: '取消' },
+      });
+      return r === '丢弃' || r === 'Ok';
+    },
+    /** 版本历史“清除此文件的历史”（specs/022 US4-2） */
+    async confirmClearHistory(name) {
+      const r = await T.dialog.message(`“${name}”的全部历史版本将被删除，无法撤销。其他文件的历史不受影响。`, {
+        title: '是否清除此文件的版本历史？',
+        kind: 'warning',
+        buttons: { ok: '清除', cancel: '取消' },
+      });
+      return r === '清除' || r === 'Ok';
+    },
     allowImage: (path) => invoke('allow_image', { path }),
     toAssetUrl: (path) => T.core.convertFileSrc(path),
     /** @returns {Promise<'save'|'discard'|'cancel'>} */
