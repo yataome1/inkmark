@@ -1,6 +1,6 @@
 [package]
 name = "inkmark"
-version = "1.0.0-beta.1"
+version = "1.0.0-beta.2"
 description = "An offline-first local Markdown viewer & editor for Windows and macOS"
 authors = ["zhangmian"]
 license = "MIT"
