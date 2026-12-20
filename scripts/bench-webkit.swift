@@ -1,6 +1,7 @@
 // macOS 自动性能测量（specs/025 NFR-2502）：在系统 WebKit（WKWebView）中加载 src/，与 Tauri 一样经自定义协议提供文件；
 // window.__TAURI__ 以内存桩代替（不经过 Rust 后端与 IPC），打开基准文档后执行 scripts/bench-probe.js，结果以 JSON 打印。
-// 用法：swift scripts/bench-webkit.swift <基准文档> [--source] [--count N] [--out result.json]
+// 用法：swift scripts/bench-webkit.swift <基准文档> [--source] [--verify] [--count N] [--out result.json]
+// --verify 打开增量渲染对拍（LivePreview.verifyIncremental），结果中的 verify 为比较次数与不一致次数，此时耗时无参考意义。
 // 需先执行 npm run vendor 与 node scripts/bench-docs.mjs。不打包进安装包。
 import AppKit
 import WebKit
@@ -18,8 +19,10 @@ func option(_ name: String) -> String? {
 let count = Int(option("--count") ?? "300") ?? 300
 let outPath = option("--out")
 let sourceMode = args.contains("--source")
+let verifyMode = args.contains("--verify")
 let scriptDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-let srcDir = scriptDir.deletingLastPathComponent().appendingPathComponent("src")
+let srcDir = ProcessInfo.processInfo.environment["BENCH_SRC"].map { URL(fileURLWithPath: $0) }
+  ?? scriptDir.deletingLastPathComponent().appendingPathComponent("src")
 
 let mime = ["html": "text/html", "js": "text/javascript", "css": "text/css", "svg": "image/svg+xml", "woff2": "font/woff2",
             "md": "text/markdown", "json": "application/json", "png": "image/png"]
@@ -102,7 +105,9 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKS
   }
 
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-    let probe = try! String(contentsOf: scriptDir.appendingPathComponent("bench-probe.js"), encoding: .utf8)
+    let probePath = ProcessInfo.processInfo.environment["BENCH_PROBE"].map { URL(fileURLWithPath: $0) }
+      ?? scriptDir.appendingPathComponent("bench-probe.js")
+    let probe = try! String(contentsOf: probePath, encoding: .utf8)
     let pathJSON = String(data: try! JSONSerialization.data(withJSONObject: [benchPath]), encoding: .utf8)!
     let run = """
     \(probe)
@@ -116,7 +121,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKS
           if (!editor.isSource()) toggleSourceMode();
           r = await InkmarkBench.run({ count: \(count) });
         } else {
-          r = await InkmarkBench.run({ path, count: \(count) });
+          r = await InkmarkBench.run({ path, count: \(count), verify: \(verifyMode) });
         }
         r.worker = typeof Worker === 'function';
         webkit.messageHandlers.bench.postMessage(JSON.stringify(r));

@@ -11,7 +11,8 @@
     const s = [...xs].sort((a, b) => a - b);
     if (!s.length) return null;
     const q = (p) => s[Math.min(s.length - 1, Math.ceil(p * s.length) - 1)];
-    return { n: s.length, p50: +q(0.5).toFixed(2), p95: +q(0.95).toFixed(2), max: +s[s.length - 1].toFixed(2) };
+    const mean = s.reduce((sum, x) => sum + x, 0) / s.length;
+    return { n: s.length, mean: +mean.toFixed(2), p50: +q(0.5).toFixed(2), p95: +q(0.95).toFixed(2), max: +s[s.length - 1].toFixed(2) };
   };
 
   /** 同步派发并强制一次布局，返回毫秒 */
@@ -51,28 +52,29 @@
     return times;
   }
 
-  /** 文档中部相邻的表格、块公式、Mermaid 图与其间的段落 */
+  /** 文档中部同一屏内相邻的表格、块公式、Mermaid 图（基准文档每 30 节有一处三者齐全）及其上方的行 */
   function blockStops(state) {
     const CMx = root.CM;
     const tree = CMx.ensureSyntaxTree(state, state.doc.length, 5000) || CMx.syntaxTree(state);
-    const start = Math.floor(state.doc.length / 2);
-    const found = {};
+    const { doc } = state;
+    const blocks = [];
     tree.iterate({
-      from: start,
       enter(n) {
-        if (n.name === 'Table' && !found.table) found.table = n.from;
-        else if (n.name === 'MathBlock' && !found.math) found.math = n.from + 3;
-        else if (n.name === 'FencedCode' && !found.mermaid && /^```mermaid/.test(state.sliceDoc(n.from, n.from + 10)))
-          found.mermaid = n.from + 11;
+        if (n.name === 'Table') blocks.push({ kind: 'table', from: n.from });
+        else if (n.name === 'MathBlock') blocks.push({ kind: 'math', from: n.from });
+        else if (n.name === 'FencedCode' && /^```mermaid/.test(state.sliceDoc(n.from, n.from + 10)))
+          blocks.push({ kind: 'mermaid', from: n.from });
         return !['Paragraph', 'FencedCode', 'Table', 'MathBlock'].includes(n.name);
       },
     });
+    const near = (b, kind) => blocks.find((x) => x.kind === kind && Math.abs(doc.lineAt(x.from).number - doc.lineAt(b.from).number) < 60);
+    const center = blocks.find((b) => b.kind === 'mermaid' && b.from > doc.length / 2 && near(b, 'table') && near(b, 'math'));
+    if (!center) return [];
     const stops = [];
-    for (const key of ['table', 'math', 'mermaid']) {
-      if (found[key] === undefined) continue;
-      const line = state.doc.lineAt(found[key]);
-      stops.push(state.doc.line(Math.max(1, line.number - 2)).to); // 块上方（段落或空行）
-      stops.push(key === 'table' ? state.doc.line(line.number + 2).from + 2 : found[key]); // 块内
+    for (const b of [near(center, 'table'), near(center, 'math'), center]) {
+      const line = doc.lineAt(b.from);
+      stops.push(doc.line(Math.max(1, line.number - 2)).to); // 块上方（段落末尾或空行）
+      stops.push(b.kind === 'table' ? doc.line(line.number + 2).from + 2 : doc.line(line.number + 1).from); // 块内
     }
     return stops;
   }
@@ -85,10 +87,116 @@
     const times = [];
     for (let i = 0; i < count; i++) {
       const anchor = stops[(i + 1) % stops.length];
-      times.push(timed(view, { selection: { anchor }, scrollIntoView: true, userEvent: 'select' }));
+      times.push(timed(view, { selection: { anchor }, userEvent: 'select' }));
       await frame();
     }
     return times;
+  }
+
+  const SAMPLE = [
+    '---',
+    'title: 示例',
+    'tags: [a, b]',
+    '---',
+    '',
+    '[TOC]',
+    '',
+    '# 标题一',
+    '',
+    '> [!NOTE]',
+    '> 提示块内容 section',
+    '',
+    '- 列表项',
+    '  $$',
+    '  x^2',
+    '  $$',
+    '- 列表中的代码',
+    '  ```js',
+    '  let a = 1;',
+    '  ```',
+    '',
+    '| a | b |',
+    '| --- | --- |',
+    '| section 1 | **section** 2 |',
+    '',
+    '```mermaid',
+    'flowchart LR',
+    '  A --> B',
+    '```',
+    '',
+    '## 标题二',
+    '',
+    '段落 section。',
+    '',
+  ].join('\n');
+
+  /** 对拍用的操作序列（只在 verify 时执行）：结构变化、查找、表格编辑、Front Matter、目录、专注模式、撤销 */
+  async function scenarios(view) {
+    const { undo, redo } = root.CM;
+    const settle = async (n = 3) => {
+      for (let i = 0; i < n; i++) await frame();
+    };
+    const type = async (pos, text) => {
+      for (const ch of text) {
+        view.dispatch({ changes: { from: pos, insert: ch }, selection: { anchor: pos + 1 }, userEvent: 'input.type' });
+        pos++;
+        await frame();
+      }
+      return pos;
+    };
+    // 1. 段首输入围栏，其后结构整体翻转；再删掉
+    const p = view.state.doc.lineAt(paragraphPos(view.state, 0.4)).from;
+    await type(p, '```');
+    await settle(10);
+    view.dispatch({ changes: { from: p, to: p + 3 } });
+    await settle(10);
+    // 2. 查找、跳转、文档修改后匹配清空、关闭
+    root.Finder.search(view, 'section', true);
+    await settle();
+    for (let i = 0; i < 5; i++) {
+      root.Finder.step(view, true, true);
+      await frame();
+    }
+    const stops = blockStops(view.state);
+    if (stops.length) await type(stops[1], 'x');
+    root.Finder.refresh(view, 'section', true);
+    await settle();
+    root.Finder.clear(view);
+    // 3. 撤销、重做
+    undo(view);
+    await frame();
+    redo(view);
+    await frame();
+    undo(view);
+    await settle();
+    // 4. 全选再收起
+    view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } });
+    await frame();
+    view.dispatch({ selection: { anchor: paragraphPos(view.state, 0.6) } });
+    await settle();
+    // 5. 小文档：Front Matter、目录、提示块、列表中的公式与代码、逐行移动光标、查找命中属性块
+    editor.replaceDoc(SAMPLE);
+    await settle(10);
+    for (let n = 1; n <= view.state.doc.lines; n++) {
+      view.dispatch({ selection: { anchor: view.state.doc.line(n).from } });
+      await frame();
+    }
+    root.Finder.search(view, '示例', true);
+    await settle();
+    root.Finder.clear(view);
+    let q = await type(view.state.doc.line(8).to, ' 改');
+    view.dispatch({ changes: { from: q - 2, to: q } });
+    await settle();
+    view.dispatch({ changes: { from: view.state.doc.line(4).from, to: view.state.doc.line(4).to + 1 } }); // 删掉 Front Matter 结束行
+    await settle(5);
+    undo(view);
+    await settle(5);
+    q = view.state.doc.line(24).from + 2;
+    await type(q, '格');
+    editor.setFocusMode(true);
+    await type(view.state.doc.line(33).to, '专注');
+    editor.setFocusMode(false);
+    await settle();
   }
 
   /** 打开到可输入：openPath 开始到聚焦后的第一帧 */
@@ -100,8 +208,9 @@
     return performance.now() - t0;
   }
 
-  async function run({ path = null, count = 300, moveCount = 200 } = {}) {
+  async function run({ path = null, count = 300, moveCount = 200, verify = false } = {}) {
     const result = { ua: navigator.userAgent, when: new Date().toISOString() };
+    if (verify) root.LivePreview.verifyIncremental = true; // 对拍：每次增量更新后整篇重建比较（耗时不代表真实性能）
     if (path) result.openMs = +(await open(path)).toFixed(1);
     const view = editor.view;
     result.lines = view.state.doc.lines;
@@ -129,6 +238,10 @@
       await frame();
     }
     result.panels = stats(panels);
+    if (verify) {
+      await scenarios(view);
+      result.verify = root.LivePreview.verifyStats();
+    }
     return result;
   }
 

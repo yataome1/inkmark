@@ -1,6 +1,6 @@
 // 即时渲染（FR-604、FR-605）：只用装饰改变显示，文档文本不变。
 // 行内元素由 ViewPlugin 按可视区域计算；块级小部件必须由 StateField 提供。
-/* global CM, Render, Anchor, Finder, TableUi, TextUtils, MarkdownHtml */
+/* global CM, Render, Anchor, Finder, TableUi, TextUtils, MarkdownHtml, BlockCache */
 'use strict';
 
 (function (root) {
@@ -518,12 +518,11 @@
       super();
       this.source = source;
       this.model = model;
+      // 构造时算好：比较时只比字符串（specs/025）
+      this.marksKey = JSON.stringify(model.rows.map((cells) => cells.map((c) => c.marks)));
     }
     eq(o) {
       return o.source === this.source && o.marksKey === this.marksKey;
-    }
-    get marksKey() {
-      return JSON.stringify(this.model.rows.map((cells) => cells.map((c) => c.marks)));
     }
     get estimatedHeight() {
       return this.model.rows.length * 38 + 16;
@@ -665,91 +664,274 @@
   // 围栏行折叠为零高度：跨换行的替换装饰会让鼠标点击定位到错误的行
   const HIDDEN_LINE = Decoration.line({ class: 'im-fence-hidden' });
 
-  function buildBlocks(state) {
-    const tree = syntaxTree(state);
+  // ---- 块级装饰按块增量更新（specs/025 FR-2501）
+  // 产生块级装饰的节点（“块”）：FrontMatter、MathBlock、FencedCode、Table、[TOC] 段落；列表与引用只是容器。
+  // 每个事务只重算脏区间内的块：修改区间、新旧选区、变化了的查找匹配、结构（块边界）有变化之处；
+  // 其余块的装饰原样保留。主题切换等 refresh 仍整篇重建。
+  // 性能基准：node scripts/bench-docs.mjs 后用 scripts/bench-probe.js 测量，方法与结果见 specs/025-perf-find/checklist.md；
+  // 修改本文件、anchor.js、find.js 后须重测，p95 退化超过 20% 视为缺陷（NFR-2502）。
+  const CONTAINERS = new Set(['Document', 'Blockquote', 'BulletList', 'OrderedList', 'ListItem']);
+  const BLOCKS = new Set(['FrontMatter', 'MathBlock', 'FencedCode', 'Table']);
+  const isToc = (doc, n) => n.name === 'Paragraph' && n.to - n.from === 5 && /^\[toc\]$/i.test(doc.sliceString(n.from, n.to));
+
+  /** 与 [from, to] 相交的块，按位置顺序 */
+  function eachBlock(state, tree, from, to, fn) {
     const { doc } = state;
-    const { selection } = state;
-    const matches = Finder.ranges(state);
-    const out = [];
-    const theme = mermaidTheme();
-    let headings = null;
-
-    const showBlock = (node, kind, source, caretOffset) => {
-      const from = doc.lineAt(node.from).from;
-      const to = doc.lineAt(node.to).to;
-      const active = touches(selection, from, to);
-      const widget = new BlockWidget(kind, source, theme, caretOffset, active);
-      if (active) out.push(Decoration.widget({ widget, block: true, side: 1 }).range(to));
-      else out.push(Decoration.replace({ widget, block: true }).range(from, to));
-    };
-
     tree.iterate({
+      from,
+      to,
       enter(n) {
-        if (['Document', 'Blockquote', 'BulletList', 'OrderedList', 'ListItem'].includes(n.name)) return true;
-        if (n.name === 'FrontMatter') {
-          // 光标、选区或查找的当前匹配在区段内时展开，否则收起（US1-2、spec 边界情况）
-          if (!frontMatterOpen(state, n.to, matches)) {
-            const text = doc.sliceString(n.from, n.to);
-            const fm = TextUtils.frontMatter(text);
-            const caret = Math.min(text.indexOf('\n') + 1, text.length);
-            out.push(Decoration.replace({ widget: new FrontMatterWidget(fm ? fm.keys : 0, caret), block: true }).range(n.from, n.to));
-          }
-        } else if (n.name === 'MathBlock') {
-          const text = doc.sliceString(n.from, n.to);
-          const source = text.replace(/^\$\$\s*/, '').replace(/\s*\$\$\s*$/, '');
-          showBlock(n, 'math', source, text.startsWith('$$\n') ? 3 : 2);
-        } else if (n.name === 'FencedCode') {
-          const node = n.node;
-          const first = doc.lineAt(n.from);
-          const info = node.getChild('CodeInfo');
-          const code = node.getChild('CodeText');
-          const lang = info ? doc.sliceString(info.from, info.to).trim().toLowerCase() : '';
-          if (lang === 'mermaid' && code) {
-            showBlock(n, 'mermaid', doc.sliceString(code.from, code.to), first.length + 1);
-          } else if (code && !touches(selection, n.from, n.to)) {
-            out.push(HIDDEN_LINE.range(first.from));
-            const closing = node.lastChild;
-            if (closing.name === 'CodeMark' && closing.from !== node.firstChild.from) {
-              out.push(HIDDEN_LINE.range(doc.lineAt(closing.from).from));
-            }
-          }
-        } else if (n.name === 'Table') {
-          const from = doc.lineAt(n.from).from;
-          const to = doc.lineAt(n.to).to;
-          const model = tableModel(state, n.node);
-          const cells = model.rows.flat();
-          const found = matchesIn(matches, from, to);
-          for (const c of cells) {
-            const base = c.from === undefined ? 0 : Finder.toVisible(state, c.from);
-            c.marks =
-              c.from === undefined
-                ? []
-                : found
-                    .filter((m) => c.from <= m.from && m.to <= c.to)
-                    .map((m) => ({ from: m.vFrom - base, to: m.vTo - base, current: !!m.current }));
-          }
-          if (model.rows.length && model.rows[0].length) {
-            out.push(Decoration.replace({ widget: new TableWidget(doc.sliceString(from, to), model), block: true }).range(from, to));
-          }
-        } else if (n.name === 'Paragraph' && /^\[toc\]$/i.test(doc.sliceString(n.from, n.to)) && !touches(selection, n.from, n.to)) {
-          out.push(Decoration.replace({ widget: new TocWidget((headings ??= headingsOf(state, tree))), block: true }).range(n.from, n.to));
-        }
+        if (CONTAINERS.has(n.name)) return true;
+        if (BLOCKS.has(n.name) || isToc(doc, n)) fn(n);
         return false;
       },
     });
-    return Decoration.set(out, true);
+  }
+
+  /** 从 from 起按位置依次把块（含 from 处所在的块）交给 fn，fn 返回 false 时停止；用游标，可提前结束 */
+  function scanBlocks(state, tree, from, fn) {
+    const { doc } = state;
+    const c = tree.cursor();
+    c.moveTo(from, 1);
+    while (!CONTAINERS.has(c.name) && c.parent());
+    let ok = c.childAfter(from - 1) || c.next(false);
+    while (ok) {
+      if (c.to < from) ok = c.next(false);
+      else if (CONTAINERS.has(c.name)) ok = c.next(true);
+      else {
+        if ((BLOCKS.has(c.name) || isToc(doc, c)) && fn(c) === false) return;
+        ok = c.next(false);
+      }
+    }
+  }
+
+  function blockContext(state, tree) {
+    const ctx = {
+      state,
+      doc: state.doc,
+      selection: state.selection,
+      matches: Finder.ranges(state),
+      theme: mermaidTheme(),
+      _headings: null,
+      get headings() {
+        return (this._headings ??= headingsOf(state, tree));
+      },
+    };
+    return ctx;
+  }
+
+  /** 一个块的装饰（规则与 0.13.2 的整篇重建相同），追加到 out */
+  function blockDeco(n, ctx, out) {
+    const { state, doc, selection, matches } = ctx;
+    const showBlock = (kind, source, caretOffset) => {
+      const from = doc.lineAt(n.from).from;
+      const to = doc.lineAt(n.to).to;
+      const active = touches(selection, from, to);
+      const widget = new BlockWidget(kind, source, ctx.theme, caretOffset, active);
+      if (active) out.push(Decoration.widget({ widget, block: true, side: 1 }).range(to));
+      else out.push(Decoration.replace({ widget, block: true }).range(from, to));
+    };
+    if (n.name === 'FrontMatter') {
+      // 光标、选区或查找的当前匹配在区段内时展开，否则收起（US1-2、spec 边界情况）
+      if (!frontMatterOpen(state, n.to, matches)) {
+        const text = doc.sliceString(n.from, n.to);
+        const fm = TextUtils.frontMatter(text);
+        const caret = Math.min(text.indexOf('\n') + 1, text.length);
+        out.push(Decoration.replace({ widget: new FrontMatterWidget(fm ? fm.keys : 0, caret), block: true }).range(n.from, n.to));
+      }
+    } else if (n.name === 'MathBlock') {
+      const text = doc.sliceString(n.from, n.to);
+      const source = text.replace(/^\$\$\s*/, '').replace(/\s*\$\$\s*$/, '');
+      showBlock('math', source, text.startsWith('$$\n') ? 3 : 2);
+    } else if (n.name === 'FencedCode') {
+      const node = n.node;
+      const first = doc.lineAt(n.from);
+      const info = node.getChild('CodeInfo');
+      const code = node.getChild('CodeText');
+      const lang = info ? doc.sliceString(info.from, info.to).trim().toLowerCase() : '';
+      if (lang === 'mermaid' && code) {
+        showBlock('mermaid', doc.sliceString(code.from, code.to), first.length + 1);
+      } else if (code && !touches(selection, n.from, n.to)) {
+        out.push(HIDDEN_LINE.range(first.from));
+        const closing = node.lastChild;
+        if (closing.name === 'CodeMark' && closing.from !== node.firstChild.from) {
+          out.push(HIDDEN_LINE.range(doc.lineAt(closing.from).from));
+        }
+      }
+    } else if (n.name === 'Table') {
+      const from = doc.lineAt(n.from).from;
+      const to = doc.lineAt(n.to).to;
+      const model = tableModel(state, n.node);
+      const cells = model.rows.flat();
+      const found = matchesIn(matches, from, to);
+      for (const c of cells) {
+        const base = c.from === undefined ? 0 : Finder.toVisible(state, c.from);
+        c.marks =
+          c.from === undefined
+            ? []
+            : found
+                .filter((m) => c.from <= m.from && m.to <= c.to)
+                .map((m) => ({ from: m.vFrom - base, to: m.vTo - base, current: !!m.current }));
+      }
+      if (model.rows.length && model.rows[0].length) {
+        out.push(Decoration.replace({ widget: new TableWidget(doc.sliceString(from, to), model), block: true }).range(from, to));
+      }
+    } else if (isToc(doc, n) && !touches(selection, n.from, n.to)) {
+      out.push(Decoration.replace({ widget: new TocWidget(ctx.headings), block: true }).range(n.from, n.to));
+    }
+  }
+
+  const entryOf = (doc, n) => ({ from: n.from, to: n.to, name: n.name === 'Paragraph' ? 'Toc' : n.name });
+
+  /** 整篇重建：初始、refresh 与对拍用 */
+  function rebuildAll(state) {
+    const tree = syntaxTree(state);
+    const ctx = blockContext(state, tree);
+    const out = [];
+    const entries = [];
+    eachBlock(state, tree, 0, state.doc.length, (n) => {
+      entries.push(entryOf(state.doc, n));
+      blockDeco(n, ctx, out);
+    });
+    return { deco: Decoration.set(out, true), entries, stale: [] };
+  }
+
+  /** 只映射不重算（输入法组合、拖选中）：涉及的区间记为待重算，下一次正常更新时补上 */
+  function mapOnly(value, tr) {
+    const { changes } = tr;
+    const stale = value.stale.map((r) => ({ from: changes.mapPos(r.from, 1), to: changes.mapPos(r.to, -1) }));
+    changes.iterChangedRanges((_fA, _tA, fB, tB) => stale.push({ from: fB, to: tB }));
+    for (const r of tr.startState.selection.ranges) stale.push({ from: changes.mapPos(r.from, -1), to: changes.mapPos(r.to, 1) });
+    for (const r of tr.state.selection.ranges) stale.push({ from: r.from, to: r.to });
+    return { deco: value.deco.map(changes), entries: BlockCache.mapEntries(value.entries, (p, a) => changes.mapPos(p, a)), stale };
+  }
+
+  function incremental(value, tr, treeChanged, findChanged) {
+    const { state, changes } = tr;
+    const { doc } = state;
+    const tree = syntaxTree(state);
+    const clamp = (p) => Math.max(0, Math.min(p, doc.length));
+    const lines = (from, to) => ({ from: doc.lineAt(clamp(Math.min(from, to))).from, to: doc.lineAt(clamp(Math.max(from, to))).to });
+    const dirty = [];
+    let { deco, entries } = value;
+    if (tr.docChanged) {
+      deco = deco.map(changes);
+      entries = BlockCache.mapEntries(entries, (p, a) => changes.mapPos(p, a));
+      changes.iterChangedRanges((_fA, _tA, fB, tB) => dirty.push(lines(fB, tB)));
+    }
+    for (const r of value.stale) dirty.push(lines(changes.mapPos(r.from, 1), changes.mapPos(r.to, -1)));
+    let next = entries;
+    if (tr.docChanged) {
+      // 从修改处的上一行（以及它之前的一个块）起扫描，到边界重新一致为止
+      let first = doc.length;
+      let last = 0;
+      changes.iterChangedRanges((_fA, _tA, fB, tB) => {
+        first = Math.min(first, fB);
+        last = Math.max(last, tB);
+      });
+      const line = doc.lineAt(first);
+      let start = line.number > 1 ? doc.line(line.number - 1).from : 0;
+      const prev = entries.findLast((e) => e.to < start);
+      if (prev) start = prev.from;
+      const scanned = BlockCache.rescan(entries, start, doc.lineAt(last).to, (cb) =>
+        scanBlocks(state, tree, start, (n) => cb(entryOf(doc, n))),
+      );
+      next = scanned.entries;
+      for (const r of scanned.dirty) dirty.push(lines(r.from, r.to));
+    } else if (treeChanged) {
+      // 后台解析推进（不在输入路径上）：全篇对照
+      next = [];
+      eachBlock(state, tree, 0, doc.length, (n) => next.push(entryOf(doc, n)));
+      for (const r of BlockCache.diffEntries(entries, next)) dirty.push(lines(r.from, r.to));
+    }
+    // 目录依赖全文标题
+    if (tr.docChanged || treeChanged) for (const e of next) if (e.name === 'Toc') dirty.push(lines(e.from, e.to));
+    if (tr.selection || tr.docChanged) {
+      for (const r of tr.startState.selection.ranges) dirty.push(lines(changes.mapPos(r.from, -1), changes.mapPos(r.to, 1)));
+      for (const r of state.selection.ranges) dirty.push(lines(r.from, r.to));
+    }
+    if (findChanged) {
+      const before = Finder.ranges(tr.startState).map((m) => ({ ...m, from: changes.mapPos(m.from, 1), to: changes.mapPos(m.to, -1) }));
+      for (const r of BlockCache.diffMatches(before, Finder.ranges(state))) dirty.push(lines(r.from, r.to));
+    }
+    if (!dirty.length) return { deco, entries: next, stale: [] };
+
+    const ranges = BlockCache.closeRanges(dirty, (r) => {
+      const ext = [];
+      eachBlock(state, tree, r.from, r.to, (n) => ext.push(lines(n.from, n.to)));
+      deco.between(r.from, r.to, (f, t) => {
+        ext.push(lines(f, t));
+      });
+      return ext;
+    });
+    const ctx = blockContext(state, tree);
+    const add = [];
+    const seen = new Set();
+    for (const r of ranges) {
+      eachBlock(state, tree, r.from, r.to, (n) => {
+        if (seen.has(n.from)) return;
+        seen.add(n.from);
+        blockDeco(n, ctx, add);
+      });
+      deco = deco.update({ filter: (f, t) => !(f <= r.to && t >= r.from), filterFrom: r.from, filterTo: r.to });
+    }
+    if (add.length) deco = deco.update({ add, sort: true });
+    return { deco, entries: next, stale: [] };
+  }
+
+  // ---- 对拍（开发用，默认关闭）：控制台执行 LivePreview.verifyIncremental = true 后，每次增量更新再整篇重建并比较
+  const verify = { enabled: false, checks: 0, mismatches: 0, last: null };
+
+  function decoList(set) {
+    const out = [];
+    for (const it = set.iter(); it.value; it.next()) out.push({ from: it.from, to: it.to, value: it.value });
+    return out;
+  }
+
+  function sameDecorations(a, b) {
+    const x = decoList(a);
+    const y = decoList(b);
+    if (x.length !== y.length) return `数量不同：增量 ${x.length}，整篇 ${y.length}`;
+    for (let i = 0; i < x.length; i++) {
+      const p = x[i];
+      const q = y[i];
+      const wp = p.value.spec.widget;
+      const wq = q.value.spec.widget;
+      const same =
+        p.from === q.from &&
+        p.to === q.to &&
+        p.value.startSide === q.value.startSide &&
+        p.value.endSide === q.value.endSide &&
+        (wp ? !!wq && wp.constructor === wq.constructor && wp.eq(wq) && wq.eq(wp) : p.value === q.value);
+      if (!same)
+        return `第 ${i} 项不同：增量 ${p.from}-${p.to} ${wp?.constructor.name || p.value.spec.class}，整篇 ${q.from}-${q.to} ${wq?.constructor.name || q.value.spec.class}`;
+    }
+    return null;
   }
 
   const blocks = StateField.define({
-    create: buildBlocks,
-    update(deco, tr) {
-      const refreshed = tr.effects.some((e) => e.is(refresh));
-      if (tr.isUserEvent('input.type.compose') || (dragging && !tr.docChanged && !refreshed)) return deco.map(tr.changes);
-      if (tr.docChanged || refreshed || tr.selection || Finder.changed(tr) || syntaxTree(tr.state) !== syntaxTree(tr.startState))
-        return buildBlocks(tr.state);
-      return deco;
+    create: rebuildAll,
+    update(value, tr) {
+      if (tr.effects.some((e) => e.is(refresh))) return rebuildAll(tr.state);
+      if (tr.isUserEvent('input.type.compose') || (dragging && !tr.docChanged)) return mapOnly(value, tr);
+      const treeChanged = syntaxTree(tr.state) !== syntaxTree(tr.startState);
+      const findBefore = Finder.ranges(tr.startState);
+      const findAfter = Finder.ranges(tr.state);
+      const findChanged = findBefore !== findAfter && (findBefore.length > 0 || findAfter.length > 0);
+      if (!tr.docChanged && !tr.selection && !treeChanged && !findChanged && !value.stale.length) return value;
+      const next = incremental(value, tr, treeChanged, findChanged);
+      if (verify.enabled) {
+        verify.checks++;
+        const diff = sameDecorations(next.deco, rebuildAll(tr.state).deco);
+        if (diff) {
+          verify.mismatches++;
+          verify.last = diff;
+          console.error(`[verifyIncremental] ${diff}`);
+        }
+      }
+      return next;
     },
-    provide: (f) => EditorView.decorations.from(f),
+    provide: (f) => EditorView.decorations.from(f, (v) => v.deco),
   });
 
   // ---------------------------------------------------------------- 行内装饰（ViewPlugin）
@@ -1007,7 +1189,7 @@
       if (!range.empty) return false;
       const dest = view.moveVertically(range, forward).head;
       let target = null;
-      view.state.field(blocks).between(Math.min(range.head, dest), Math.max(range.head, dest), (from, to, deco) => {
+      view.state.field(blocks).deco.between(Math.min(range.head, dest), Math.max(range.head, dest), (from, to, deco) => {
         const widget = deco.spec.widget;
         if (
           from === to ||
@@ -1218,7 +1400,7 @@
   /** pos 是否落在被替换显示的块上（含两端，看不到） */
   function isHidden(state, pos) {
     let hidden = false;
-    state.field(blocks).between(pos, pos, (from, to) => {
+    state.field(blocks).deco.between(pos, pos, (from, to) => {
       if (from < to) hidden = true;
     });
     return hidden;
@@ -1232,6 +1414,13 @@
     jumpTo,
     isHidden,
     clearJump: () => (jump = null),
+    get verifyIncremental() {
+      return verify.enabled;
+    },
+    set verifyIncremental(value) {
+      verify.enabled = !!value;
+    },
+    verifyStats: () => ({ checks: verify.checks, mismatches: verify.mismatches, last: verify.last }),
     isDragging: () => dragging,
     setDragging(value) {
       dragging = value;
