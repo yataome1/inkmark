@@ -35,7 +35,7 @@
 | `src/html-to-md.js` | 新增 | `HtmlToMd.convert(html, { parseHtml, tableUtils }) → { kind: 'markdown' \| 'plain' \| 'too-large', markdown, images }`；纯函数，Node 中可注入解析器测试 |
 | `src/paste-table.js` | 修改 | 拆出 `gridFromTable(tableEl, hiddenClasses)` 和 `hiddenClassesFromDoc` 并导出，供 `html-to-md.js` 复用；`fromHtml` 行为不变 |
 | `src/rich-copy.js` | 新增 | `RichCopy.inlineStyles(doc)`：按样式表内联、替换 hljs class；`RichCopy.build(markdown, deps) → { html, text, skipped }`：渲染、栅格化、图片嵌入的编排 |
-| `src/render.js` | 修改 | 导出 `katexCss()`，返回已加载的 KaTeX 样式文本，字体已改写为 `data:`，首次调用时读取 `vendor/katex`，结果缓存 |
+| `src/export.js` | 修改 | 导出已有的 `katexCss()`（字体已改写为 `data:`），结果缓存，供 `rich-copy.js` 复用 |
 | `src/editor.js` | 修改 | `paste` 处理器在 `tryPasteHtmlTable` 之后接入 `tryPasteRich`；新增 `copySource()`，返回选区或整篇（去掉 Front Matter）的 Markdown |
 | `src/edit-menu.js` | 修改 | 右键菜单“复制为富文本”；Windows 上右键粘贴读到的 html 走同一入口 |
 | `src/app.js` | 修改 | `KEYMAP` 新增 `'Mod+Shift+C': ['copy-rich']`；`COMMANDS['copy-rich']`；粘贴图片保存回调扩展为批量 |
@@ -49,7 +49,9 @@
 | `resources/samples/使用指南.md` | 修改 | 新增“粘贴与复制”一节；“数据与隐私”补充图片会进入剪贴板（FR-2608） |
 | `test/html-to-md.test.js` | 新增 | 见“测试” |
 | `test/rich-copy.test.js` | 新增 | 样式内联、hljs 颜色映射、图片上限判定 |
+| `src/commands.js` | 修改 | 命令目录（specs/024）登记“复制为富文本”，`test/commands.test.js` 检查与 `menu.rs` 一致 |
 | `test/shortcuts.test.js`、`test/edit-menu.test.js` | 修改 | 新菜单项与快捷键一致性 |
+| `test/fixtures/clipboard/`、`.prettierignore` | 新增 / 修改 | 剪贴板样本原样保存，不经 Prettier 格式化 |
 
 ## 设计要点
 
@@ -108,7 +110,10 @@ html 存在 → HtmlToMd.convert
 | `http:`、`https:` | `![alt](原地址)`，不下载 |
 | `data:image/(png\|jpeg\|gif\|webp\|bmp);base64,…` | 解码后调用现有的 `save_image(name, bytes)` 保存到图片文件夹 |
 | `file:///…`（Word for Windows 的 `msohtmlclip`、WPS 的临时文件） | 新命令 `save_clip_image(path)`：规范化路径后必须位于 `std::env::temp_dir()` 之下，且扩展名为图片，否则拒绝。拒绝的理由：网页可在剪贴板 HTML 中放入任意 `file://` 地址，若不加限制，就可以把本机任意图片复制进图片文件夹 |
-| `blob:`、`webkit-fake-url:`、`cid:` 等 | 若剪贴板 `files` 中有图片，按出现顺序逐一对应（R3 确认 WebKit 的行为）；否则跳过 |
+| 无 `src`（macOS：WebKit 会移除跨应用粘贴中 `file://` 图片的地址，research R3） | 计为无法读取，跳过并计数 |
+| `blob:`、`webkit-fake-url:`、`cid:` 等 | R3 未在本机出现：计为无法读取，跳过并计数 |
+
+只有图片、没有文字的 HTML，且剪贴板 `files` 中有图片时（浏览器“复制图片”），交给现有的粘贴图片流程（specs/011），与改动前一致。
 
 转换器先输出占位符 `\u0000IMG{n}\u0000`，同时返回 `images[]`。`editor.js` 先 `preventDefault`，再用 `Promise.allSettled` 保存全部图片（与现有粘贴图片保持一致的命名规则），然后替换占位符：失败的图片整行删去，其余替换为完整路径。替换完成后，**把从粘贴开始时选区起经过的变更映射到当前位置**，用一次 `isolated(view, dispatch)` 插入，保证一步撤销（FR-2604）。保存期间若文档切换了标签，放弃插入，并在状态栏提示“粘贴已取消”。有失败的图片时提示一次“N 张图片无法读取，已跳过”。
 
@@ -121,7 +126,7 @@ Render.renderDocument(md)        现有导出流程：已清洗，Mermaid 为 SV
 ↓ localizeImages                 现有：解析本地图片的实际路径
 RichCopy.build:
   ① 公式 .katex / .katex-display → PNG（R1）
-  ② Mermaid <svg> → ImageMenu.toPng，2 倍分辨率，白底（复用 specs/015 的“复制图表为图片”）
+  ② Mermaid <svg>（导出流程已渲染，浅色）→ rasterizeSvg，2 倍分辨率，白底（research R1）
   ③ 本地 <img> → api.readImage → data:；单张 > 10MB 或累计 > 30MB 时保留 file 地址并计数
   ④ inlineStyles：按 STYLE 表给 h1–h6、p、a、blockquote、ul、ol、li、table、th、td、pre、code、hr、img 写 style；
      hljs-* class → 颜色（来自 github.min.css，构建时不解析，手工转写约 20 个 token 色）；删去全部 class
@@ -133,7 +138,7 @@ api.clipboardWriteRich(html, md)   一次性写入 HTML 与纯文本两种格式
 
 - **为什么由 Rust 写剪贴板，而不用 `navigator.clipboard.write`**：从原生菜单触发时，前端没有用户手势，WebKit 会拒绝写入。即使从快捷键触发，栅格化 20 个公式也可能超过 WebKit 允许的手势时限。由 Rust 写入，不受这两点限制，两个平台的行为也一致。现有的 `copy_image_file` 已采用同样做法。
 - **样式值**：取自设计系统浅色主题的变量值，构建时写成常量，不读取运行时 CSS，也就不受深色主题影响（US2-7）。字体栈为系统中文字体，代码块使用等宽字体。
-- **公式栅格化（R1）**：把 KaTeX 的 HTML 和 `katexCss()`（字体已转为 `data:`）放进 `<svg><foreignObject>`，转为图片，再画到 canvas，导出 2 倍分辨率的 PNG。`img` 设置 `width`、`height` 为显示尺寸，`alt` 为 LaTeX 源码。行内公式加 `vertical-align` 与基线对齐。单个公式失败时保留 `<code>源码</code>`，不中断复制（边界情况）。
+- **公式栅格化（R1）**：把 KaTeX 的 HTML 和 `katexCss()`（字体已转为 `data:`）放进 `<svg><foreignObject>`，以 `data:` 地址（`blob:` 地址会污染画布，research R1）转为图片，再画到 canvas，导出 2 倍分辨率的 PNG。测量时容器不折行（`white-space: nowrap`）。`img` 设置 `width`、`height` 为显示尺寸，`alt` 为 LaTeX 源码。行内公式加 `vertical-align` 与基线对齐。单个公式失败时保留 `<code>源码</code>`，不中断复制（边界情况）。
 - **性能（NFR-2601）**：公式与图表在 `Promise.all` 中并发栅格化，并发上限为 4；整个过程是异步的，不阻塞输入。执行期间状态栏显示“正在复制…”。
 
 ### 5. 快捷键核实（US2-1）
@@ -143,7 +148,7 @@ api.clipboardWriteRich(html, md)   一次性写入 HTML 与纯文本两种格式
 | `Ctrl+Shift+C`（Windows） | `KEYMAP` 无（含 024、025 分支）；WebView2 的 DevTools 检查快捷键只在开发构建启用；搜狗 / 微软拼音默认无此组合 | 可用 |
 | `⇧⌘C`（macOS） | `KEYMAP` 与 `MAC_KEYS` 均无；在 WKWebView 中无系统含义（Safari 的“显示颜色”只是应用菜单，Inkmark 没有） | 可用 |
 
-最终采用 `Mod+Shift+C`，`menu.rs` 显示为 `Shift+Mod+C`，并登记在 `shortcuts.js` 和 `platform-keys.js` 中。
+最终采用 `Mod+Shift+C`，`menu.rs` 显示为 `Shift+Mod+C`，并登记在 `shortcuts.js` 与命令目录 `commands.js`（specs/024）中。`platform-keys.js` 的 macOS 例外表无需新增（`⇧⌘C` 两平台写法一致）。合并 024 后复核：`KEYMAP` 中无 `Mod+Shift+C`；025（PR #13）新增的是 `Alt+C/W/R` 与 `Mod+Alt+Enter`，不冲突。
 
 ### 6. 右键菜单与只读
 
