@@ -151,15 +151,16 @@
     view.dispatch({ changes: { from: p, to: p + 3 } });
     await settle(10);
     // 2. 查找、跳转、文档修改后匹配清空、关闭
-    root.Finder.search(view, 'section', true);
+    const q1 = { text: 'outline', caseSensitive: false, wholeWord: false, regex: false };
+    await root.Finder.search(view, q1, true);
     await settle();
     for (let i = 0; i < 5; i++) {
-      root.Finder.step(view, true, true);
+      await root.Finder.step(view, true, q1, true);
       await frame();
     }
     const stops = blockStops(view.state);
     if (stops.length) await type(stops[1], 'x');
-    root.Finder.refresh(view, 'section', true);
+    await root.Finder.refresh(view, q1, true);
     await settle();
     root.Finder.clear(view);
     // 3. 撤销、重做
@@ -181,7 +182,7 @@
       view.dispatch({ selection: { anchor: view.state.doc.line(n).from } });
       await frame();
     }
-    root.Finder.search(view, '示例', true);
+    await root.Finder.search(view, { text: '示例', caseSensitive: false, wholeWord: false, regex: false }, true);
     await settle();
     root.Finder.clear(view);
     let q = await type(view.state.doc.line(8).to, ' 改');

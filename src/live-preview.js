@@ -782,6 +782,39 @@
     }
   }
 
+  /**
+   * 增量重扫的起点。修改会改变它上方紧邻段落的解析：GFM 表格分隔行把上一行变成表头并结束其上的段落
+   * （使普通的“[toc]”行成为目录块），setext 标题下划线把整段变成标题。因此从修改前一行所在块、
+   * 以及与它之间没有空行的前一个块开始；再往前隔着空行的块不受影响。跨过修改处的旧块（Front Matter、
+   * 围栏等）结束行变化时整块重新解释，也从它的开头开始。
+   */
+  function rescanStart(state, tree, entries, pos) {
+    const { doc } = state;
+    const line = doc.lineAt(pos);
+    let start = line.number > 1 ? doc.line(line.number - 1).from : 0;
+    let node = tree.resolveInner(start, 1);
+    while (node.parent && !CONTAINERS.has(node.parent.name)) node = node.parent;
+    if (!CONTAINERS.has(node.name)) {
+      start = Math.min(start, node.from);
+      const prev = node.prevSibling;
+      if (prev && doc.lineAt(prev.to).number + 1 >= doc.lineAt(node.from).number) start = Math.min(start, prev.from);
+    }
+    // 旧条目中起点之前（或跨过起点）的最后一个也一起重扫：rescan 从已知条目开始对照；跨过起点的块
+    // （如 Front Matter 的结束行被删）整块可能解释为别的结构（不用 findLast：Safari 15.4 才支持）
+    for (let i = entries.length - 1; i >= 0; i--) {
+      if (entries[i].from < start) {
+        start = entries[i].from;
+        break;
+      }
+    }
+    // Front Matter 的判定会读到 lezer 不知道的后文（syntax.parseBlock），复用旧树时它可能在远处修改后才出现或消失
+    const top = tree.topNode.firstChild;
+    const fmNow = top && top.name === 'FrontMatter' ? `${top.from}-${top.to}` : '';
+    const fmBefore = entries.length && entries[0].name === 'FrontMatter' ? `${entries[0].from}-${entries[0].to}` : '';
+    if (fmNow !== fmBefore) return 0;
+    return doc.lineAt(start).from;
+  }
+
   const entryOf = (doc, n) => ({ from: n.from, to: n.to, name: n.name === 'Paragraph' ? 'Toc' : n.name });
 
   /** 整篇重建：初始、refresh 与对拍用 */
@@ -823,17 +856,14 @@
     for (const r of value.stale) dirty.push(lines(changes.mapPos(r.from, 1), changes.mapPos(r.to, -1)));
     let next = entries;
     if (tr.docChanged) {
-      // 从修改处的上一行（以及它之前的一个块）起扫描，到边界重新一致为止
+      // 从修改处上方可能受影响的块（rescanStart）起扫描，到边界重新一致为止
       let first = doc.length;
       let last = 0;
       changes.iterChangedRanges((_fA, _tA, fB, tB) => {
         first = Math.min(first, fB);
         last = Math.max(last, tB);
       });
-      const line = doc.lineAt(first);
-      let start = line.number > 1 ? doc.line(line.number - 1).from : 0;
-      const prev = entries.findLast((e) => e.to < start);
-      if (prev) start = prev.from;
+      const start = rescanStart(state, tree, entries, first);
       const scanned = BlockCache.rescan(entries, start, doc.lineAt(last).to, (cb) =>
         scanBlocks(state, tree, start, (n) => cb(entryOf(doc, n))),
       );
@@ -889,6 +919,11 @@
     return out;
   }
 
+  function sameEntries(a, b) {
+    const key = (list) => list.map((e) => `${e.name}@${e.from}-${e.to}`).join(' ');
+    return key(a) === key(b) ? null : `块条目不同：增量 ${key(a).slice(0, 200)}，整篇 ${key(b).slice(0, 200)}`;
+  }
+
   function sameDecorations(a, b) {
     const x = decoList(a);
     const y = decoList(b);
@@ -923,7 +958,8 @@
       const next = incremental(value, tr, treeChanged, findChanged);
       if (verify.enabled) {
         verify.checks++;
-        const diff = sameDecorations(next.deco, rebuildAll(tr.state).deco);
+        const full = rebuildAll(tr.state);
+        const diff = sameEntries(next.entries, full.entries) || sameDecorations(next.deco, full.deco);
         if (diff) {
           verify.mismatches++;
           verify.last = diff;
@@ -1422,6 +1458,7 @@
       verify.enabled = !!value;
     },
     verifyStats: () => ({ checks: verify.checks, mismatches: verify.mismatches, last: verify.last }),
+    blocks, // 块级装饰的 StateField，供 test/live-preview-incremental.test.js 不经视图对拍
     isDragging: () => dragging,
     setDragging(value) {
       dragging = value;
