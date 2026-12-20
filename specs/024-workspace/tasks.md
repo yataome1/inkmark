@@ -32,8 +32,8 @@
 
 ## 阶段 5：文档
 
-- [ ] T2416 修改 `resources/samples/使用指南.md`：新增“工作区”一节（FR-2408）
-- [ ] T2417 修改 `CHANGELOG.md` 的 `[Unreleased]`
+- [x] T2416 修改 `resources/samples/使用指南.md`：新增“工作区”一节（FR-2408）
+- [x] T2417 修改 `CHANGELOG.md` 的 `[Unreleased]`
 
 ## 阶段 6：验证
 
