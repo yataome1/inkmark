@@ -13,7 +13,7 @@ pub struct Settings {
 }
 
 fn defaults() -> Value {
-    json!({ "theme": "system", "recent": [], "sidebar": { "visible": true, "tab": "outline", "width": 260 }, "folder": null, "favorites": [], "tabs": { "paths": [], "active": 0 }, "restoreTabs": true, "imageFolder": null, "zoom": 1 })
+    json!({ "theme": "system", "recent": [], "sidebar": { "visible": true, "tab": "outline", "width": 260 }, "folder": null, "favorites": [], "tabs": { "paths": [], "active": 0 }, "restoreTabs": true, "imageFolder": null, "zoom": 1, "paletteRecent": [] })
 }
 
 impl Settings {

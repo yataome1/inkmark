@@ -16,6 +16,7 @@
           <button data-tab="files">文件</button>
           <button data-tab="favorites">收藏</button>
           <button data-tab="outline">大纲</button>
+          <button data-tab="search">搜索</button>
         </nav>
         <section id="pane-files" class="pane">
           <div id="folder-name" class="folder-name" hidden><span class="name"></span><button class="star" aria-label="收藏"></button></div>
@@ -27,6 +28,25 @@
         </section>
         <section id="pane-outline" class="pane">
           <ul id="outline" class="outline"></ul>
+        </section>
+        <section id="pane-search" class="pane">
+          <div class="search-body">
+            <div class="search-box">
+              <input class="search-input" type="text" placeholder="在文件夹中搜索" spellcheck="false" />
+              <button class="search-toggle" data-opt="caseSensitive" title="区分大小写" aria-label="区分大小写" aria-pressed="false">
+                Aa
+              </button>
+              <button class="search-toggle" data-opt="wholeWord" title="全词匹配" aria-label="全词匹配" aria-pressed="false">ab</button>
+              <button class="search-toggle" data-opt="regex" title="正则表达式" aria-label="正则表达式" aria-pressed="false">.*</button>
+            </div>
+            <div class="search-error" hidden></div>
+            <div class="search-status"></div>
+            <ul class="search-results tree"></ul>
+          </div>
+          <div class="search-no-folder" hidden>
+            <p>先打开文件夹，再在其中搜索。</p>
+            <button class="search-open-folder link-button">打开文件夹…</button>
+          </div>
         </section>
       </aside>
       <div
@@ -48,6 +68,7 @@
           <button id="replace-all">全部替换</button>
           <button id="find-close" title="关闭 (Esc)">✕</button>
         </div>
+        <div id="palette" hidden></div>
         <div id="external-bar" role="status" hidden></div>
         <div id="editor"></div>
         <div id="start-page" hidden></div>
@@ -84,10 +105,17 @@
     <script src="contextmenu.js"></script>
     <script src="resizer.js"></script>
     <script src="favorites.js"></script>
+    <script src="file-tree-ops.js"></script>
     <script src="tab-utils.js"></script>
     <script src="tabs.js"></script>
     <script src="start-page.js"></script>
     <script src="shortcuts.js"></script>
+    <script src="pinyin-initials.js"></script>
+    <script src="fuzzy.js"></script>
+    <script src="commands.js"></script>
+    <script src="palette.js"></script>
+    <script src="search-query.js"></script>
+    <script src="workspace-search.js"></script>
     <script src="about.js"></script>
     <script src="image-folder.js"></script>
     <script src="default-editor.js"></script>
