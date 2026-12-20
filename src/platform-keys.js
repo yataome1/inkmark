@@ -7,28 +7,11 @@
   const ORDER = ['Ctrl', 'Alt', 'Shift', 'Mod'];
 
   /**
-   * macOS 上与系统快捷键冲突或不合习惯的项（键为规范写法）。
-   * 必须与 src-tauri/src/menu.rs 的 MAC_KEYS 一致（test/shortcuts.test.js 检查）。
+   * macOS 上与系统快捷键冲突或不合习惯的项（键为规范写法），取自命令登记表各记录的 `mac` 字段（specs/027），
+   * 启动时由 Registry.load 经 setMac 填入。填入之前 forOs、label 拿不到例外，
+   * 因此按键与快捷键文字都要在使用时再展开，不得在模块加载或顶层创建时计算。
    */
-  const MAC = {
-    'Mod+H': 'Alt+Mod+F', // ⌘H 为系统“隐藏”
-    'Mod+Y': 'Shift+Mod+Z',
-    'Shift+Mod+1': 'Ctrl+Mod+1', // ⇧⌘3/4/5 为系统截图
-    'Shift+Mod+2': 'Ctrl+Mod+2',
-    'Shift+Mod+3': 'Ctrl+Mod+3',
-    'Shift+Mod+Q': 'Alt+Mod+Q', // ⇧⌘Q 为系统“退出登录”
-    'Shift+Mod+`': 'Ctrl+`', // ⇧⌘` 为系统切换窗口
-    'Alt+Shift+5': 'Ctrl+Shift+`', // ⌥ 加数字在 Mac 上输入特殊字符
-    F1: 'Shift+Mod+/',
-    F11: 'Ctrl+Mod+F', // F11 为系统“显示桌面”
-    F2: 'Enter', // 文件树中重命名：与访达一致（specs/024）
-    Delete: 'Mod+Backspace', // 文件树中删除：与访达“移到废纸篓”一致
-    ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`Alt+${n}`, `Ctrl+${n}`])),
-    // ⌥ 加字母在 Mac 上输入特殊字符（⌥C 为 ç）：查找选项改用 ⌥⌘（specs/025）
-    'Alt+C': 'Alt+Mod+C',
-    'Alt+W': 'Alt+Mod+W',
-    'Alt+R': 'Alt+Mod+R',
-  };
+  let MAC = {};
 
   const SYMBOL = { Equal: '=', Minus: '-', Slash: '/', BracketLeft: '[', BracketRight: ']', Backquote: '`' };
   const MAC_MOD = { Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Mod: '⌘' };
@@ -84,14 +67,17 @@
   const currentOs = () => (typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? 'macos' : 'windows');
 
   const api = {
-    MAC,
+    get MAC() {
+      return MAC;
+    },
+    setMac(table) {
+      MAC = { ...table };
+    },
     canonical,
     forOs,
     eventCombo,
     label,
     currentOs,
-    /** 逻辑快捷键表 → 当前平台的查找表 */
-    keymap: (table, os = currentOs()) => Object.fromEntries(Object.entries(table).map(([k, v]) => [forOs(k, os), v])),
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PlatformKeys = api;

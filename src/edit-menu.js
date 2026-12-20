@@ -1,10 +1,12 @@
 // 右键菜单的统一入口（specs/014）：编辑区、输入框、其他区域选中的文字。
 // 标签、文件树、收藏、表格、图片有各自的菜单并已 preventDefault，这里跳过（FR-1405）。
-/* global ContextMenu, ImageMenu, Render, CellFormat */
+/* global ContextMenu, ImageMenu, Render, CellFormat, Registry */
 'use strict';
 
 (function (root) {
   const sep = '-';
+  /** 菜单项显示的快捷键取自命令登记表（specs/027）；剪切、复制、粘贴、全选为系统项，写字面值 */
+  const keyOf = (id) => Registry.keysOf(id)[0];
   const ALERT_ITEMS = [
     ['note', '注意'],
     ['tip', '提示'],
@@ -25,15 +27,15 @@
         label: '文本格式',
         disabled: readOnly,
         children: [
-          { label: '加粗', shortcut: 'Mod+B', checked: !!activeFormats.bold, command: 'format:bold' },
-          { label: '斜体', shortcut: 'Mod+I', checked: !!activeFormats.italic, command: 'format:italic' },
-          { label: '下划线', shortcut: 'Mod+U', checked: !!activeFormats.underline, command: 'format:underline' },
-          { label: '删除线', shortcut: 'Alt+Shift+5', checked: !!activeFormats.strike, command: 'format:strike' },
+          { label: '加粗', shortcut: keyOf('bold'), checked: !!activeFormats.bold, command: 'format:bold' },
+          { label: '斜体', shortcut: keyOf('italic'), checked: !!activeFormats.italic, command: 'format:italic' },
+          { label: '下划线', shortcut: keyOf('underline'), checked: !!activeFormats.underline, command: 'format:underline' },
+          { label: '删除线', shortcut: keyOf('strike'), checked: !!activeFormats.strike, command: 'format:strike' },
           { label: '高亮', checked: !!activeFormats.highlight, command: 'format:highlight' },
           sep,
-          { label: '行内代码', shortcut: 'Mod+Shift+`', checked: !!activeFormats['inline-code'], command: 'format:inline-code' },
+          { label: '行内代码', shortcut: keyOf('inline-code'), checked: !!activeFormats['inline-code'], command: 'format:inline-code' },
           { label: '行内公式', checked: !!activeFormats.math, command: 'format:math' },
-          { label: '超链接', shortcut: 'Mod+K', command: 'format:link' },
+          { label: '超链接', shortcut: keyOf('link'), command: 'format:link' },
           sep,
           { label: '清除格式', command: 'format:clear-format' },
         ],
@@ -42,38 +44,38 @@
         label: '段落',
         disabled: readOnly,
         children: [
-          ...[1, 2, 3, 4, 5, 6].map((n) => ({ label: `${n} 级标题`, shortcut: `Mod+${n}`, command: `heading:${n}` })),
-          { label: '段落', shortcut: 'Mod+0', command: 'format:paragraph' },
+          ...[1, 2, 3, 4, 5, 6].map((n) => ({ label: `${n} 级标题`, shortcut: keyOf(`heading:${n}`), command: `heading:${n}` })),
+          { label: '段落', shortcut: keyOf('paragraph'), command: 'format:paragraph' },
           sep,
-          { label: '引用', shortcut: 'Mod+Shift+Q', command: 'format:quote' },
-          { label: '有序列表', shortcut: 'Mod+Shift+[', command: 'format:ordered-list' },
-          { label: '无序列表', shortcut: 'Mod+Shift+]', command: 'format:list' },
-          { label: '任务列表', shortcut: 'Mod+Shift+X', command: 'format:check' },
+          { label: '引用', shortcut: keyOf('quote'), command: 'format:quote' },
+          { label: '有序列表', shortcut: keyOf('ordered-list'), command: 'format:ordered-list' },
+          { label: '无序列表', shortcut: keyOf('list'), command: 'format:list' },
+          { label: '任务列表', shortcut: keyOf('check'), command: 'format:check' },
         ],
       },
       {
         label: '插入',
         disabled: readOnly,
         children: [
-          { label: '表格', shortcut: 'Mod+T', command: 'insert-table' },
-          { label: '代码块', shortcut: 'Mod+Shift+K', command: 'format:code-block' },
-          { label: '公式块', shortcut: 'Mod+Shift+M', command: 'format:math-block' },
-          { label: '水平分割线', shortcut: 'Mod+Shift+-', command: 'format:line' },
+          { label: '表格', shortcut: keyOf('table'), command: 'insert-table' },
+          { label: '代码块', shortcut: keyOf('code-block'), command: 'format:code-block' },
+          { label: '公式块', shortcut: keyOf('math-block'), command: 'format:math-block' },
+          { label: '水平分割线', shortcut: keyOf('line'), command: 'format:line' },
           sep,
           // specs/023 FR-2304：右键菜单只支持一级子菜单，提示块类型直接列出
           ...ALERT_ITEMS.map(([type, name]) => ({ label: `提示块：${name}`, command: `alert:${type}` })),
         ],
       },
       sep,
-      { label: '撤销', shortcut: 'Mod+Z', command: 'undo', disabled: readOnly || !canUndo },
-      { label: '重做', shortcut: 'Mod+Y', command: 'redo', disabled: readOnly || !canRedo },
+      { label: '撤销', shortcut: keyOf('undo'), command: 'undo', disabled: readOnly || !canUndo },
+      { label: '重做', shortcut: keyOf('redo'), command: 'redo', disabled: readOnly || !canRedo },
       sep,
       { label: '剪切', shortcut: 'Mod+X', command: 'cut', disabled: readOnly || !hasSelection },
       { label: '复制', shortcut: 'Mod+C', command: 'copy', disabled: !hasSelection },
       // specs/026：没有选区时复制整篇；只读文档也可用
-      { label: '复制为富文本', shortcut: 'Mod+Shift+C', command: 'copy-rich' },
+      { label: '复制为富文本', shortcut: keyOf('copy-rich'), command: 'copy-rich' },
       { label: '粘贴', shortcut: 'Mod+V', command: 'paste', disabled: readOnly },
-      { label: '粘贴为纯文本', shortcut: 'Mod+Shift+V', command: 'paste-plain', disabled: readOnly },
+      { label: '粘贴为纯文本', shortcut: keyOf('paste-plain'), command: 'paste-plain', disabled: readOnly },
       { label: '全选', shortcut: 'Mod+A', command: 'select-all' },
     ];
   }
@@ -81,7 +83,7 @@
   /** 输入框菜单（FR-1404） */
   function inputItems({ hasSelection, readOnly }) {
     return [
-      { label: '撤销', shortcut: 'Mod+Z', command: 'undo', disabled: readOnly },
+      { label: '撤销', shortcut: keyOf('undo'), command: 'undo', disabled: readOnly },
       sep,
       { label: '剪切', shortcut: 'Mod+X', command: 'cut', disabled: readOnly || !hasSelection },
       { label: '复制', shortcut: 'Mod+C', command: 'copy', disabled: !hasSelection },

@@ -49,7 +49,7 @@ specs/<NNN>-<kebab-name>/
 - 离线（宪章 II）：禁止在运行时从网络加载脚本、样式、字体；新增渲染能力必须随包分发。
 - 不丢数据（宪章 IV）：写文件统一走 `fileops::write_atomic`；任何替换当前文档或关闭窗口的操作先调用 `confirmLeave()`。
 - 轻量（宪章 VII）：安装包 ≤ 10MB、免安装版 ≤ 15MB（CI 检查）；新增依赖须在 plan 中说明体积影响。
-- 快捷键：WebView2 有焦点时菜单快捷键不触发，所有快捷键在 `src/app.js` 的 `KEYMAP` 中处理，`menu.rs` 只显示快捷键文字，两处必须一致。
+- 快捷键：快捷键与菜单命令只在 `src/commands.json` 登记（specs/027）：文字、逻辑快捷键、macOS 例外、作用范围、快捷键列表分组都写在一条记录中，按所属菜单的位置插入，不追加在末尾。`menu.rs` 只编排菜单结构并按 id 引用；前端的按键处理、快捷键列表、命令面板由登记表派生。WebView2 有焦点时菜单快捷键不触发，所有全局快捷键仍由前端处理。`npm test` 检查重复按键、冲突的 macOS 例外、未实现的命令和缺少列表显示的快捷键；`cargo test` 按平台检查菜单项与登记表一一对应（菜单引用未登记的 id、登记了 `menu` 却不在该平台菜单中）。
 - CodeMirror、markdown-it、KaTeX、Mermaid、highlight.js 版本锁定为精确版本；升级须重新执行 `checklist.md` 全部场景。
 - 用户可见文本使用简体中文；代码注释中文或英文均可，但须简洁并在需要时引用需求号（如 `FR-011`）。
 - 风格：前端由 Prettier + ESLint，Rust 由 rustfmt（`max_width = 120`）+ clippy（`-D warnings`）强制。

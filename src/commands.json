@@ -1,0 +1,212 @@
+{
+  "groups": ["文件", "标签", "编辑", "段落", "格式", "表格", "文件树", "视图"],
+  "commands": [
+    { "id": "new", "label": "新建", "menu": "文件", "keys": ["Mod+N"], "list": { "group": "文件" } },
+    { "id": "open", "label": "打开…", "menu": "文件", "keys": ["Mod+O"], "list": { "group": "文件" } },
+    { "id": "open-folder", "label": "打开文件夹…", "menu": "文件", "keys": ["Mod+Shift+O"], "list": { "group": "文件" } },
+    { "id": "quick-open", "label": "快速打开…", "menu": "文件", "keys": ["Mod+P"], "list": { "group": "文件" } },
+    { "id": "clear-recent", "label": "清除最近打开", "menu": "文件 › 最近打开" },
+    { "id": "toggle-favorite-current", "label": "收藏当前文件", "menu": "文件" },
+    { "id": "image-folder", "label": "图片文件夹…", "menu": "文件" },
+    { "id": "import-images", "label": "收入图片文件夹", "menu": "文件" },
+    { "id": "save", "label": "保存", "menu": "文件", "keys": ["Mod+S"], "list": { "group": "文件" } },
+    { "id": "save-as", "label": "另存为…", "menu": "文件", "keys": ["Mod+Shift+S"], "list": { "group": "文件" } },
+    { "id": "save-all", "label": "全部保存", "menu": "文件", "keys": ["Mod+Alt+S"], "list": { "group": "文件" } },
+    { "id": "version-history", "label": "版本历史…", "menu": "文件" },
+    { "id": "close-tab", "label": "关闭标签", "menu": "文件", "keys": ["Mod+W"], "list": { "group": "标签" } },
+    { "id": "close-others", "label": "关闭其他标签", "menu": "文件" },
+    { "id": "close-all", "label": "关闭全部标签", "menu": "文件" },
+    { "id": "reopen-tab", "label": "重新打开关闭的标签", "menu": "文件", "keys": ["Mod+Shift+T"], "list": { "group": "标签" } },
+    { "id": "toggle-restore-tabs", "label": "启动时恢复上次的标签", "menu": "文件" },
+    { "id": "export-html", "label": "HTML…", "menu": "文件 › 导出" },
+    { "id": "export-pdf", "label": "PDF…", "menu": "文件 › 导出" },
+    { "id": "export-share", "label": "可分享副本…", "menu": "文件 › 导出" },
+    { "id": "default-editor", "label": "设为默认 Markdown 编辑器…", "menu": "文件", "os": "windows" },
+    { "id": "default-editor", "label": "设为默认 Markdown 编辑器…", "menu": "Inkmark", "os": "macos" },
+    { "id": "quit", "label": "退出", "menu": "文件", "os": "windows" },
+    { "id": "quit", "label": "退出 Inkmark", "menu": "Inkmark", "keys": ["Mod+Q"], "scope": "menu", "os": "macos" },
+
+    { "id": "undo", "label": "撤销", "menu": "编辑", "keys": ["Mod+Z"], "scope": "editor", "os": "macos" },
+    { "id": "redo", "label": "重做", "menu": "编辑", "keys": ["Mod+Y"], "mac": ["Shift+Mod+Z"], "scope": "editor", "os": "macos" },
+    { "id": "list-undo", "label": "撤销", "keys": ["Mod+Z"], "scope": "display", "list": { "group": "编辑" } },
+    { "id": "list-redo", "label": "重做", "keys": ["Mod+Y"], "mac": ["Shift+Mod+Z"], "scope": "display", "list": { "group": "编辑" } },
+    { "id": "copy-rich", "label": "复制为富文本", "menu": "编辑", "keys": ["Mod+Shift+C"], "list": { "group": "编辑" } },
+    { "id": "paste-plain", "label": "粘贴为纯文本", "menu": "编辑", "keys": ["Mod+Shift+V"], "list": { "group": "编辑" } },
+    { "id": "find", "label": "查找", "menu": "编辑", "keys": ["Mod+F"], "list": { "group": "编辑" } },
+    { "id": "replace", "label": "替换", "menu": "编辑", "keys": ["Mod+H"], "mac": ["Alt+Mod+F"], "list": { "group": "编辑" } },
+    { "id": "replace-all", "label": "全部替换", "menu": "编辑", "keys": ["Mod+Alt+Enter"], "list": { "group": "编辑" } },
+    {
+      "id": "find-case",
+      "label": "区分大小写",
+      "keys": ["Alt+C"],
+      "mac": ["Alt+Mod+C"],
+      "scope": "findbar",
+      "list": { "group": "编辑", "where": "查找栏" }
+    },
+    {
+      "id": "find-word",
+      "label": "全词匹配",
+      "keys": ["Alt+W"],
+      "mac": ["Alt+Mod+W"],
+      "scope": "findbar",
+      "list": { "group": "编辑", "where": "查找栏" }
+    },
+    {
+      "id": "find-regex",
+      "label": "正则表达式",
+      "keys": ["Alt+R"],
+      "mac": ["Alt+Mod+R"],
+      "scope": "findbar",
+      "list": { "group": "编辑", "where": "查找栏" }
+    },
+    { "id": "search-in-folder", "label": "在文件夹中搜索", "menu": "编辑", "keys": ["Mod+Shift+F"], "list": { "group": "编辑" } },
+
+    {
+      "id": "heading:{n}",
+      "each": [1, 6],
+      "label": "{n} 级标题",
+      "menu": "段落",
+      "keys": ["Mod+{n}"],
+      "list": { "group": "段落", "label": "1–6 级标题" }
+    },
+    { "id": "paragraph", "label": "段落", "menu": "段落", "keys": ["Mod+0"], "list": { "group": "段落" } },
+    { "id": "table", "label": "表格", "menu": "段落", "keys": ["Mod+T"], "list": { "group": "段落" } },
+    { "id": "code-block", "label": "代码块", "menu": "段落", "keys": ["Mod+Shift+K"], "list": { "group": "段落" } },
+    { "id": "math-block", "label": "公式块", "menu": "段落", "keys": ["Mod+Shift+M"], "list": { "group": "段落" } },
+    { "id": "quote", "label": "引用", "menu": "段落", "keys": ["Mod+Shift+Q"], "mac": ["Alt+Mod+Q"], "list": { "group": "段落" } },
+    { "id": "ordered-list", "label": "有序列表", "menu": "段落", "keys": ["Mod+Shift+["], "list": { "group": "段落" } },
+    { "id": "list", "label": "无序列表", "menu": "段落", "keys": ["Mod+Shift+]"], "list": { "group": "段落" } },
+    { "id": "check", "label": "任务列表", "menu": "段落", "keys": ["Mod+Shift+X"], "list": { "group": "段落" } },
+    { "id": "line", "label": "水平分割线", "menu": "段落", "keys": ["Mod+Shift+-"], "list": { "group": "段落" } },
+
+    { "id": "bold", "label": "加粗", "menu": "格式", "keys": ["Mod+B"], "list": { "group": "格式" } },
+    { "id": "italic", "label": "斜体", "menu": "格式", "keys": ["Mod+I"], "list": { "group": "格式" } },
+    { "id": "underline", "label": "下划线", "menu": "格式", "keys": ["Mod+U"], "list": { "group": "格式" } },
+    { "id": "strike", "label": "删除线", "menu": "格式", "keys": ["Alt+Shift+5"], "mac": ["Ctrl+Shift+`"], "list": { "group": "格式" } },
+    { "id": "inline-code", "label": "行内代码", "menu": "格式", "keys": ["Mod+Shift+`"], "mac": ["Ctrl+`"], "list": { "group": "格式" } },
+    { "id": "link", "label": "超链接", "menu": "格式", "keys": ["Mod+K"], "list": { "group": "格式" } },
+
+    {
+      "id": "cell-newline",
+      "label": "单元格内换行",
+      "keys": ["Shift+Enter"],
+      "scope": "display",
+      "list": { "group": "表格", "where": "单元格内" }
+    },
+    {
+      "id": "table-insert-row",
+      "label": "在下方插入行",
+      "keys": ["Mod+Enter"],
+      "scope": "cell",
+      "list": { "group": "表格", "where": "单元格内" }
+    },
+    {
+      "id": "table-delete-row",
+      "label": "删除当前行",
+      "keys": ["Mod+Shift+Backspace"],
+      "scope": "cell",
+      "list": { "group": "表格", "where": "单元格内" }
+    },
+
+    {
+      "id": "tree-rename",
+      "label": "重命名",
+      "keys": ["F2"],
+      "mac": ["Enter"],
+      "scope": "tree",
+      "list": { "group": "文件树", "where": "文件树中" }
+    },
+    {
+      "id": "tree-delete",
+      "label": "移到回收站",
+      "keys": ["Delete"],
+      "mac": ["Mod+Backspace"],
+      "scope": "tree",
+      "list": { "group": "文件树", "where": "文件树中" }
+    },
+
+    { "id": "command-palette", "label": "命令面板…", "menu": "视图", "keys": ["Mod+Shift+P"], "list": { "group": "视图" } },
+    { "id": "source-mode", "label": "源代码模式", "menu": "视图", "keys": ["Mod+/"], "list": { "group": "视图" } },
+    { "id": "toggle-sidebar", "label": "显示/隐藏侧边栏", "menu": "视图", "keys": ["Mod+Shift+L"], "list": { "group": "视图" } },
+    {
+      "id": "sidebar-outline",
+      "label": "大纲",
+      "menu": "视图",
+      "keys": ["Mod+Shift+1"],
+      "mac": ["Ctrl+Mod+1"],
+      "list": { "group": "视图" }
+    },
+    {
+      "id": "sidebar-favorites",
+      "label": "收藏",
+      "menu": "视图",
+      "keys": ["Mod+Shift+2"],
+      "mac": ["Ctrl+Mod+2"],
+      "list": { "group": "视图" }
+    },
+    {
+      "id": "sidebar-files",
+      "label": "文件树",
+      "menu": "视图",
+      "keys": ["Mod+Shift+3"],
+      "mac": ["Ctrl+Mod+3"],
+      "list": { "group": "视图" }
+    },
+    { "id": "focus-mode", "label": "专注模式", "menu": "视图", "keys": ["F8"], "list": { "group": "视图" } },
+    { "id": "typewriter-mode", "label": "打字机模式", "menu": "视图", "keys": ["F9"], "list": { "group": "视图" } },
+    { "id": "fullscreen", "label": "全屏", "menu": "视图", "keys": ["F11"], "mac": ["Ctrl+Mod+F"], "list": { "group": "视图" } },
+    { "id": "next-tab", "label": "下一个标签", "menu": "视图 › 标签", "keys": ["Ctrl+Tab", "Ctrl+PageDown"], "list": { "group": "标签" } },
+    {
+      "id": "prev-tab",
+      "label": "上一个标签",
+      "menu": "视图 › 标签",
+      "keys": ["Ctrl+Shift+Tab", "Ctrl+PageUp"],
+      "list": { "group": "标签" }
+    },
+    { "id": "move-tab:1", "label": "向右移动标签", "menu": "视图 › 标签", "keys": ["Ctrl+Shift+PageDown"], "list": { "group": "标签" } },
+    { "id": "move-tab:-1", "label": "向左移动标签", "menu": "视图 › 标签", "keys": ["Ctrl+Shift+PageUp"], "list": { "group": "标签" } },
+    {
+      "id": "goto-tab:{n}",
+      "each": [1, 8],
+      "label": "第 {n} 个标签",
+      "menu": "视图 › 标签",
+      "keys": ["Alt+{n}"],
+      "mac": ["Ctrl+{n}"],
+      "list": { "group": "标签", "label": "跳到第 1–8 个标签" }
+    },
+    {
+      "id": "goto-tab:9",
+      "label": "最后一个标签",
+      "menu": "视图 › 标签",
+      "keys": ["Alt+9"],
+      "mac": ["Ctrl+9"],
+      "list": { "group": "标签", "label": "跳到最后一个标签" }
+    },
+    { "id": "zoom-wheel", "label": "放大 / 缩小", "keys": ["Mod+滚轮"], "scope": "display", "list": { "group": "视图" } },
+    { "id": "zoom-in", "label": "放大", "menu": "视图", "keys": ["Mod+="], "list": { "group": "视图" } },
+    { "id": "zoom-out", "label": "缩小", "menu": "视图", "keys": ["Mod+-"], "list": { "group": "视图" } },
+    { "id": "zoom-reset", "label": "实际大小", "menu": "视图", "keys": ["Mod+Shift+9"], "list": { "group": "视图" } },
+
+    { "id": "theme:system", "label": "跟随系统", "menu": "主题" },
+    { "id": "theme:light", "label": "浅色", "menu": "主题" },
+    { "id": "theme:dark", "label": "深色", "menu": "主题" },
+
+    { "id": "open-bundled:guide", "label": "使用指南", "menu": "帮助" },
+    { "id": "open-bundled:demo", "label": "Markdown 示例文档", "menu": "帮助" },
+    {
+      "id": "shortcuts",
+      "label": "键盘快捷键",
+      "menu": "帮助",
+      "keys": ["F1"],
+      "mac": ["Shift+Mod+/"],
+      "list": { "group": "视图", "order": -1 }
+    },
+    { "id": "link:changelog", "label": "更新日志", "menu": "帮助" },
+    { "id": "link:issues", "label": "报告问题", "menu": "帮助" },
+    { "id": "link:releases", "label": "获取新版", "menu": "帮助" },
+    { "id": "link:home", "label": "项目主页", "menu": "帮助" },
+    { "id": "third-party", "label": "第三方声明", "menu": "帮助" },
+    { "id": "about", "label": "关于 Inkmark", "menu": "帮助", "os": "windows" },
+    { "id": "about", "label": "关于 Inkmark", "menu": "Inkmark", "os": "macos" }
+  ]
+}

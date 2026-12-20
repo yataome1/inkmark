@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const Registry = require('./helpers/registry'); // 填入 macOS 例外（specs/027）
 const K = require('../src/platform-keys');
 
 test('canonical: 修饰键按 Ctrl、Alt、Shift、Mod 排序', () => {
@@ -38,17 +39,17 @@ test('eventCombo: Windows 的 Ctrl、macOS 的 ⌘ 都是 Mod', () => {
   assert.equal(K.eventCombo(ev('F8'), 'macos'), 'F8');
 });
 
-test('keymap: 事件与逻辑快捷键在两个平台都能对上', () => {
-  const table = { 'Mod+Shift+K': ['code-block'], 'Ctrl+Tab': ['next-tab'], 'Mod+H': ['replace'] };
-  const win = K.keymap(table, 'windows');
-  const mac = K.keymap(table, 'macos');
+test('按键事件与登记表生成的按键处理表在两个平台都能对上（specs/027）', () => {
+  const win = Registry.keymap('windows');
+  const mac = Registry.keymap('macos');
+  const cmd = (map, e, os) => map[K.eventCombo(e, os)]?.command;
   const ev = (code, o) => ({ code, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...o });
-  assert.deepEqual(win[K.eventCombo(ev('KeyK', { ctrlKey: true, shiftKey: true }), 'windows')], ['code-block']);
-  assert.deepEqual(mac[K.eventCombo(ev('KeyK', { metaKey: true, shiftKey: true }), 'macos')], ['code-block']);
-  assert.deepEqual(win[K.eventCombo(ev('Tab', { ctrlKey: true }), 'windows')], ['next-tab']);
-  assert.deepEqual(mac[K.eventCombo(ev('Tab', { ctrlKey: true }), 'macos')], ['next-tab']);
-  assert.deepEqual(mac[K.eventCombo(ev('KeyF', { metaKey: true, altKey: true }), 'macos')], ['replace']);
-  assert.equal(mac[K.eventCombo(ev('KeyH', { metaKey: true }), 'macos')], undefined);
+  assert.deepEqual(cmd(win, ev('KeyK', { ctrlKey: true, shiftKey: true }), 'windows'), ['code-block']);
+  assert.deepEqual(cmd(mac, ev('KeyK', { metaKey: true, shiftKey: true }), 'macos'), ['code-block']);
+  assert.deepEqual(cmd(win, ev('Tab', { ctrlKey: true }), 'windows'), ['next-tab']);
+  assert.deepEqual(cmd(mac, ev('Tab', { ctrlKey: true }), 'macos'), ['next-tab']);
+  assert.deepEqual(cmd(mac, ev('KeyF', { metaKey: true, altKey: true }), 'macos'), ['replace']);
+  assert.equal(cmd(mac, ev('KeyH', { metaKey: true }), 'macos'), undefined);
 });
 
 test('label: Windows 保持原写法，macOS 用符号', () => {

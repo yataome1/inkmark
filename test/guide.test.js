@@ -7,8 +7,13 @@ const path = require('node:path');
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const guide = read('resources/samples/使用指南.md');
 
-// menu.rs 中的全部字符串字面量，去掉访问键“(&F)”
-const labels = new Set([...read('src-tauri/src/menu.rs').matchAll(/"([^"]*)"/g)].map((m) => m[1].replace(/\(&\w\)$/, '')));
+// 菜单标题：menu.rs 中的全部字符串字面量，去掉访问键“(&F)”；菜单项文字：命令登记表（specs/027）
+const labels = new Set([
+  ...[...read('src-tauri/src/menu.rs').matchAll(/"([^"]*)"/g)].map((m) => m[1].replace(/\(&\w\)$/, '')),
+  ...JSON.parse(read('src/commands.json'))
+    .commands.filter((c) => c.menu)
+    .map((c) => c.label),
+]);
 
 const menuPaths = [...guide.matchAll(/“([^”]*→[^”]*)”/g)].map((m) => m[1]);
 

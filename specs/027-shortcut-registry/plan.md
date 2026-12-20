@@ -1,6 +1,6 @@
 # 实施计划：快捷键与命令单一来源
 
-**分支**: `027-shortcut-registry`（在 026 合并进 `main` 后切出） | **规格**: [spec.md](spec.md) | **目标版本**: 1.0.0
+**分支**: `027-shortcut-registry`（026 合并进 `main`（e48f1be）后切出） | **规格**: [spec.md](spec.md) | **目标版本**: 1.0.0
 
 ## 摘要
 
@@ -49,13 +49,16 @@ src/edit-menu.js               改：带快捷键的项改为 keysOf(id)；剪�
 src/file-tree-ops.js           改：F2 / Delete 改为 keysOf('tree-rename') / keysOf('tree-delete')
 src/find.js（或 app.js）         改：查找选项按钮的提示文字取 keysOf
 src/index.html                 改：加载 registry.js，去掉 shortcuts.js、commands.js
+src/tabs.js、src/external-change.js 改：快捷键提示文字使用时再取（登记表载入之后）
 src-tauri/src/menu.rs          改：item(id) 从登记表取文字与快捷键；删除 MAC_KEYS；macOS 例外取自记录
-src-tauri/src/registry.rs      新：include_str! + serde_json 解析（OnceLock），按 id 与平台查询
-test/registry.test.js          新：FR-2705 的全部检查、派生结果测试
+src-tauri/src/registry.rs      新：include_str! + serde_json 解析（OnceLock），按 id 与平台查询（`find`）
+test/registry.test.js          新：FR-2705 的全部检查、派生结果测试；检查函数在 test/helpers/registry-check.js（不随包分发）
+test/helpers/registry.js       新：Node 中加载登记表
+test/helpers/command-snapshot.js 新：计算前端快照（重构前读旧代码，重构后读登记表）
 test/command-snapshot.test.js  新：NFR-2701 快照对比
 test/fixtures/command-snapshot.json  新：重构前生成的前端快照（两平台）
 src-tauri/src/snapshots/menu-{macos,windows}.txt  新：重构前生成的菜单快照
-test/shortcuts.test.js、test/commands.test.js  删或并入 registry.test.js
+test/shortcuts.test.js、test/commands.test.js  删，检查并入 registry.test.js；test/guide.test.js 的菜单文字改为也取自登记表
 scripts/command-snapshot.mjs   新：生成前端快照（只在重构前运行一次，之后用于再生成比较）
 AGENTS.md §3                   改：快捷键条款（FR-2707）
 .specify/memory/design-system.md  改：命令面板、查找选项提示中“快捷键”的来源说明（FR-2707）
@@ -78,7 +81,7 @@ AGENTS.md §3                   改：快捷键条款（FR-2707）
     { "id": "next-tab", "label": "下一个标签", "menu": "视图 › 标签", "keys": ["Ctrl+Tab", "Ctrl+PageDown"], "list": { "group": "标签" } },
     { "id": "heading:{n}", "each": [1, 6], "label": "{n} 级标题", "menu": "段落", "keys": ["Mod+{n}"], "list": { "group": "段落", "label": "1–6 级标题" } },
     { "id": "find-case", "label": "区分大小写", "keys": ["Alt+C"], "mac": ["Alt+Mod+C"], "scope": "findbar", "list": { "group": "编辑", "where": "查找栏" } },
-    { "id": "quit", "label": "退出 Inkmark", "menu": "Inkmark", "keys": ["Mod+Q"], "os": "macos" }
+    { "id": "quit", "label": "退出 Inkmark", "menu": "Inkmark", "keys": ["Mod+Q"], "scope": "menu", "os": "macos" }
   ]
 }
 ```
@@ -92,7 +95,7 @@ AGENTS.md §3                   改：快捷键条款（FR-2707）
 | `menu` | 所属菜单的显示路径（命令面板右侧显示）。没有 `menu` 的记录不进菜单与命令面板 |
 | `keys` | 逻辑快捷键数组，可空；第一个用于菜单显示，全部进按键处理与列表 |
 | `mac` | 与 `keys` 一一对应的 macOS 例外按键，只写需要例外的位置（`null` 表示不例外） |
-| `scope` | `global`（默认）/ `cell`（表格单元格内）/ `findbar`（查找栏打开时）/ `tree`（文件树中）/ `editor`（由 CodeMirror 处理，不进 KEYMAP，如撤销重做）/ `display`（只在列表中显示，如 `Mod+滚轮`） |
+| `scope` | `global`（默认）/ `cell`（表格单元格内）/ `findbar`（查找栏打开时）/ `tree`（文件树中）/ `editor`（由 CodeMirror 处理，不进 KEYMAP，如撤销重做）/ `menu`（只由原生菜单处理，不进 KEYMAP，如 macOS 的 ⌘Q）/ `display`（只在列表中显示，如 `Mod+滚轮`） |
 | `os` | 只在某平台存在（`windows` / `macos`）。同一 id 可有两条记录，各带不同 `os` |
 | `each` | 批量展开的范围 `[起, 止]`，`id`、`label`、`keys` 中的 `{n}` 依次替换 |
 | `list` | 是否在“键盘快捷键”中显示：`group`、可选 `label`（默认同 `label` 去掉 `…`）、`where`、`order` |
@@ -120,16 +123,18 @@ Registry.load(table); // 填入 PlatformKeys 的 MAC，生成 KEYMAP 等
 - `KEYMAP` 由 `const` 改为启动时赋值的 `let`。启动完成前 `editor` 为空，按键处理本就直接返回，行为不变。
 - `fetch` 读同源静态文件，`connect-src 'self'` 已允许，不改 CSP。若读取失败（只可能是打包缺文件），启动报错显示在现有的错误提示中，CI 的快照测试保证文件存在。
 - 不使用同步 XHR，也不经 IPC 传登记表：前者已不推荐，后者多一次往返且要新增命令。
+- **先后顺序**：`Registry.load` 之前 `PlatformKeys` 的 macOS 例外表为空，因此顶层代码不得在启动前展开按键。合并后的代码中 `FileTreeOps.create`（`app.js` 顶层调用）在创建时计算 `forOs('F2')`、`forOs('Delete')`，改为按键时由 `keysOf` 取得；`tabs.js` 的“新建标签”“关闭标签”提示（`Mod+N`、`Mod+W`）与外部修改提示条的 `Mod+S`（`app.js` 传给 `ExternalChange.createBanner`）虽然没有 macOS 例外，也改为使用时再取（PR #16 审查后补充），`setMac` 的注释写明这一约束。`PlatformKeys.keymap` 已无调用方，删除。
+- **Node 中**：与 `src/` 其他模块一样不使用 `require`，测试经 `test/helpers/registry.js` 加载登记表（设置全局 `PlatformKeys`、`Registry` 并调用 `load`），与浏览器中的启动过程相同。
 
 ### 3. 各列表的派生（FR-2702、FR-2703）
 
 | 原列表 | 派生方式 |
 |---|---|
-| `app.js` 的 `KEYMAP` | `Registry.keymap(os)`：取 `scope` 不为 `tree`、`editor`、`display` 的记录，展开 `each`，每个按键映射到 `[命令, 参数]`。参数为纯数字时转为数字（与现在 `['goto-tab', n]`、`['move-tab', -1]` 一致） |
+| `app.js` 的 `KEYMAP` | `Registry.keymap(os)`：取 `scope` 不为 `tree`、`editor`、`menu`、`display` 的记录，展开 `each`，每个按键映射到 `[命令, 参数]`。参数为纯数字时转为数字（与现在 `['goto-tab', n]`、`['move-tab', -1]` 一致） |
 | `platform-keys.js` 的 `MAC` | `Registry.macExceptions()`：由各记录的 `keys[i]` → `mac[i]` 汇总。`PlatformKeys.setMac(table)` 填入，`forOs`、`label` 不变 |
 | `shortcuts.js` | `Registry.shortcutGroups()`：按 `groups` 顺序，组内按记录顺序（及 `order`）；`each` 记录合并为一行，按键显示为范围（`Mod+1…6`）；多个 `keys` 各占一行，与现状相同 |
 | `commands.js` | `Registry.paletteCommands(os)`：有 `menu` 且适用于该平台的记录，展开 `each`；字段 `{ id, label, menu, keys }` 与现在相同，`keys` 只取第一个 |
-| `menu.rs` 的文字与快捷键 | `registry::item(id, os)` 返回 `label` 与第一个按键（含 macOS 例外）；`MAC_KEYS` 删除 |
+| `menu.rs` 的文字与快捷键 | `registry::get(id, os)` 返回 `label` 与第一个按键（含 macOS 例外）；`MAC_KEYS` 删除 |
 | `edit-menu.js` 的快捷键文字 | `Registry.keysOf(id)`；剪切、复制、粘贴、全选为系统项，仍写字面值（spec 边界情况） |
 | `file-tree-ops.js` 的 F2、Delete | 记录 `tree-rename`、`tree-delete`（`scope: "tree"`），`keysOf` 取按键 |
 
@@ -153,9 +158,11 @@ fn item<R: Runtime>(app: &AppHandle<R>, id: &str) -> tauri::Result<MenuItem<R>> 
 | 登记表结构合法（必填字段、`mac` 与 `keys` 长度一致、`each` 合法、`groups` 包含所有 `list.group`） | `test/registry.test.js` |
 | 同一平台展开后的按键不重复（按 `scope` 分开：`global` 与 `cell`/`findbar` 之间也不得重复，`tree` 单独检查） | `test/registry.test.js`，失败信息列出两条记录的 id 与平台 |
 | macOS 例外不与其他按键冲突；同一逻辑按键在两条记录中的例外不同 | `test/registry.test.js` |
-| macOS 不占用系统快捷键、⌥ 不单独作修饰键（沿用现有检查） | `test/registry.test.js` |
+| macOS 不占用系统快捷键、⌥ 不单独作修饰键（沿用现有检查；`scope: "menu"` 的 macOS ⌘Q 本就是系统“退出”，跳过） | `test/registry.test.js` |
 | 每个登记的命令在前端有实现（`COMMANDS`、`FORMAT`、`link:`，以及 `scope` 为 `findbar`、`cell`、`tree` 的处理表） | `test/registry.test.js`（沿用 `commands.test.js` 的解析方式） |
-| `menu.rs` 中每个 `i("…")` 的 id 都已登记，且登记表中每条有 `menu` 的记录都出现在 `menu.rs` 中 | `test/registry.test.js`（解析 `menu.rs` 源码） |
+| `menu.rs` 中每个 `i("…")` 的 id 都已登记，且登记表中每条有 `menu` 的记录都出现在 `menu.rs` 中（两平台合并比较） | `test/registry.test.js`（解析 `menu.rs` 源码） |
+| 按平台：`spec(os)` 中的菜单项 id 与登记表中适用于该平台、有 `menu` 的记录一一对应（如删除 Windows 的 `about` 记录即失败） | `src-tauri/src/menu.rs` 的 `#[cfg(test)]`（PR #16 审查后补充） |
+| 有快捷键且 `scope` 不是 `menu`、`editor` 的记录必须有 `list`（在“键盘快捷键”中显示）；`editor` 记录的每个按键必须由某条有 `list` 的记录列出（如 `undo` 由 `list-undo` 列出） | `test/registry.test.js`（PR #16 审查后补充，取代旧 `shortcuts.test.js` 的“KEYMAP / 菜单的快捷键都在列表中”） |
 | 命令名中的汉字都有拼音首字母（沿用 024） | `test/registry.test.js` |
 | 登记表可解析；`item` 取值与例外替换正确 | `src-tauri/src/registry.rs` 的 `#[cfg(test)]` |
 | 菜单快照（见要点 5） | `src-tauri/src/menu.rs` 的 `#[cfg(test)]` |
@@ -174,7 +181,7 @@ fn item<R: Runtime>(app: &AppHandle<R>, id: &str) -> tauri::Result<MenuItem<R>> 
 
 **菜单快照**：菜单由 `#[cfg]` 按平台编译，只能在各自平台生成。做法是在重构前先做一次**不改行为的整理**：把 `build` 拆成纯函数 `fn spec() -> Vec<Node>`（`Node` 为子菜单 / 项 / 勾选项 / 系统项 / 分隔线，含 id、文字、快捷键）和把 `Node` 建成 tauri 菜单的 `fn realize`。`spec()` 可在 `cargo test` 中直接调用，输出为缩进文本，与 `src-tauri/src/snapshots/menu-{os}.txt` 比较。
 
-- macOS 快照在本机生成；Windows 快照由 CI 的 Windows 作业生成：快照文件不存在时测试输出完整快照并失败，从 CI 日志复制后提交。两份都提交后才开始引入登记表。
+- `spec(os)` 以平台为参数，不再用 `#[cfg]` 区分两平台的菜单结构（`realize` 传入编译平台），因此两份快照都可在任一平台生成和比较：每个平台的 `cargo test` 都比较两份快照，其中与编译平台相同的一份就是该平台实际建出的菜单。两份快照在本机生成后提交，CI 的 Windows 作业以 Windows 编译结果再比较一次；快照文件不存在时测试输出完整快照并失败。两份都提交后才开始引入登记表。（实施时调整：原计划 Windows 快照从 CI 日志取回，改为参数化后本机生成、CI 校验，效果相同且两平台互相覆盖。）
 - 整理本身的正确性：`spec()` 拆分前后，`commands.test.js`（解析 `menu.rs` 的 id、文字、快捷键）结果不变；手动在 macOS 上比较菜单栏截图。
 
 **手动核对**：按 `checklist.md` 在两个平台按一遍全部快捷键（含 macOS 网页拦截后菜单不再触发的情况，spec US2 场景 2）。
@@ -208,7 +215,7 @@ fn item<R: Runtime>(app: &AppHandle<R>, id: &str) -> tauri::Result<MenuItem<R>> 
 
 - **Node**：`registry.test.js`（要点 4 的全部检查；`each`、多快捷键、`order`、`list.label` 的派生；参数转数字）；`command-snapshot.test.js`（与固件逐项相等）；`platform-keys.test.js` 改为先 `setMac(Registry.macExceptions())`。
 - **Rust**：`registry.rs`（解析、按平台取值、例外替换、未登记 id 返回错误）；`menu.rs`（`spec()` 与快照文件相等，两平台各在 CI 上跑）。
-- **SC-001**：在测试中构造一份临时登记表（复制 `commands.json` 再加一条带快捷键与 macOS 例外的测试命令），断言 `keymap`、`shortcutGroups`、`paletteCommands` 都包含它、macOS 按键正确；Rust 侧同样用临时表构造 `spec()` 断言菜单含该项。不改其他文件。
+- **SC-001**：在测试中构造一份临时登记表（复制 `commands.json` 再加一条带快捷键与 macOS 例外的测试命令），断言 `keymap`、`shortcutGroups`、`paletteCommands` 都包含它、macOS 按键正确；Rust 侧用临时表按 id 生成菜单项，断言两平台的文字与快捷键正确。菜单项在菜单中的位置仍由 `menu.rs` 编排（FR-2706），新命令在 `menu.rs` 中只写一处 `i("id")`，不写文字与快捷键。
 - **SC-003**：测试中分别注入重复按键、未实现命令、冲突的 macOS 例外，断言校验函数返回的错误列出具体 id 与平台。
 - **SC-004**：在临时 Git 仓库中，从同一提交切两个分支，各在不同菜单分组中插入一条记录，合并无冲突（脚本化为 `test/registry.test.js` 中的一条测试，使用系统 `git`，CI 两平台都有）。
 - **手动**：两个平台对照快照按全部快捷键；菜单显示文字截图对比；命令面板与“键盘快捷键”对话框目视检查。
@@ -240,12 +247,14 @@ fn item<R: Runtime>(app: &AppHandle<R>, id: &str) -> tauri::Result<MenuItem<R>> 
 | `menu.rs` 拆出 `spec()` 的整理本身改变菜单 | 整理在快照生成之前完成，所以用 `commands.test.js` 的解析结果与 macOS 实机截图验证整理前后一致；整理单独提交 |
 | Windows 快照只能在 CI 生成 | 快照缺失时测试打印完整内容并失败，从 CI 日志取回；提交前在 checklist 记录来源运行号 |
 | 参数类型：KEYMAP 传数字、菜单与命令面板传字符串 | 派生 KEYMAP 时把纯数字参数转数字，与现状一致；快照比较参数类型 |
-| `fetch` 读取失败导致启动后无快捷键 | 只可能是打包遗漏，CI 在打包产物中检查 `commands.json` 存在（在现有体积检查步骤后加一行）；失败时显示错误而不是静默 |
+| `fetch` 读取失败导致启动后无快捷键 | 只可能是打包遗漏。`frontendDist` 为 `../src`，`commands.json` 与其他前端文件一样嵌入可执行文件，产物中没有单独的文件可查（实施时调整：不在 CI 打包步骤中检查）；改为 Node 测试断言 `app.js` 读取的路径在 `src/` 中存在，Rust 的 `include_str!` 在编译期要求同一文件存在；读取失败时后果与 `getSettings` 失败相同：启动函数中止，窗口保持空白，不会以缺少快捷键的状态静默运行。只可能因打包缺陷发生，由 `npm test`（路径存在）、`cargo test`（`include_str!` 与快照）以及发布作业依赖的 `check` 作业保证 |
 | 与进行中的其他分支冲突 | 本规格在 026 合并后立即实现；实现期间若有其他分支新增命令，合并时把它们的登记迁移到 `commands.json` |
 
 ## 与 026 的关系
 
-026（PR #14）新增“复制为富文本”（`copy-rich`，`Mod+Shift+C`），登记在 `KEYMAP`、`menu.rs`、`shortcuts.js`、`commands.js` 与右键菜单中。本计划以 `origin/026-rich-clipboard` 的代码为现状，`copy-rich` 作为普通记录迁入登记表；026 合并后从 `main` 切出 `027-shortcut-registry`，本分支（`docs/027-shortcut-registry`）上的 spec 与 plan 一并合入。
+026（PR #14，合并提交 e48f1be）新增“复制为富文本”（`copy-rich`，`Mod+Shift+C`），登记在 `KEYMAP`、`menu.rs`、`shortcuts.js`、`commands.js` 与右键菜单中，`copy-rich` 作为普通记录迁入登记表。`027-shortcut-registry` 由 `docs/027-shortcut-registry`（spec 与 plan）合并 `main` 得到，已对照合并后的代码（024 的 `commands.js` 与文件树快捷键、025 的查找选项与全部替换、026 的复制为富文本）复核本计划。
+
+**不在本次范围**：标签右键菜单与起始页（`app.js`）、标签按钮提示（`tabs.js`）、表格单元格右键菜单（`table.js`）中也写有快捷键字面值。spec 只要求编辑区右键菜单引用登记表，这几处保持不变，另行记录。
 
 ## 发现的 spec 问题（需确认）
 

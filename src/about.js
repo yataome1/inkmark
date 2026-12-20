@@ -1,5 +1,5 @@
 // “关于”对话框（specs/009）：同一个 <dialog> 内切换关于、许可证、第三方声明、快捷键。
-/* global SHORTCUTS */
+/* global Registry */
 'use strict';
 
 (function (root) {
@@ -172,14 +172,15 @@
     function showShortcuts() {
       const { body } = frame('键盘快捷键');
       const columns = el('div', 'about-shortcuts');
-      for (const { group, items } of SHORTCUTS) {
+      const os = root.PlatformKeys ? root.PlatformKeys.currentOs() : 'windows';
+      for (const { group, items } of Registry.shortcutGroups(os)) {
         const box = el('section', 'about-shortcut-group');
         box.append(el('h3', 'about-group', group));
         for (const { label, keys, where } of items) {
           const r = el('div', 'about-row');
           r.append(
             el('span', 'about-value', where ? `${label}（${where}）` : label),
-            el('kbd', 'about-key', root.PlatformKeys ? root.PlatformKeys.label(keys, root.PlatformKeys.currentOs()) : keys),
+            el('kbd', 'about-key', root.PlatformKeys ? root.PlatformKeys.label(keys, os) : keys),
           );
           box.append(r);
         }

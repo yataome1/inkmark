@@ -1,0 +1,2472 @@
+{
+  "mac": {
+    "Alt+1": "Ctrl+1",
+    "Alt+2": "Ctrl+2",
+    "Alt+3": "Ctrl+3",
+    "Alt+4": "Ctrl+4",
+    "Alt+5": "Ctrl+5",
+    "Alt+6": "Ctrl+6",
+    "Alt+7": "Ctrl+7",
+    "Alt+8": "Ctrl+8",
+    "Alt+9": "Ctrl+9",
+    "Alt+C": "Alt+Mod+C",
+    "Alt+R": "Alt+Mod+R",
+    "Alt+Shift+5": "Ctrl+Shift+`",
+    "Alt+W": "Alt+Mod+W",
+    "Delete": "Mod+Backspace",
+    "F1": "Shift+Mod+/",
+    "F11": "Ctrl+Mod+F",
+    "F2": "Enter",
+    "Mod+H": "Alt+Mod+F",
+    "Mod+Y": "Shift+Mod+Z",
+    "Shift+Mod+1": "Ctrl+Mod+1",
+    "Shift+Mod+2": "Ctrl+Mod+2",
+    "Shift+Mod+3": "Ctrl+Mod+3",
+    "Shift+Mod+Q": "Alt+Mod+Q",
+    "Shift+Mod+`": "Ctrl+`"
+  },
+  "windows": {
+    "keymap": {
+      "Alt+1": [
+        "goto-tab",
+        1
+      ],
+      "Alt+2": [
+        "goto-tab",
+        2
+      ],
+      "Alt+3": [
+        "goto-tab",
+        3
+      ],
+      "Alt+4": [
+        "goto-tab",
+        4
+      ],
+      "Alt+5": [
+        "goto-tab",
+        5
+      ],
+      "Alt+6": [
+        "goto-tab",
+        6
+      ],
+      "Alt+7": [
+        "goto-tab",
+        7
+      ],
+      "Alt+8": [
+        "goto-tab",
+        8
+      ],
+      "Alt+9": [
+        "goto-tab",
+        9
+      ],
+      "Alt+C": [
+        "find-case"
+      ],
+      "Alt+Mod+Enter": [
+        "replace-all"
+      ],
+      "Alt+Mod+S": [
+        "save-all"
+      ],
+      "Alt+R": [
+        "find-regex"
+      ],
+      "Alt+Shift+5": [
+        "strike"
+      ],
+      "Alt+W": [
+        "find-word"
+      ],
+      "F1": [
+        "shortcuts"
+      ],
+      "F11": [
+        "fullscreen"
+      ],
+      "F8": [
+        "focus-mode"
+      ],
+      "F9": [
+        "typewriter-mode"
+      ],
+      "Mod+-": [
+        "zoom-out"
+      ],
+      "Mod+/": [
+        "source-mode"
+      ],
+      "Mod+0": [
+        "paragraph"
+      ],
+      "Mod+1": [
+        "heading",
+        1
+      ],
+      "Mod+2": [
+        "heading",
+        2
+      ],
+      "Mod+3": [
+        "heading",
+        3
+      ],
+      "Mod+4": [
+        "heading",
+        4
+      ],
+      "Mod+5": [
+        "heading",
+        5
+      ],
+      "Mod+6": [
+        "heading",
+        6
+      ],
+      "Mod+=": [
+        "zoom-in"
+      ],
+      "Mod+B": [
+        "bold"
+      ],
+      "Mod+Enter": [
+        "table-insert-row"
+      ],
+      "Mod+F": [
+        "find"
+      ],
+      "Mod+H": [
+        "replace"
+      ],
+      "Mod+I": [
+        "italic"
+      ],
+      "Mod+K": [
+        "link"
+      ],
+      "Mod+N": [
+        "new"
+      ],
+      "Mod+O": [
+        "open"
+      ],
+      "Mod+P": [
+        "quick-open"
+      ],
+      "Mod+PageDown": [
+        "next-tab"
+      ],
+      "Mod+PageUp": [
+        "prev-tab"
+      ],
+      "Mod+S": [
+        "save"
+      ],
+      "Mod+T": [
+        "table"
+      ],
+      "Mod+Tab": [
+        "next-tab"
+      ],
+      "Mod+U": [
+        "underline"
+      ],
+      "Mod+W": [
+        "close-tab"
+      ],
+      "Shift+Mod+-": [
+        "line"
+      ],
+      "Shift+Mod+1": [
+        "sidebar-outline"
+      ],
+      "Shift+Mod+2": [
+        "sidebar-favorites"
+      ],
+      "Shift+Mod+3": [
+        "sidebar-files"
+      ],
+      "Shift+Mod+9": [
+        "zoom-reset"
+      ],
+      "Shift+Mod+Backspace": [
+        "table-delete-row"
+      ],
+      "Shift+Mod+C": [
+        "copy-rich"
+      ],
+      "Shift+Mod+F": [
+        "search-in-folder"
+      ],
+      "Shift+Mod+K": [
+        "code-block"
+      ],
+      "Shift+Mod+L": [
+        "toggle-sidebar"
+      ],
+      "Shift+Mod+M": [
+        "math-block"
+      ],
+      "Shift+Mod+O": [
+        "open-folder"
+      ],
+      "Shift+Mod+P": [
+        "command-palette"
+      ],
+      "Shift+Mod+PageDown": [
+        "move-tab",
+        1
+      ],
+      "Shift+Mod+PageUp": [
+        "move-tab",
+        -1
+      ],
+      "Shift+Mod+Q": [
+        "quote"
+      ],
+      "Shift+Mod+S": [
+        "save-as"
+      ],
+      "Shift+Mod+T": [
+        "reopen-tab"
+      ],
+      "Shift+Mod+Tab": [
+        "prev-tab"
+      ],
+      "Shift+Mod+V": [
+        "paste-plain"
+      ],
+      "Shift+Mod+X": [
+        "check"
+      ],
+      "Shift+Mod+[": [
+        "ordered-list"
+      ],
+      "Shift+Mod+]": [
+        "list"
+      ],
+      "Shift+Mod+`": [
+        "inline-code"
+      ]
+    },
+    "shortcuts": [
+      {
+        "group": "文件",
+        "items": [
+          {
+            "label": "新建",
+            "keys": "Ctrl+N"
+          },
+          {
+            "label": "打开",
+            "keys": "Ctrl+O"
+          },
+          {
+            "label": "打开文件夹",
+            "keys": "Ctrl+Shift+O"
+          },
+          {
+            "label": "快速打开",
+            "keys": "Ctrl+P"
+          },
+          {
+            "label": "保存",
+            "keys": "Ctrl+S"
+          },
+          {
+            "label": "另存为",
+            "keys": "Ctrl+Shift+S"
+          },
+          {
+            "label": "全部保存",
+            "keys": "Ctrl+Alt+S"
+          }
+        ]
+      },
+      {
+        "group": "标签",
+        "items": [
+          {
+            "label": "关闭标签",
+            "keys": "Ctrl+W"
+          },
+          {
+            "label": "重新打开关闭的标签",
+            "keys": "Ctrl+Shift+T"
+          },
+          {
+            "label": "下一个标签",
+            "keys": "Ctrl+Tab"
+          },
+          {
+            "label": "下一个标签",
+            "keys": "Ctrl+PageDown"
+          },
+          {
+            "label": "上一个标签",
+            "keys": "Ctrl+Shift+Tab"
+          },
+          {
+            "label": "上一个标签",
+            "keys": "Ctrl+PageUp"
+          },
+          {
+            "label": "向右移动标签",
+            "keys": "Ctrl+Shift+PageDown"
+          },
+          {
+            "label": "向左移动标签",
+            "keys": "Ctrl+Shift+PageUp"
+          },
+          {
+            "label": "跳到第 1–8 个标签",
+            "keys": "Alt+1…8"
+          },
+          {
+            "label": "跳到最后一个标签",
+            "keys": "Alt+9"
+          }
+        ]
+      },
+      {
+        "group": "编辑",
+        "items": [
+          {
+            "label": "撤销",
+            "keys": "Ctrl+Z"
+          },
+          {
+            "label": "重做",
+            "keys": "Ctrl+Y"
+          },
+          {
+            "label": "复制为富文本",
+            "keys": "Ctrl+Shift+C"
+          },
+          {
+            "label": "粘贴为纯文本",
+            "keys": "Ctrl+Shift+V"
+          },
+          {
+            "label": "查找",
+            "keys": "Ctrl+F"
+          },
+          {
+            "label": "替换",
+            "keys": "Ctrl+H"
+          },
+          {
+            "label": "全部替换",
+            "keys": "Ctrl+Alt+Enter"
+          },
+          {
+            "label": "区分大小写",
+            "keys": "Alt+C",
+            "where": "查找栏"
+          },
+          {
+            "label": "全词匹配",
+            "keys": "Alt+W",
+            "where": "查找栏"
+          },
+          {
+            "label": "正则表达式",
+            "keys": "Alt+R",
+            "where": "查找栏"
+          },
+          {
+            "label": "在文件夹中搜索",
+            "keys": "Ctrl+Shift+F"
+          }
+        ]
+      },
+      {
+        "group": "段落",
+        "items": [
+          {
+            "label": "1–6 级标题",
+            "keys": "Ctrl+1…6"
+          },
+          {
+            "label": "段落",
+            "keys": "Ctrl+0"
+          },
+          {
+            "label": "表格",
+            "keys": "Ctrl+T"
+          },
+          {
+            "label": "代码块",
+            "keys": "Ctrl+Shift+K"
+          },
+          {
+            "label": "公式块",
+            "keys": "Ctrl+Shift+M"
+          },
+          {
+            "label": "引用",
+            "keys": "Ctrl+Shift+Q"
+          },
+          {
+            "label": "有序列表",
+            "keys": "Ctrl+Shift+["
+          },
+          {
+            "label": "无序列表",
+            "keys": "Ctrl+Shift+]"
+          },
+          {
+            "label": "任务列表",
+            "keys": "Ctrl+Shift+X"
+          },
+          {
+            "label": "水平分割线",
+            "keys": "Ctrl+Shift+-"
+          }
+        ]
+      },
+      {
+        "group": "格式",
+        "items": [
+          {
+            "label": "加粗",
+            "keys": "Ctrl+B"
+          },
+          {
+            "label": "斜体",
+            "keys": "Ctrl+I"
+          },
+          {
+            "label": "下划线",
+            "keys": "Ctrl+U"
+          },
+          {
+            "label": "删除线",
+            "keys": "Alt+Shift+5"
+          },
+          {
+            "label": "行内代码",
+            "keys": "Ctrl+Shift+`"
+          },
+          {
+            "label": "超链接",
+            "keys": "Ctrl+K"
+          }
+        ]
+      },
+      {
+        "group": "表格",
+        "items": [
+          {
+            "label": "单元格内换行",
+            "keys": "Shift+Enter",
+            "where": "单元格内"
+          },
+          {
+            "label": "在下方插入行",
+            "keys": "Ctrl+Enter",
+            "where": "单元格内"
+          },
+          {
+            "label": "删除当前行",
+            "keys": "Ctrl+Shift+Backspace",
+            "where": "单元格内"
+          }
+        ]
+      },
+      {
+        "group": "文件树",
+        "items": [
+          {
+            "label": "重命名",
+            "keys": "F2",
+            "where": "文件树中"
+          },
+          {
+            "label": "移到回收站",
+            "keys": "Delete",
+            "where": "文件树中"
+          }
+        ]
+      },
+      {
+        "group": "视图",
+        "items": [
+          {
+            "label": "键盘快捷键",
+            "keys": "F1"
+          },
+          {
+            "label": "命令面板",
+            "keys": "Ctrl+Shift+P"
+          },
+          {
+            "label": "源代码模式",
+            "keys": "Ctrl+/"
+          },
+          {
+            "label": "显示/隐藏侧边栏",
+            "keys": "Ctrl+Shift+L"
+          },
+          {
+            "label": "大纲",
+            "keys": "Ctrl+Shift+1"
+          },
+          {
+            "label": "收藏",
+            "keys": "Ctrl+Shift+2"
+          },
+          {
+            "label": "文件树",
+            "keys": "Ctrl+Shift+3"
+          },
+          {
+            "label": "专注模式",
+            "keys": "F8"
+          },
+          {
+            "label": "打字机模式",
+            "keys": "F9"
+          },
+          {
+            "label": "全屏",
+            "keys": "F11"
+          },
+          {
+            "label": "放大 / 缩小",
+            "keys": "Ctrl+滚轮"
+          },
+          {
+            "label": "放大",
+            "keys": "Ctrl+="
+          },
+          {
+            "label": "缩小",
+            "keys": "Ctrl+-"
+          },
+          {
+            "label": "实际大小",
+            "keys": "Ctrl+Shift+9"
+          }
+        ]
+      }
+    ],
+    "palette": [
+      {
+        "id": "new",
+        "label": "新建",
+        "menu": "文件",
+        "keys": "Ctrl+N"
+      },
+      {
+        "id": "open",
+        "label": "打开…",
+        "menu": "文件",
+        "keys": "Ctrl+O"
+      },
+      {
+        "id": "open-folder",
+        "label": "打开文件夹…",
+        "menu": "文件",
+        "keys": "Ctrl+Shift+O"
+      },
+      {
+        "id": "quick-open",
+        "label": "快速打开…",
+        "menu": "文件",
+        "keys": "Ctrl+P"
+      },
+      {
+        "id": "clear-recent",
+        "label": "清除最近打开",
+        "menu": "文件 › 最近打开",
+        "keys": ""
+      },
+      {
+        "id": "toggle-favorite-current",
+        "label": "收藏当前文件",
+        "menu": "文件",
+        "keys": ""
+      },
+      {
+        "id": "image-folder",
+        "label": "图片文件夹…",
+        "menu": "文件",
+        "keys": ""
+      },
+      {
+        "id": "import-images",
+        "label": "收入图片文件夹",
+        "menu": "文件",
+        "keys": ""
+      },
+      {
+        "id": "save",
+        "label": "保存",
+        "menu": "文件",
+        "keys": "Ctrl+S"
+      },
+      {
+        "id": "save-as",
+        "label": "另存为…",
+        "menu": "文件",
+        "keys": "Ctrl+Shift+S"
+      },
+      {
+        "id": "save-all",
+        "label": "全部保存",
+        "menu": "文件",
+        "keys": "Ctrl+Alt+S"
+      },
+      {
+        "id": "version-history",
+        "label": "版本历史…",
+        "menu": "文件",
+        "keys": ""
+      },
+      {
+        "id": "close-tab",
+        "label": "关闭标签",
+        "menu": "文件",
+        "keys": "Ctrl+W"
+      },
+      {
+        "id": "close-others",
+        "label": "关闭其他标签",
+        "menu": "文件",
+        "keys": ""
+      },
+      {
+        "id": "close-all",
+        "label": "关闭全部标签",
+        "menu": "文件",
+        "keys": ""
+      },
+      {
+        "id": "reopen-tab",
+        "label": "重新打开关闭的标签",
+        "menu": "文件",
+        "keys": "Ctrl+Shift+T"
+      },
+      {
+        "id": "toggle-restore-tabs",
+        "label": "启动时恢复上次的标签",
+        "menu": "文件",
+        "keys": ""
+      },
+      {
+        "id": "export-html",
+        "label": "HTML…",
+        "menu": "文件 › 导出",
+        "keys": ""
+      },
+      {
+        "id": "export-pdf",
+        "label": "PDF…",
+        "menu": "文件 › 导出",
+        "keys": ""
+      },
+      {
+        "id": "export-share",
+        "label": "可分享副本…",
+        "menu": "文件 › 导出",
+        "keys": ""
+      },
+      {
+        "id": "default-editor",
+        "label": "设为默认 Markdown 编辑器…",
+        "menu": "文件",
+        "keys": ""
+      },
+      {
+        "id": "quit",
+        "label": "退出",
+        "menu": "文件",
+        "keys": ""
+      },
+      {
+        "id": "copy-rich",
+        "label": "复制为富文本",
+        "menu": "编辑",
+        "keys": "Ctrl+Shift+C"
+      },
+      {
+        "id": "paste-plain",
+        "label": "粘贴为纯文本",
+        "menu": "编辑",
+        "keys": "Ctrl+Shift+V"
+      },
+      {
+        "id": "find",
+        "label": "查找",
+        "menu": "编辑",
+        "keys": "Ctrl+F"
+      },
+      {
+        "id": "replace",
+        "label": "替换",
+        "menu": "编辑",
+        "keys": "Ctrl+H"
+      },
+      {
+        "id": "replace-all",
+        "label": "全部替换",
+        "menu": "编辑",
+        "keys": "Ctrl+Alt+Enter"
+      },
+      {
+        "id": "search-in-folder",
+        "label": "在文件夹中搜索",
+        "menu": "编辑",
+        "keys": "Ctrl+Shift+F"
+      },
+      {
+        "id": "heading:1",
+        "label": "1 级标题",
+        "menu": "段落",
+        "keys": "Ctrl+1"
+      },
+      {
+        "id": "heading:2",
+        "label": "2 级标题",
+        "menu": "段落",
+        "keys": "Ctrl+2"
+      },
+      {
+        "id": "heading:3",
+        "label": "3 级标题",
+        "menu": "段落",
+        "keys": "Ctrl+3"
+      },
+      {
+        "id": "heading:4",
+        "label": "4 级标题",
+        "menu": "段落",
+        "keys": "Ctrl+4"
+      },
+      {
+        "id": "heading:5",
+        "label": "5 级标题",
+        "menu": "段落",
+        "keys": "Ctrl+5"
+      },
+      {
+        "id": "heading:6",
+        "label": "6 级标题",
+        "menu": "段落",
+        "keys": "Ctrl+6"
+      },
+      {
+        "id": "paragraph",
+        "label": "段落",
+        "menu": "段落",
+        "keys": "Ctrl+0"
+      },
+      {
+        "id": "table",
+        "label": "表格",
+        "menu": "段落",
+        "keys": "Ctrl+T"
+      },
+      {
+        "id": "code-block",
+        "label": "代码块",
+        "menu": "段落",
+        "keys": "Ctrl+Shift+K"
+      },
+      {
+        "id": "math-block",
+        "label": "公式块",
+        "menu": "段落",
+        "keys": "Ctrl+Shift+M"
+      },
+      {
+        "id": "quote",
+        "label": "引用",
+        "menu": "段落",
+        "keys": "Ctrl+Shift+Q"
+      },
+      {
+        "id": "ordered-list",
+        "label": "有序列表",
+        "menu": "段落",
+        "keys": "Ctrl+Shift+["
+      },
+      {
+        "id": "list",
+        "label": "无序列表",
+        "menu": "段落",
+        "keys": "Ctrl+Shift+]"
+      },
+      {
+        "id": "check",
+        "label": "任务列表",
+        "menu": "段落",
+        "keys": "Ctrl+Shift+X"
+      },
+      {
+        "id": "line",
+        "label": "水平分割线",
+        "menu": "段落",
+        "keys": "Ctrl+Shift+-"
+      },
+      {
+        "id": "bold",
+        "label": "加粗",
+        "menu": "格式",
+        "keys": "Ctrl+B"
+      },
+      {
+        "id": "italic",
+        "label": "斜体",
+        "menu": "格式",
+        "keys": "Ctrl+I"
+      },
+      {
+        "id": "underline",
+        "label": "下划线",
+        "menu": "格式",
+        "keys": "Ctrl+U"
+      },
+      {
+        "id": "strike",
+        "label": "删除线",
+        "menu": "格式",
+        "keys": "Alt+Shift+5"
+      },
+      {
+        "id": "inline-code",
+        "label": "行内代码",
+        "menu": "格式",
+        "keys": "Ctrl+Shift+`"
+      },
+      {
+        "id": "link",
+        "label": "超链接",
+        "menu": "格式",
+        "keys": "Ctrl+K"
+      },
+      {
+        "id": "command-palette",
+        "label": "命令面板…",
+        "menu": "视图",
+        "keys": "Ctrl+Shift+P"
+      },
+      {
+        "id": "source-mode",
+        "label": "源代码模式",
+        "menu": "视图",
+        "keys": "Ctrl+/"
+      },
+      {
+        "id": "toggle-sidebar",
+        "label": "显示/隐藏侧边栏",
+        "menu": "视图",
+        "keys": "Ctrl+Shift+L"
+      },
+      {
+        "id": "sidebar-outline",
+        "label": "大纲",
+        "menu": "视图",
+        "keys": "Ctrl+Shift+1"
+      },
+      {
+        "id": "sidebar-favorites",
+        "label": "收藏",
+        "menu": "视图",
+        "keys": "Ctrl+Shift+2"
+      },
+      {
+        "id": "sidebar-files",
+        "label": "文件树",
+        "menu": "视图",
+        "keys": "Ctrl+Shift+3"
+      },
+      {
+        "id": "focus-mode",
+        "label": "专注模式",
+        "menu": "视图",
+        "keys": "F8"
+      },
+      {
+        "id": "typewriter-mode",
+        "label": "打字机模式",
+        "menu": "视图",
+        "keys": "F9"
+      },
+      {
+        "id": "fullscreen",
+        "label": "全屏",
+        "menu": "视图",
+        "keys": "F11"
+      },
+      {
+        "id": "next-tab",
+        "label": "下一个标签",
+        "menu": "视图 › 标签",
+        "keys": "Ctrl+Tab"
+      },
+      {
+        "id": "prev-tab",
+        "label": "上一个标签",
+        "menu": "视图 › 标签",
+        "keys": "Ctrl+Shift+Tab"
+      },
+      {
+        "id": "move-tab:1",
+        "label": "向右移动标签",
+        "menu": "视图 › 标签",
+        "keys": "Ctrl+Shift+PageDown"
+      },
+      {
+        "id": "move-tab:-1",
+        "label": "向左移动标签",
+        "menu": "视图 › 标签",
+        "keys": "Ctrl+Shift+PageUp"
+      },
+      {
+        "id": "goto-tab:1",
+        "label": "第 1 个标签",
+        "menu": "视图 › 标签",
+        "keys": "Alt+1"
+      },
+      {
+        "id": "goto-tab:2",
+        "label": "第 2 个标签",
+        "menu": "视图 › 标签",
+        "keys": "Alt+2"
+      },
+      {
+        "id": "goto-tab:3",
+        "label": "第 3 个标签",
+        "menu": "视图 › 标签",
+        "keys": "Alt+3"
+      },
+      {
+        "id": "goto-tab:4",
+        "label": "第 4 个标签",
+        "menu": "视图 › 标签",
+        "keys": "Alt+4"
+      },
+      {
+        "id": "goto-tab:5",
+        "label": "第 5 个标签",
+        "menu": "视图 › 标签",
+        "keys": "Alt+5"
+      },
+      {
+        "id": "goto-tab:6",
+        "label": "第 6 个标签",
+        "menu": "视图 › 标签",
+        "keys": "Alt+6"
+      },
+      {
+        "id": "goto-tab:7",
+        "label": "第 7 个标签",
+        "menu": "视图 › 标签",
+        "keys": "Alt+7"
+      },
+      {
+        "id": "goto-tab:8",
+        "label": "第 8 个标签",
+        "menu": "视图 › 标签",
+        "keys": "Alt+8"
+      },
+      {
+        "id": "goto-tab:9",
+        "label": "最后一个标签",
+        "menu": "视图 › 标签",
+        "keys": "Alt+9"
+      },
+      {
+        "id": "zoom-in",
+        "label": "放大",
+        "menu": "视图",
+        "keys": "Ctrl+="
+      },
+      {
+        "id": "zoom-out",
+        "label": "缩小",
+        "menu": "视图",
+        "keys": "Ctrl+-"
+      },
+      {
+        "id": "zoom-reset",
+        "label": "实际大小",
+        "menu": "视图",
+        "keys": "Ctrl+Shift+9"
+      },
+      {
+        "id": "theme:system",
+        "label": "跟随系统",
+        "menu": "主题",
+        "keys": ""
+      },
+      {
+        "id": "theme:light",
+        "label": "浅色",
+        "menu": "主题",
+        "keys": ""
+      },
+      {
+        "id": "theme:dark",
+        "label": "深色",
+        "menu": "主题",
+        "keys": ""
+      },
+      {
+        "id": "open-bundled:guide",
+        "label": "使用指南",
+        "menu": "帮助",
+        "keys": ""
+      },
+      {
+        "id": "open-bundled:demo",
+        "label": "Markdown 示例文档",
+        "menu": "帮助",
+        "keys": ""
+      },
+      {
+        "id": "shortcuts",
+        "label": "键盘快捷键",
+        "menu": "帮助",
+        "keys": "F1"
+      },
+      {
+        "id": "link:changelog",
+        "label": "更新日志",
+        "menu": "帮助",
+        "keys": ""
+      },
+      {
+        "id": "link:issues",
+        "label": "报告问题",
+        "menu": "帮助",
+        "keys": ""
+      },
+      {
+        "id": "link:releases",
+        "label": "获取新版",
+        "menu": "帮助",
+        "keys": ""
+      },
+      {
+        "id": "link:home",
+        "label": "项目主页",
+        "menu": "帮助",
+        "keys": ""
+      },
+      {
+        "id": "third-party",
+        "label": "第三方声明",
+        "menu": "帮助",
+        "keys": ""
+      },
+      {
+        "id": "about",
+        "label": "关于 Inkmark",
+        "menu": "帮助",
+        "keys": ""
+      }
+    ],
+    "editMenu": [
+      {
+        "label": "加粗",
+        "display": "Ctrl+B"
+      },
+      {
+        "label": "斜体",
+        "display": "Ctrl+I"
+      },
+      {
+        "label": "下划线",
+        "display": "Ctrl+U"
+      },
+      {
+        "label": "删除线",
+        "display": "Alt+Shift+5"
+      },
+      {
+        "label": "行内代码",
+        "display": "Ctrl+Shift+`"
+      },
+      {
+        "label": "超链接",
+        "display": "Ctrl+K"
+      },
+      {
+        "label": "1 级标题",
+        "display": "Ctrl+1"
+      },
+      {
+        "label": "2 级标题",
+        "display": "Ctrl+2"
+      },
+      {
+        "label": "3 级标题",
+        "display": "Ctrl+3"
+      },
+      {
+        "label": "4 级标题",
+        "display": "Ctrl+4"
+      },
+      {
+        "label": "5 级标题",
+        "display": "Ctrl+5"
+      },
+      {
+        "label": "6 级标题",
+        "display": "Ctrl+6"
+      },
+      {
+        "label": "段落",
+        "display": "Ctrl+0"
+      },
+      {
+        "label": "引用",
+        "display": "Ctrl+Shift+Q"
+      },
+      {
+        "label": "有序列表",
+        "display": "Ctrl+Shift+["
+      },
+      {
+        "label": "无序列表",
+        "display": "Ctrl+Shift+]"
+      },
+      {
+        "label": "任务列表",
+        "display": "Ctrl+Shift+X"
+      },
+      {
+        "label": "表格",
+        "display": "Ctrl+T"
+      },
+      {
+        "label": "代码块",
+        "display": "Ctrl+Shift+K"
+      },
+      {
+        "label": "公式块",
+        "display": "Ctrl+Shift+M"
+      },
+      {
+        "label": "水平分割线",
+        "display": "Ctrl+Shift+-"
+      },
+      {
+        "label": "撤销",
+        "display": "Ctrl+Z"
+      },
+      {
+        "label": "重做",
+        "display": "Ctrl+Y"
+      },
+      {
+        "label": "剪切",
+        "display": "Ctrl+X"
+      },
+      {
+        "label": "复制",
+        "display": "Ctrl+C"
+      },
+      {
+        "label": "复制为富文本",
+        "display": "Ctrl+Shift+C"
+      },
+      {
+        "label": "粘贴",
+        "display": "Ctrl+V"
+      },
+      {
+        "label": "粘贴为纯文本",
+        "display": "Ctrl+Shift+V"
+      },
+      {
+        "label": "全选",
+        "display": "Ctrl+A"
+      }
+    ],
+    "inputMenu": [
+      {
+        "label": "撤销",
+        "display": "Ctrl+Z"
+      },
+      {
+        "label": "剪切",
+        "display": "Ctrl+X"
+      },
+      {
+        "label": "复制",
+        "display": "Ctrl+C"
+      },
+      {
+        "label": "粘贴",
+        "display": "Ctrl+V"
+      },
+      {
+        "label": "全选",
+        "display": "Ctrl+A"
+      }
+    ],
+    "findOptions": [
+      {
+        "id": "find-case",
+        "title": "区分大小写 (Alt+C)"
+      },
+      {
+        "id": "find-word",
+        "title": "全词匹配 (Alt+W)"
+      },
+      {
+        "id": "find-regex",
+        "title": "正则表达式 (Alt+R)"
+      }
+    ],
+    "tree": {
+      "rename": "F2",
+      "delete": "Delete",
+      "menu": [
+        {
+          "label": "重命名",
+          "display": "F2"
+        },
+        {
+          "label": "删除",
+          "display": "Delete"
+        }
+      ]
+    }
+  },
+  "macos": {
+    "keymap": {
+      "Alt+Mod+C": [
+        "find-case"
+      ],
+      "Alt+Mod+Enter": [
+        "replace-all"
+      ],
+      "Alt+Mod+F": [
+        "replace"
+      ],
+      "Alt+Mod+Q": [
+        "quote"
+      ],
+      "Alt+Mod+R": [
+        "find-regex"
+      ],
+      "Alt+Mod+S": [
+        "save-all"
+      ],
+      "Alt+Mod+W": [
+        "find-word"
+      ],
+      "Ctrl+1": [
+        "goto-tab",
+        1
+      ],
+      "Ctrl+2": [
+        "goto-tab",
+        2
+      ],
+      "Ctrl+3": [
+        "goto-tab",
+        3
+      ],
+      "Ctrl+4": [
+        "goto-tab",
+        4
+      ],
+      "Ctrl+5": [
+        "goto-tab",
+        5
+      ],
+      "Ctrl+6": [
+        "goto-tab",
+        6
+      ],
+      "Ctrl+7": [
+        "goto-tab",
+        7
+      ],
+      "Ctrl+8": [
+        "goto-tab",
+        8
+      ],
+      "Ctrl+9": [
+        "goto-tab",
+        9
+      ],
+      "Ctrl+Mod+1": [
+        "sidebar-outline"
+      ],
+      "Ctrl+Mod+2": [
+        "sidebar-favorites"
+      ],
+      "Ctrl+Mod+3": [
+        "sidebar-files"
+      ],
+      "Ctrl+Mod+F": [
+        "fullscreen"
+      ],
+      "Ctrl+PageDown": [
+        "next-tab"
+      ],
+      "Ctrl+PageUp": [
+        "prev-tab"
+      ],
+      "Ctrl+Shift+PageDown": [
+        "move-tab",
+        1
+      ],
+      "Ctrl+Shift+PageUp": [
+        "move-tab",
+        -1
+      ],
+      "Ctrl+Shift+Tab": [
+        "prev-tab"
+      ],
+      "Ctrl+Shift+`": [
+        "strike"
+      ],
+      "Ctrl+Tab": [
+        "next-tab"
+      ],
+      "Ctrl+`": [
+        "inline-code"
+      ],
+      "F8": [
+        "focus-mode"
+      ],
+      "F9": [
+        "typewriter-mode"
+      ],
+      "Mod+-": [
+        "zoom-out"
+      ],
+      "Mod+/": [
+        "source-mode"
+      ],
+      "Mod+0": [
+        "paragraph"
+      ],
+      "Mod+1": [
+        "heading",
+        1
+      ],
+      "Mod+2": [
+        "heading",
+        2
+      ],
+      "Mod+3": [
+        "heading",
+        3
+      ],
+      "Mod+4": [
+        "heading",
+        4
+      ],
+      "Mod+5": [
+        "heading",
+        5
+      ],
+      "Mod+6": [
+        "heading",
+        6
+      ],
+      "Mod+=": [
+        "zoom-in"
+      ],
+      "Mod+B": [
+        "bold"
+      ],
+      "Mod+Enter": [
+        "table-insert-row"
+      ],
+      "Mod+F": [
+        "find"
+      ],
+      "Mod+I": [
+        "italic"
+      ],
+      "Mod+K": [
+        "link"
+      ],
+      "Mod+N": [
+        "new"
+      ],
+      "Mod+O": [
+        "open"
+      ],
+      "Mod+P": [
+        "quick-open"
+      ],
+      "Mod+S": [
+        "save"
+      ],
+      "Mod+T": [
+        "table"
+      ],
+      "Mod+U": [
+        "underline"
+      ],
+      "Mod+W": [
+        "close-tab"
+      ],
+      "Shift+Mod+-": [
+        "line"
+      ],
+      "Shift+Mod+/": [
+        "shortcuts"
+      ],
+      "Shift+Mod+9": [
+        "zoom-reset"
+      ],
+      "Shift+Mod+Backspace": [
+        "table-delete-row"
+      ],
+      "Shift+Mod+C": [
+        "copy-rich"
+      ],
+      "Shift+Mod+F": [
+        "search-in-folder"
+      ],
+      "Shift+Mod+K": [
+        "code-block"
+      ],
+      "Shift+Mod+L": [
+        "toggle-sidebar"
+      ],
+      "Shift+Mod+M": [
+        "math-block"
+      ],
+      "Shift+Mod+O": [
+        "open-folder"
+      ],
+      "Shift+Mod+P": [
+        "command-palette"
+      ],
+      "Shift+Mod+S": [
+        "save-as"
+      ],
+      "Shift+Mod+T": [
+        "reopen-tab"
+      ],
+      "Shift+Mod+V": [
+        "paste-plain"
+      ],
+      "Shift+Mod+X": [
+        "check"
+      ],
+      "Shift+Mod+[": [
+        "ordered-list"
+      ],
+      "Shift+Mod+]": [
+        "list"
+      ]
+    },
+    "shortcuts": [
+      {
+        "group": "文件",
+        "items": [
+          {
+            "label": "新建",
+            "keys": "⌘N"
+          },
+          {
+            "label": "打开",
+            "keys": "⌘O"
+          },
+          {
+            "label": "打开文件夹",
+            "keys": "⇧⌘O"
+          },
+          {
+            "label": "快速打开",
+            "keys": "⌘P"
+          },
+          {
+            "label": "保存",
+            "keys": "⌘S"
+          },
+          {
+            "label": "另存为",
+            "keys": "⇧⌘S"
+          },
+          {
+            "label": "全部保存",
+            "keys": "⌥⌘S"
+          }
+        ]
+      },
+      {
+        "group": "标签",
+        "items": [
+          {
+            "label": "关闭标签",
+            "keys": "⌘W"
+          },
+          {
+            "label": "重新打开关闭的标签",
+            "keys": "⇧⌘T"
+          },
+          {
+            "label": "下一个标签",
+            "keys": "⌃⇥"
+          },
+          {
+            "label": "下一个标签",
+            "keys": "⌃⇟"
+          },
+          {
+            "label": "上一个标签",
+            "keys": "⌃⇧⇥"
+          },
+          {
+            "label": "上一个标签",
+            "keys": "⌃⇞"
+          },
+          {
+            "label": "向右移动标签",
+            "keys": "⌃⇧⇟"
+          },
+          {
+            "label": "向左移动标签",
+            "keys": "⌃⇧⇞"
+          },
+          {
+            "label": "跳到第 1–8 个标签",
+            "keys": "⌃1…8"
+          },
+          {
+            "label": "跳到最后一个标签",
+            "keys": "⌃9"
+          }
+        ]
+      },
+      {
+        "group": "编辑",
+        "items": [
+          {
+            "label": "撤销",
+            "keys": "⌘Z"
+          },
+          {
+            "label": "重做",
+            "keys": "⇧⌘Z"
+          },
+          {
+            "label": "复制为富文本",
+            "keys": "⇧⌘C"
+          },
+          {
+            "label": "粘贴为纯文本",
+            "keys": "⇧⌘V"
+          },
+          {
+            "label": "查找",
+            "keys": "⌘F"
+          },
+          {
+            "label": "替换",
+            "keys": "⌥⌘F"
+          },
+          {
+            "label": "全部替换",
+            "keys": "⌥⌘↩"
+          },
+          {
+            "label": "区分大小写",
+            "keys": "⌥⌘C",
+            "where": "查找栏"
+          },
+          {
+            "label": "全词匹配",
+            "keys": "⌥⌘W",
+            "where": "查找栏"
+          },
+          {
+            "label": "正则表达式",
+            "keys": "⌥⌘R",
+            "where": "查找栏"
+          },
+          {
+            "label": "在文件夹中搜索",
+            "keys": "⇧⌘F"
+          }
+        ]
+      },
+      {
+        "group": "段落",
+        "items": [
+          {
+            "label": "1–6 级标题",
+            "keys": "⌘1…6"
+          },
+          {
+            "label": "段落",
+            "keys": "⌘0"
+          },
+          {
+            "label": "表格",
+            "keys": "⌘T"
+          },
+          {
+            "label": "代码块",
+            "keys": "⇧⌘K"
+          },
+          {
+            "label": "公式块",
+            "keys": "⇧⌘M"
+          },
+          {
+            "label": "引用",
+            "keys": "⌥⌘Q"
+          },
+          {
+            "label": "有序列表",
+            "keys": "⇧⌘["
+          },
+          {
+            "label": "无序列表",
+            "keys": "⇧⌘]"
+          },
+          {
+            "label": "任务列表",
+            "keys": "⇧⌘X"
+          },
+          {
+            "label": "水平分割线",
+            "keys": "⇧⌘-"
+          }
+        ]
+      },
+      {
+        "group": "格式",
+        "items": [
+          {
+            "label": "加粗",
+            "keys": "⌘B"
+          },
+          {
+            "label": "斜体",
+            "keys": "⌘I"
+          },
+          {
+            "label": "下划线",
+            "keys": "⌘U"
+          },
+          {
+            "label": "删除线",
+            "keys": "⌃⇧`"
+          },
+          {
+            "label": "行内代码",
+            "keys": "⌃`"
+          },
+          {
+            "label": "超链接",
+            "keys": "⌘K"
+          }
+        ]
+      },
+      {
+        "group": "表格",
+        "items": [
+          {
+            "label": "单元格内换行",
+            "keys": "⇧↩",
+            "where": "单元格内"
+          },
+          {
+            "label": "在下方插入行",
+            "keys": "⌘↩",
+            "where": "单元格内"
+          },
+          {
+            "label": "删除当前行",
+            "keys": "⇧⌘⌫",
+            "where": "单元格内"
+          }
+        ]
+      },
+      {
+        "group": "文件树",
+        "items": [
+          {
+            "label": "重命名",
+            "keys": "↩",
+            "where": "文件树中"
+          },
+          {
+            "label": "移到回收站",
+            "keys": "⌘⌫",
+            "where": "文件树中"
+          }
+        ]
+      },
+      {
+        "group": "视图",
+        "items": [
+          {
+            "label": "键盘快捷键",
+            "keys": "⇧⌘/"
+          },
+          {
+            "label": "命令面板",
+            "keys": "⇧⌘P"
+          },
+          {
+            "label": "源代码模式",
+            "keys": "⌘/"
+          },
+          {
+            "label": "显示/隐藏侧边栏",
+            "keys": "⇧⌘L"
+          },
+          {
+            "label": "大纲",
+            "keys": "⌃⌘1"
+          },
+          {
+            "label": "收藏",
+            "keys": "⌃⌘2"
+          },
+          {
+            "label": "文件树",
+            "keys": "⌃⌘3"
+          },
+          {
+            "label": "专注模式",
+            "keys": "F8"
+          },
+          {
+            "label": "打字机模式",
+            "keys": "F9"
+          },
+          {
+            "label": "全屏",
+            "keys": "⌃⌘F"
+          },
+          {
+            "label": "放大 / 缩小",
+            "keys": "⌘ 滚轮"
+          },
+          {
+            "label": "放大",
+            "keys": "⌘="
+          },
+          {
+            "label": "缩小",
+            "keys": "⌘-"
+          },
+          {
+            "label": "实际大小",
+            "keys": "⇧⌘9"
+          }
+        ]
+      }
+    ],
+    "palette": [
+      {
+        "id": "new",
+        "label": "新建",
+        "menu": "文件",
+        "keys": "⌘N"
+      },
+      {
+        "id": "open",
+        "label": "打开…",
+        "menu": "文件",
+        "keys": "⌘O"
+      },
+      {
+        "id": "open-folder",
+        "label": "打开文件夹…",
+        "menu": "文件",
+        "keys": "⇧⌘O"
+      },
+      {
+        "id": "quick-open",
+        "label": "快速打开…",
+        "menu": "文件",
+        "keys": "⌘P"
+      },
+      {
+        "id": "clear-recent",
+        "label": "清除最近打开",
+        "menu": "文件 › 最近打开",
+        "keys": ""
+      },
+      {
+        "id": "toggle-favorite-current",
+        "label": "收藏当前文件",
+        "menu": "文件",
+        "keys": ""
+      },
+      {
+        "id": "image-folder",
+        "label": "图片文件夹…",
+        "menu": "文件",
+        "keys": ""
+      },
+      {
+        "id": "import-images",
+        "label": "收入图片文件夹",
+        "menu": "文件",
+        "keys": ""
+      },
+      {
+        "id": "save",
+        "label": "保存",
+        "menu": "文件",
+        "keys": "⌘S"
+      },
+      {
+        "id": "save-as",
+        "label": "另存为…",
+        "menu": "文件",
+        "keys": "⇧⌘S"
+      },
+      {
+        "id": "save-all",
+        "label": "全部保存",
+        "menu": "文件",
+        "keys": "⌥⌘S"
+      },
+      {
+        "id": "version-history",
+        "label": "版本历史…",
+        "menu": "文件",
+        "keys": ""
+      },
+      {
+        "id": "close-tab",
+        "label": "关闭标签",
+        "menu": "文件",
+        "keys": "⌘W"
+      },
+      {
+        "id": "close-others",
+        "label": "关闭其他标签",
+        "menu": "文件",
+        "keys": ""
+      },
+      {
+        "id": "close-all",
+        "label": "关闭全部标签",
+        "menu": "文件",
+        "keys": ""
+      },
+      {
+        "id": "reopen-tab",
+        "label": "重新打开关闭的标签",
+        "menu": "文件",
+        "keys": "⇧⌘T"
+      },
+      {
+        "id": "toggle-restore-tabs",
+        "label": "启动时恢复上次的标签",
+        "menu": "文件",
+        "keys": ""
+      },
+      {
+        "id": "export-html",
+        "label": "HTML…",
+        "menu": "文件 › 导出",
+        "keys": ""
+      },
+      {
+        "id": "export-pdf",
+        "label": "PDF…",
+        "menu": "文件 › 导出",
+        "keys": ""
+      },
+      {
+        "id": "export-share",
+        "label": "可分享副本…",
+        "menu": "文件 › 导出",
+        "keys": ""
+      },
+      {
+        "id": "default-editor",
+        "label": "设为默认 Markdown 编辑器…",
+        "menu": "Inkmark",
+        "keys": ""
+      },
+      {
+        "id": "quit",
+        "label": "退出 Inkmark",
+        "menu": "Inkmark",
+        "keys": "⌘Q"
+      },
+      {
+        "id": "undo",
+        "label": "撤销",
+        "menu": "编辑",
+        "keys": "⌘Z"
+      },
+      {
+        "id": "redo",
+        "label": "重做",
+        "menu": "编辑",
+        "keys": "⇧⌘Z"
+      },
+      {
+        "id": "copy-rich",
+        "label": "复制为富文本",
+        "menu": "编辑",
+        "keys": "⇧⌘C"
+      },
+      {
+        "id": "paste-plain",
+        "label": "粘贴为纯文本",
+        "menu": "编辑",
+        "keys": "⇧⌘V"
+      },
+      {
+        "id": "find",
+        "label": "查找",
+        "menu": "编辑",
+        "keys": "⌘F"
+      },
+      {
+        "id": "replace",
+        "label": "替换",
+        "menu": "编辑",
+        "keys": "⌥⌘F"
+      },
+      {
+        "id": "replace-all",
+        "label": "全部替换",
+        "menu": "编辑",
+        "keys": "⌥⌘↩"
+      },
+      {
+        "id": "search-in-folder",
+        "label": "在文件夹中搜索",
+        "menu": "编辑",
+        "keys": "⇧⌘F"
+      },
+      {
+        "id": "heading:1",
+        "label": "1 级标题",
+        "menu": "段落",
+        "keys": "⌘1"
+      },
+      {
+        "id": "heading:2",
+        "label": "2 级标题",
+        "menu": "段落",
+        "keys": "⌘2"
+      },
+      {
+        "id": "heading:3",
+        "label": "3 级标题",
+        "menu": "段落",
+        "keys": "⌘3"
+      },
+      {
+        "id": "heading:4",
+        "label": "4 级标题",
+        "menu": "段落",
+        "keys": "⌘4"
+      },
+      {
+        "id": "heading:5",
+        "label": "5 级标题",
+        "menu": "段落",
+        "keys": "⌘5"
+      },
+      {
+        "id": "heading:6",
+        "label": "6 级标题",
+        "menu": "段落",
+        "keys": "⌘6"
+      },
+      {
+        "id": "paragraph",
+        "label": "段落",
+        "menu": "段落",
+        "keys": "⌘0"
+      },
+      {
+        "id": "table",
+        "label": "表格",
+        "menu": "段落",
+        "keys": "⌘T"
+      },
+      {
+        "id": "code-block",
+        "label": "代码块",
+        "menu": "段落",
+        "keys": "⇧⌘K"
+      },
+      {
+        "id": "math-block",
+        "label": "公式块",
+        "menu": "段落",
+        "keys": "⇧⌘M"
+      },
+      {
+        "id": "quote",
+        "label": "引用",
+        "menu": "段落",
+        "keys": "⌥⌘Q"
+      },
+      {
+        "id": "ordered-list",
+        "label": "有序列表",
+        "menu": "段落",
+        "keys": "⇧⌘["
+      },
+      {
+        "id": "list",
+        "label": "无序列表",
+        "menu": "段落",
+        "keys": "⇧⌘]"
+      },
+      {
+        "id": "check",
+        "label": "任务列表",
+        "menu": "段落",
+        "keys": "⇧⌘X"
+      },
+      {
+        "id": "line",
+        "label": "水平分割线",
+        "menu": "段落",
+        "keys": "⇧⌘-"
+      },
+      {
+        "id": "bold",
+        "label": "加粗",
+        "menu": "格式",
+        "keys": "⌘B"
+      },
+      {
+        "id": "italic",
+        "label": "斜体",
+        "menu": "格式",
+        "keys": "⌘I"
+      },
+      {
+        "id": "underline",
+        "label": "下划线",
+        "menu": "格式",
+        "keys": "⌘U"
+      },
+      {
+        "id": "strike",
+        "label": "删除线",
+        "menu": "格式",
+        "keys": "⌃⇧`"
+      },
+      {
+        "id": "inline-code",
+        "label": "行内代码",
+        "menu": "格式",
+        "keys": "⌃`"
+      },
+      {
+        "id": "link",
+        "label": "超链接",
+        "menu": "格式",
+        "keys": "⌘K"
+      },
+      {
+        "id": "command-palette",
+        "label": "命令面板…",
+        "menu": "视图",
+        "keys": "⇧⌘P"
+      },
+      {
+        "id": "source-mode",
+        "label": "源代码模式",
+        "menu": "视图",
+        "keys": "⌘/"
+      },
+      {
+        "id": "toggle-sidebar",
+        "label": "显示/隐藏侧边栏",
+        "menu": "视图",
+        "keys": "⇧⌘L"
+      },
+      {
+        "id": "sidebar-outline",
+        "label": "大纲",
+        "menu": "视图",
+        "keys": "⌃⌘1"
+      },
+      {
+        "id": "sidebar-favorites",
+        "label": "收藏",
+        "menu": "视图",
+        "keys": "⌃⌘2"
+      },
+      {
+        "id": "sidebar-files",
+        "label": "文件树",
+        "menu": "视图",
+        "keys": "⌃⌘3"
+      },
+      {
+        "id": "focus-mode",
+        "label": "专注模式",
+        "menu": "视图",
+        "keys": "F8"
+      },
+      {
+        "id": "typewriter-mode",
+        "label": "打字机模式",
+        "menu": "视图",
+        "keys": "F9"
+      },
+      {
+        "id": "fullscreen",
+        "label": "全屏",
+        "menu": "视图",
+        "keys": "⌃⌘F"
+      },
+      {
+        "id": "next-tab",
+        "label": "下一个标签",
+        "menu": "视图 › 标签",
+        "keys": "⌃⇥"
+      },
+      {
+        "id": "prev-tab",
+        "label": "上一个标签",
+        "menu": "视图 › 标签",
+        "keys": "⌃⇧⇥"
+      },
+      {
+        "id": "move-tab:1",
+        "label": "向右移动标签",
+        "menu": "视图 › 标签",
+        "keys": "⌃⇧⇟"
+      },
+      {
+        "id": "move-tab:-1",
+        "label": "向左移动标签",
+        "menu": "视图 › 标签",
+        "keys": "⌃⇧⇞"
+      },
+      {
+        "id": "goto-tab:1",
+        "label": "第 1 个标签",
+        "menu": "视图 › 标签",
+        "keys": "⌃1"
+      },
+      {
+        "id": "goto-tab:2",
+        "label": "第 2 个标签",
+        "menu": "视图 › 标签",
+        "keys": "⌃2"
+      },
+      {
+        "id": "goto-tab:3",
+        "label": "第 3 个标签",
+        "menu": "视图 › 标签",
+        "keys": "⌃3"
+      },
+      {
+        "id": "goto-tab:4",
+        "label": "第 4 个标签",
+        "menu": "视图 › 标签",
+        "keys": "⌃4"
+      },
+      {
+        "id": "goto-tab:5",
+        "label": "第 5 个标签",
+        "menu": "视图 › 标签",
+        "keys": "⌃5"
+      },
+      {
+        "id": "goto-tab:6",
+        "label": "第 6 个标签",
+        "menu": "视图 › 标签",
+        "keys": "⌃6"
+      },
+      {
+        "id": "goto-tab:7",
+        "label": "第 7 个标签",
+        "menu": "视图 › 标签",
+        "keys": "⌃7"
+      },
+      {
+        "id": "goto-tab:8",
+        "label": "第 8 个标签",
+        "menu": "视图 › 标签",
+        "keys": "⌃8"
+      },
+      {
+        "id": "goto-tab:9",
+        "label": "最后一个标签",
+        "menu": "视图 › 标签",
+        "keys": "⌃9"
+      },
+      {
+        "id": "zoom-in",
+        "label": "放大",
+        "menu": "视图",
+        "keys": "⌘="
+      },
+      {
+        "id": "zoom-out",
+        "label": "缩小",
+        "menu": "视图",
+        "keys": "⌘-"
+      },
+      {
+        "id": "zoom-reset",
+        "label": "实际大小",
+        "menu": "视图",
+        "keys": "⇧⌘9"
+      },
+      {
+        "id": "theme:system",
+        "label": "跟随系统",
+        "menu": "主题",
+        "keys": ""
+      },
+      {
+        "id": "theme:light",
+        "label": "浅色",
+        "menu": "主题",
+        "keys": ""
+      },
+      {
+        "id": "theme:dark",
+        "label": "深色",
+        "menu": "主题",
+        "keys": ""
+      },
+      {
+        "id": "open-bundled:guide",
+        "label": "使用指南",
+        "menu": "帮助",
+        "keys": ""
+      },
+      {
+        "id": "open-bundled:demo",
+        "label": "Markdown 示例文档",
+        "menu": "帮助",
+        "keys": ""
+      },
+      {
+        "id": "shortcuts",
+        "label": "键盘快捷键",
+        "menu": "帮助",
+        "keys": "⇧⌘/"
+      },
+      {
+        "id": "link:changelog",
+        "label": "更新日志",
+        "menu": "帮助",
+        "keys": ""
+      },
+      {
+        "id": "link:issues",
+        "label": "报告问题",
+        "menu": "帮助",
+        "keys": ""
+      },
+      {
+        "id": "link:releases",
+        "label": "获取新版",
+        "menu": "帮助",
+        "keys": ""
+      },
+      {
+        "id": "link:home",
+        "label": "项目主页",
+        "menu": "帮助",
+        "keys": ""
+      },
+      {
+        "id": "third-party",
+        "label": "第三方声明",
+        "menu": "帮助",
+        "keys": ""
+      },
+      {
+        "id": "about",
+        "label": "关于 Inkmark",
+        "menu": "Inkmark",
+        "keys": ""
+      }
+    ],
+    "editMenu": [
+      {
+        "label": "加粗",
+        "display": "⌘B"
+      },
+      {
+        "label": "斜体",
+        "display": "⌘I"
+      },
+      {
+        "label": "下划线",
+        "display": "⌘U"
+      },
+      {
+        "label": "删除线",
+        "display": "⌃⇧`"
+      },
+      {
+        "label": "行内代码",
+        "display": "⌃`"
+      },
+      {
+        "label": "超链接",
+        "display": "⌘K"
+      },
+      {
+        "label": "1 级标题",
+        "display": "⌘1"
+      },
+      {
+        "label": "2 级标题",
+        "display": "⌘2"
+      },
+      {
+        "label": "3 级标题",
+        "display": "⌘3"
+      },
+      {
+        "label": "4 级标题",
+        "display": "⌘4"
+      },
+      {
+        "label": "5 级标题",
+        "display": "⌘5"
+      },
+      {
+        "label": "6 级标题",
+        "display": "⌘6"
+      },
+      {
+        "label": "段落",
+        "display": "⌘0"
+      },
+      {
+        "label": "引用",
+        "display": "⌥⌘Q"
+      },
+      {
+        "label": "有序列表",
+        "display": "⇧⌘["
+      },
+      {
+        "label": "无序列表",
+        "display": "⇧⌘]"
+      },
+      {
+        "label": "任务列表",
+        "display": "⇧⌘X"
+      },
+      {
+        "label": "表格",
+        "display": "⌘T"
+      },
+      {
+        "label": "代码块",
+        "display": "⇧⌘K"
+      },
+      {
+        "label": "公式块",
+        "display": "⇧⌘M"
+      },
+      {
+        "label": "水平分割线",
+        "display": "⇧⌘-"
+      },
+      {
+        "label": "撤销",
+        "display": "⌘Z"
+      },
+      {
+        "label": "重做",
+        "display": "⇧⌘Z"
+      },
+      {
+        "label": "剪切",
+        "display": "⌘X"
+      },
+      {
+        "label": "复制",
+        "display": "⌘C"
+      },
+      {
+        "label": "复制为富文本",
+        "display": "⇧⌘C"
+      },
+      {
+        "label": "粘贴",
+        "display": "⌘V"
+      },
+      {
+        "label": "粘贴为纯文本",
+        "display": "⇧⌘V"
+      },
+      {
+        "label": "全选",
+        "display": "⌘A"
+      }
+    ],
+    "inputMenu": [
+      {
+        "label": "撤销",
+        "display": "⌘Z"
+      },
+      {
+        "label": "剪切",
+        "display": "⌘X"
+      },
+      {
+        "label": "复制",
+        "display": "⌘C"
+      },
+      {
+        "label": "粘贴",
+        "display": "⌘V"
+      },
+      {
+        "label": "全选",
+        "display": "⌘A"
+      }
+    ],
+    "findOptions": [
+      {
+        "id": "find-case",
+        "title": "区分大小写 (⌥⌘C)"
+      },
+      {
+        "id": "find-word",
+        "title": "全词匹配 (⌥⌘W)"
+      },
+      {
+        "id": "find-regex",
+        "title": "正则表达式 (⌥⌘R)"
+      }
+    ],
+    "tree": {
+      "rename": "Enter",
+      "delete": "Mod+Backspace",
+      "menu": [
+        {
+          "label": "重命名",
+          "display": "↩"
+        },
+        {
+          "label": "删除",
+          "display": "⌘⌫"
+        }
+      ]
+    }
+  }
+}
