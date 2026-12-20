@@ -87,6 +87,8 @@
     resolveImage: (path) => invoke('resolve_image', { path }),
     readImage: (path) => invoke('read_image', { path }),
     copyImageFile: (path) => invoke('copy_image_file', { path }),
+    /** 复制为富文本（specs/026）：同时写入 HTML 与 Markdown 源码 */
+    clipboardWriteRich: (html, text) => invoke('clipboard_write_rich', { html, text }),
     saveImageAs: (src, dest) => invoke('save_image_as', { src, dest }),
     openImage: (path) => invoke('open_image', { path }),
     askSaveImagePath: (defaultPath, ext) => T.dialog.save({ defaultPath, filters: [{ name: '图片', extensions: [ext] }] }),

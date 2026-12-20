@@ -9,6 +9,7 @@ use std::time::Duration;
 // ---------------------------------------------------------------- 剪贴板：放入文件（CF_HDROP），与在资源管理器中复制文件相同（specs/012）
 
 const CF_HDROP: u32 = 15;
+const CF_UNICODETEXT: u32 = 13;
 const GMEM_MOVEABLE: u32 = 0x0002;
 
 #[link(name = "user32")]
@@ -17,6 +18,7 @@ unsafe extern "system" {
     fn EmptyClipboard() -> i32;
     fn SetClipboardData(format: u32, memory: *mut c_void) -> *mut c_void;
     fn CloseClipboard() -> i32;
+    fn RegisterClipboardFormatW(name: *const u16) -> u32;
 }
 
 #[link(name = "kernel32")]
@@ -42,10 +44,28 @@ pub fn drop_files(paths: &[&Path]) -> Vec<u8> {
     out
 }
 
-/// 把文件放入剪贴板。以本程序的窗口为所有者：以空句柄打开时，系统会让 SetClipboardData 失败。
+/// 把文件放入剪贴板
 pub fn put_files<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, paths: &[&Path]) -> Result<(), String> {
+    put_formats(window, &[(CF_HDROP, &drop_files(paths))])
+}
+
+/// 复制为富文本（specs/026 FR-2606）：CF_HTML 与 CF_UNICODETEXT，均以 \0 结尾
+pub fn put_rich<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, html: &str, text: &str) -> Result<(), String> {
+    let name = wide_z("HTML Format");
+    // SAFETY: name 为 NUL 结尾的 UTF-16 字符串
+    let format = unsafe { RegisterClipboardFormatW(name.as_ptr()) };
+    if format == 0 {
+        return Err("无法写入剪贴板".into());
+    }
+    let mut html_bytes = super::cf_html(html);
+    html_bytes.push(0);
+    let text_bytes: Vec<u8> = text.encode_utf16().chain(Some(0)).flat_map(u16::to_le_bytes).collect();
+    put_formats(window, &[(format, &html_bytes), (CF_UNICODETEXT, &text_bytes)])
+}
+
+/// 打开剪贴板、清空并依次写入各格式。以本程序的窗口为所有者：以空句柄打开时，系统会让 SetClipboardData 失败。
+fn put_formats<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, items: &[(u32, &[u8])]) -> Result<(), String> {
     let owner: *mut c_void = window.hwnd().map_err(|e| e.to_string())?.0.cast();
-    let data = drop_files(paths);
     // 其他程序正占用剪贴板时短暂重试（plan R1）
     let opened = (0..10).any(|i| {
         if i > 0 {
@@ -57,37 +77,41 @@ pub fn put_files<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, paths: &[&
     if !opened {
         return Err("剪贴板被占用，请重试".into());
     }
-    // SAFETY: 剪贴板已打开；内存块大小与写入长度一致，交给剪贴板后由系统释放，失败时自行释放
-    let result = unsafe {
-        if EmptyClipboard() == 0 {
-            Err("无法清空剪贴板".to_string())
-        } else {
-            let memory = GlobalAlloc(GMEM_MOVEABLE, data.len());
-            let target = if memory.is_null() {
-                std::ptr::null_mut()
-            } else {
-                GlobalLock(memory)
-            };
-            if target.is_null() {
-                if !memory.is_null() {
-                    GlobalFree(memory);
-                }
-                Err("内存不足".to_string())
-            } else {
-                std::ptr::copy_nonoverlapping(data.as_ptr(), target.cast::<u8>(), data.len());
-                GlobalUnlock(memory);
-                if SetClipboardData(CF_HDROP, memory).is_null() {
-                    GlobalFree(memory);
-                    Err("无法写入剪贴板".to_string())
-                } else {
-                    Ok(())
-                }
-            }
-        }
+    // SAFETY: 剪贴板已打开
+    let result = if unsafe { EmptyClipboard() } == 0 {
+        Err("无法清空剪贴板".to_string())
+    } else {
+        items.iter().try_for_each(|(format, data)| set_data(*format, data))
     };
     // SAFETY: 与上面的 OpenClipboard 成对
     unsafe { CloseClipboard() };
     result
+}
+
+/// 写入一种格式：内存块大小与写入长度一致，交给剪贴板后由系统释放，失败时自行释放。调用前剪贴板须已打开
+fn set_data(format: u32, data: &[u8]) -> Result<(), String> {
+    // SAFETY: 见函数说明
+    unsafe {
+        let memory = GlobalAlloc(GMEM_MOVEABLE, data.len().max(1));
+        let target = if memory.is_null() {
+            std::ptr::null_mut()
+        } else {
+            GlobalLock(memory)
+        };
+        if target.is_null() {
+            if !memory.is_null() {
+                GlobalFree(memory);
+            }
+            return Err("内存不足".to_string());
+        }
+        std::ptr::copy_nonoverlapping(data.as_ptr(), target.cast::<u8>(), data.len());
+        GlobalUnlock(memory);
+        if SetClipboardData(format, memory).is_null() {
+            GlobalFree(memory);
+            return Err("无法写入剪贴板".to_string());
+        }
+        Ok(())
+    }
 }
 
 // ---------------------------------------------------------------- SHA-256

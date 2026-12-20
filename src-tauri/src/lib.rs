@@ -754,6 +754,18 @@ fn copy_image_file(app: AppHandle, window: tauri::WebviewWindow, path: String) -
     sys::put_files(&window, &[&file])
 }
 
+/// 复制为富文本的 HTML 上限（内嵌图片合计不超过 30MB，base64 后约 40MB，specs/026）
+const RICH_HTML_MAX: usize = 64 * 1024 * 1024;
+
+/// 复制为富文本（specs/026 FR-2606）：同时写入 HTML 与 Markdown 源码。由 Rust 写入，不受网页“用户操作”时限约束
+#[tauri::command]
+fn clipboard_write_rich(window: tauri::WebviewWindow, html: String, text: String) -> CmdResult<()> {
+    if html.len() > RICH_HTML_MAX {
+        return Err("内容过大".into());
+    }
+    sys::put_rich(&window, &html, &text)
+}
+
 /// 图片另存为：只写入图片扩展名的目标；与原图相同时不操作
 #[tauri::command]
 fn save_image_as(app: AppHandle, src: String, dest: String) -> CmdResult<()> {
@@ -1010,6 +1022,7 @@ pub fn run() {
             import_images,
             read_image,
             copy_image_file,
+            clipboard_write_rich,
             save_image_as,
             open_image,
             get_settings,

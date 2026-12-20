@@ -71,6 +71,22 @@ fn write_files(board: &NSPasteboard, paths: &[&Path]) -> Result<(), String> {
     }
 }
 
+/// 复制为富文本（specs/026 FR-2606）：清空剪贴板后同时写入 HTML 与纯文本（Markdown 源码）
+pub fn put_rich<R: tauri::Runtime>(_window: &tauri::WebviewWindow<R>, html: &str, text: &str) -> Result<(), String> {
+    write_rich(&NSPasteboard::generalPasteboard(), html, text)
+}
+
+fn write_rich(board: &NSPasteboard, html: &str, text: &str) -> Result<(), String> {
+    board.clearContents();
+    let html_ok = board.setString_forType(&NSString::from_str(html), &NSString::from_str("public.html"));
+    let text_ok = board.setString_forType(&NSString::from_str(text), &NSString::from_str("public.utf8-plain-text"));
+    if html_ok && text_ok {
+        Ok(())
+    } else {
+        Err("写入剪贴板失败".into())
+    }
+}
+
 /// 右键菜单“粘贴”：向当前焦点发送系统的 `paste:` 动作，与 ⌘V 相同。
 /// 网页用 navigator.clipboard 读取其他应用复制的内容时，WebKit 会先弹出“粘贴”确认按钮（specs/015 T1521）
 pub fn paste() -> Result<(), String> {
@@ -299,6 +315,22 @@ mod tests {
         let ty = NSString::from_str("public.file-url");
         let first = items.objectAtIndex(0).stringForType(&ty).unwrap().to_string();
         assert_eq!(first, "file:///tmp/inkmark%20a.png");
+    }
+
+    #[test]
+    fn write_rich_puts_html_and_text() {
+        let board = NSPasteboard::pasteboardWithUniqueName();
+        write_rich(&board, "<p><b>粗</b></p>", "**粗**").unwrap();
+        let html = board
+            .stringForType(&NSString::from_str("public.html"))
+            .unwrap()
+            .to_string();
+        let text = board
+            .stringForType(&NSString::from_str("public.utf8-plain-text"))
+            .unwrap()
+            .to_string();
+        assert_eq!(html, "<p><b>粗</b></p>");
+        assert_eq!(text, "**粗**");
     }
 
     #[test]
