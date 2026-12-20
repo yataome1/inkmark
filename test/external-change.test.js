@@ -88,3 +88,13 @@ test('bannerContent: 恢复提示条的三种状态 (specs/022 FR-2202)', () => 
     assert.ok(buttons.length <= 2 && buttons.filter((b) => b.primary).length <= 1, state);
   }
 });
+
+test('bannerContent: 大文件提示条，次按钮“仍切换到即时渲染”与链接按钮“知道了”（specs/025 FR-2502）', () => {
+  assert.deepEqual(ExternalChange.bannerContent('large-file', 'Ctrl+S'), {
+    message: '文件较大，已用源代码模式打开以保证流畅。',
+    buttons: [
+      { label: '仍切换到即时渲染', action: 'live' },
+      { label: '知道了', action: 'dismiss', link: true },
+    ],
+  });
+});

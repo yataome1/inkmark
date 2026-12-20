@@ -1,4 +1,4 @@
-/* global RichCopy, Commands, FileTreeOps, Palette, WorkspaceSearch, PlatformKeys, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, DefaultEditor, ImageMenu, EditMenu, StatusMessage, ExternalChange, Recovery, HistoryDialog */
+/* global RichCopy, Commands, FileTreeOps, Palette, WorkspaceSearch, PlatformKeys, FindUtils, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, DefaultEditor, ImageMenu, EditMenu, StatusMessage, ExternalChange, Recovery, HistoryDialog */
 'use strict';
 
 const api = window.inkmark;
@@ -70,13 +70,37 @@ function syncDirty(tab) {
 
 const refreshDirty = () => syncDirty(tabs.current);
 
-const refreshPanels = debounce(() => updatePanels(), 250);
+// 字数与大纲在 Worker 中计算（specs/025 FR-2503）；Worker 不可用时退回主线程。长文档的刷新间隔更长
+const LARGE_DOC_CHARS = 200 * 1024;
+function startWorker() {
+  try {
+    return new Worker('worker.js');
+  } catch {
+    return null;
+  }
+}
+let panelsWorker = startWorker();
+let panelsSeq = 0;
+if (panelsWorker) {
+  panelsWorker.onmessage = (e) => {
+    if (e.data.id === panelsSeq) showPanels(e.data);
+  };
+  panelsWorker.onerror = () => {
+    panelsWorker = null;
+    updatePanels();
+  };
+}
+let panelsTimer = null;
+function refreshPanels() {
+  clearTimeout(panelsTimer);
+  const slow = !panelsWorker || editor.view.state.doc.length >= LARGE_DOC_CHARS;
+  panelsTimer = setTimeout(updatePanels, slow ? 800 : 250);
+}
 
 function onChange() {
   refreshDirty();
   snapshots.schedule(tabs.current); // specs/022 FR-2201
   refreshPanels();
-  findStale = true;
   refreshFindSoon();
 }
 
@@ -90,10 +114,20 @@ async function imageUrl(src) {
 }
 
 function updatePanels() {
+  clearTimeout(panelsTimer);
   const md = editor.getValue();
+  const id = ++panelsSeq;
+  if (panelsWorker) {
+    panelsWorker.postMessage({ id, type: 'panels', text: md });
+    return;
+  }
   const { words, chars } = TextUtils.countWords(md);
+  showPanels({ words, chars, headings: TextUtils.parseHeadings(md) });
+}
+
+function showPanels({ words, chars, headings: list }) {
   $('#status-count').textContent = isStart() ? '' : `${words} 词 · ${chars} 字符`;
-  renderOutline(md);
+  renderOutline(list);
 }
 
 // ---------------------------------------------------------------- 标签（specs/008）
@@ -186,7 +220,7 @@ function showTab(tab) {
   // 先切换当前标签：换入文档时图片按 state.path 解析相对路径，必须是新文档的目录
   tabs.select(tab);
   editor.activate(tab.doc);
-  externalBar.show(tab.externalState || null);
+  externalBar.show(bannerState(tab));
   updateTitle();
   updatePanels();
   highlightTreeCurrent();
@@ -212,20 +246,28 @@ const startFields = () => ({
   externalState: null,
 });
 
+// 超过 5MB 的文件以源代码模式打开并提示（specs/025 FR-2502）；阈值固定，不提供设置项
+const LARGE_FILE_BYTES = 5 * 1024 * 1024;
+const isLargeText = (text) => FindUtils.exceedsBytes(text, LARGE_FILE_BYTES);
+/** 提示条显示的状态：外部修改与恢复提示优先，大文件提示最后 */
+const bannerState = (tab) => tab.externalState || (tab.largeNotice ? 'large-file' : null);
+
 /** bundled 为内置的使用指南（'guide'，只读）或示例文档（'demo'）（specs/013） */
 function docFields(doc, bundled = null) {
   const { body, bom, eol } = DocFormat.split(doc ? doc.content : '');
   const readOnly = bundled === 'guide';
+  const large = !!doc && isLargeText(body);
   return {
     kind: 'doc',
     path: doc ? TabUtils.normalizePath(doc.path) : null,
     untitledNo: doc ? 0 : TabUtils.nextUntitled(tabs.list.map((t) => t.untitledNo)),
     format: { bom, eol },
-    doc: editor.createDoc(body, readOnly),
+    doc: editor.createDoc(body, readOnly, large),
     dirty: false,
     bundled,
     readOnly,
     externalState: null,
+    largeNotice: large,
   };
 }
 
@@ -315,7 +357,7 @@ async function saveTab(tab, as = false) {
   removeSnapshot(tab); // specs/022 US2-2
   tab.externalState = null;
   if (tab === tabs.current) {
-    externalBar.show(null);
+    externalBar.show(bannerState(tab));
     updateTitle();
   }
   syncWatchFiles();
@@ -448,12 +490,14 @@ async function restoreSession() {
 /** 由快照建立恢复的标签：已保存基准为磁盘当前内容，标签显示为未保存（plan 设计要点 4） */
 function recoveredTab(rec) {
   const path = rec.path ? TabUtils.normalizePath(rec.path) : null;
+  const large = isLargeText(rec.content);
   const tab = {
     kind: 'doc',
     path,
     untitledNo: path ? 0 : rec.untitledNo || 1,
     format: { bom: rec.bom, eol: rec.eol },
-    doc: editor.createDoc(rec.content),
+    doc: editor.createDoc(rec.content, false, large),
+    largeNotice: large,
     dirty: true,
     bundled: null,
     readOnly: false,
@@ -626,10 +670,15 @@ function applyExternalReload(tab, content, statusText) {
   const { body, bom, eol } = DocFormat.split(content);
   tab.format = { bom, eol };
   tab.externalState = null;
+  if (!tab.doc.source && isLargeText(body)) {
+    tab.doc.source = true; // 重载后超过 5MB：同样改用源代码模式（FR-2502）
+    tab.largeNotice = true;
+  }
   editor.reloadDoc(tab.doc, body);
   syncDirty(tab);
   if (tab === tabs.current) {
-    externalBar.show(null);
+    externalBar.show(bannerState(tab));
+    updateStatus();
     updateTitle();
     updatePanels();
     if (!findbar.hidden) refreshFind();
@@ -652,9 +701,16 @@ async function reloadCurrentFromDisk() {
 function dismissExternalBar() {
   const tab = tabs.current;
   if (!tab) return;
-  tab.externalState = null;
-  externalBar.show(null);
+  if (tab.externalState) tab.externalState = null;
+  else tab.largeNotice = false;
+  externalBar.show(bannerState(tab));
   if (!isStart()) editor.focus();
+}
+
+/** 大文件提示条“仍切换到即时渲染”（US2-2） */
+function largeFileToLive() {
+  if (editor.isSource()) toggleSourceMode();
+  else dismissExternalBar();
 }
 
 const externalBar = ExternalChange.createBanner({
@@ -664,6 +720,7 @@ const externalBar = ExternalChange.createBanner({
   onDismiss: dismissExternalBar,
   onDiff: diffRecovered,
   onDiscard: discardRecovered,
+  onLive: largeFileToLive,
   saveShortcut: keyLabel('Mod+S'),
 });
 
@@ -682,12 +739,12 @@ function handleFileChanged({ path, kind, content }) {
     applyExternalReload(tab, content, decision.status);
   } else if (decision.action === 'prompt') {
     tab.externalState = decision.externalState;
-    if (tab === tabs.current) externalBar.show(tab.externalState);
+    if (tab === tabs.current) externalBar.show(bannerState(tab));
   } else if (decision.action === 'deleted') {
     editor.markUnsaved(tab.doc);
     syncDirty(tab);
     tab.externalState = decision.externalState;
-    if (tab === tabs.current) externalBar.show(tab.externalState);
+    if (tab === tabs.current) externalBar.show(bannerState(tab));
   }
 }
 
@@ -835,6 +892,11 @@ function updateStatus() {
 }
 
 function toggleSourceMode() {
+  const tab = tabs.current;
+  if (tab?.largeNotice) {
+    tab.largeNotice = false; // 切换过模式即不再提示（US2-2）
+    externalBar.show(bannerState(tab));
+  }
   editor.toggleSource();
   refreshFind();
   updateStatus();
@@ -844,8 +906,13 @@ function toggleSourceMode() {
 // ---------------------------------------------------------------- 大纲（FR-007）
 
 let headings = [];
-function renderOutline(md) {
-  headings = TextUtils.parseHeadings(md);
+let outlineKey = null;
+/** 大纲只在标题的级别或文字变化时重建（specs/025）；行号随时更新，点击时读取 */
+function renderOutline(list) {
+  headings = list;
+  const key = JSON.stringify(list.map((h) => [h.level, h.text]));
+  if (key === outlineKey) return;
+  outlineKey = key;
   const ul = $('#outline');
   if (!headings.length) {
     ul.innerHTML = '<li class="empty">（无标题）</li>';
@@ -861,7 +928,7 @@ function renderOutline(md) {
       li.addEventListener('click', () => scrollToHeading(i));
       li.addEventListener('contextmenu', (e) => {
         e.preventDefault();
-        ContextMenu.show(e.clientX, e.clientY, [{ label: '复制标题链接', action: () => copyHeadingLink(h) }]);
+        ContextMenu.show(e.clientX, e.clientY, [{ label: '复制标题链接', action: () => copyHeadingLink(headings[i]) }]);
       });
       return li;
     }),
@@ -1195,33 +1262,81 @@ function highlightTreeCurrent() {
   document.querySelectorAll('#tree .row').forEach((r) => r.classList.toggle('current', r.dataset.path === state.path));
 }
 
-// ---------------------------------------------------------------- 查找替换（FR-013）
+// ---------------------------------------------------------------- 查找替换（FR-013、specs/025）
 
 const findbar = $('#findbar');
 const findInput = $('#find-input');
 const replaceInput = $('#replace-input');
+const findCount = $('#find-count');
 
-let findStale = false; // 查找后文档被修改，匹配位置需要重新计算
 let keepFindNotice = false;
 const findRendered = () => !editor.isSource();
 
+// 三个选项（FR-2504）：状态保存在 settings.json 的 find 字段，关闭查找栏或重启后保持
+const FIND_TOGGLES = {
+  'find-case': { option: 'caseSensitive', name: '区分大小写', keys: 'Alt+C' },
+  'find-word': { option: 'wholeWord', name: '全词匹配', keys: 'Alt+W' },
+  'find-regex': { option: 'regex', name: '正则表达式', keys: 'Alt+R' },
+};
+let findOptions = { caseSensitive: false, wholeWord: false, regex: false };
+const findQuery = () => ({ text: findInput.value, ...findOptions });
+
+function showFindOptions() {
+  for (const [id, { option, name, keys }] of Object.entries(FIND_TOGGLES)) {
+    const btn = $(`#${id}`);
+    btn.setAttribute('aria-pressed', String(findOptions[option]));
+    btn.title = `${name} (${keyLabel(keys)})`;
+  }
+}
+
+function toggleFindOption(id) {
+  if (findbar.hidden) return;
+  const { option } = FIND_TOGGLES[id];
+  findOptions = { ...findOptions, [option]: !findOptions[option] };
+  showFindOptions();
+  api.setSettings({ find: findOptions }).then((s) => (state.settings = s));
+  runFind();
+}
+
+// 匹配位置是否对应当前文档由 Finder 保证：跳转、替换前文档已修改时先重新查找（specs/025）
 function refreshFind() {
-  findStale = false;
   if (keepFindNotice) {
     keepFindNotice = false; // 全部替换后保留“已替换”提示
     return;
   }
-  if (!findbar.hidden) showFindResult(Finder.refresh(editor.view, findInput.value, findRendered()));
+  if (!findbar.hidden) Finder.refresh(editor.view, findQuery(), findRendered()).then(showFindResult);
 }
-const refreshFindSoon = debounce(refreshFind, 150);
-
-function showFindResult({ active, total }) {
-  $('#find-count').textContent = !findInput.value ? '' : total ? `${active}/${total}` : '无结果';
+// 长文档中查找刷新的间隔更长（specs/025）
+let refreshFindTimer = null;
+function refreshFindSoon() {
+  clearTimeout(refreshFindTimer);
+  refreshFindTimer = setTimeout(refreshFind, editor.view.state.doc.length >= LARGE_DOC_CHARS ? 600 : 150);
 }
 
+/** r 为 null 表示该次查找已过期（被更新的查找取代） */
+function showFindResult(r) {
+  if (!r) return;
+  const bad = !!(r.error || r.timeout);
+  findInput.classList.toggle('error', bad);
+  findCount.classList.toggle('error', bad);
+  let text;
+  if (!findInput.value) text = '';
+  else if (bad) text = r.error || r.timeout;
+  else if (r.total) text = `${r.active}/${r.overflow ? `${Finder.LIMIT}+` : r.total}`;
+  else text = r.notice || '无结果';
+  findCount.textContent = text;
+}
+
+function runFindNow() {
+  clearTimeout(runFindTimer);
+  return Finder.search(editor.view, findQuery(), findRendered()).then(showFindResult);
+}
+// 正则在 Worker 中执行，输入时稍等再查；普通查找立即执行
+let runFindTimer = null;
 function runFind() {
-  findStale = false;
-  showFindResult(Finder.search(editor.view, findInput.value, findRendered()));
+  clearTimeout(runFindTimer);
+  if (findOptions.regex) runFindTimer = setTimeout(runFindNow, 150);
+  else runFindNow();
 }
 
 function showFindbar(withReplace) {
@@ -1231,34 +1346,64 @@ function showFindbar(withReplace) {
   if (selected && !selected.includes('\n')) findInput.value = selected;
   findInput.focus();
   findInput.select();
-  runFind();
+  runFindNow();
 }
 
 function hideFindbar() {
   findbar.hidden = true;
+  clearTimeout(runFindTimer);
   Finder.clear(editor.view);
-  $('#find-count').textContent = '';
+  findCount.textContent = '';
+  findInput.classList.remove('error');
+  findCount.classList.remove('error');
   editor.focus();
 }
 
-function findStep(forward) {
-  if (findStale) refreshFind();
-  showFindResult(Finder.step(editor.view, forward, findRendered()));
+async function findStep(forward) {
+  showFindResult(await Finder.step(editor.view, forward, findQuery(), findRendered()));
+}
+
+const replaceOpen = () => !findbar.hidden && findbar.classList.contains('with-replace');
+
+/** 替换当前一处并跳到下一处（FR-2505）；只读文档不可用（READ_ONLY_BLOCKED） */
+async function replaceOne() {
+  if (!findInput.value || tabs.current?.readOnly) return;
+  const r = await Finder.replaceOne(editor.view, findQuery(), replaceInput.value, findRendered());
+  if (!r) return;
+  if (Finder.isCurrent(editor.view)) clearTimeout(refreshFindTimer); // 替换后已重新查找，其后没有新的修改
+  showFindResult(r);
+  if (r.skipped) findCount.textContent = `已跳过跨格式匹配 · ${findCount.textContent}`;
+}
+
+async function replaceAll() {
+  if (!findInput.value || tabs.current?.readOnly) return;
+  const r = await Finder.replaceAll(editor.view, findQuery(), replaceInput.value, findRendered());
+  if (!r) return;
+  if (r.error || r.timeout) return showFindResult(r);
+  keepFindNotice = r.replaced > 0;
+  findCount.textContent = `已替换 ${r.replaced} 处${r.skipped ? `，跳过 ${r.skipped} 处跨格式匹配` : ''}`;
 }
 
 findInput.addEventListener('input', runFind);
 findInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') findStep(!e.shiftKey);
 });
+replaceInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.altKey && !e.ctrlKey && !e.metaKey && !e.isComposing) {
+    e.preventDefault();
+    replaceOne();
+  }
+});
+for (const id of Object.keys(FIND_TOGGLES)) {
+  const btn = $(`#${id}`);
+  btn.addEventListener('mousedown', (e) => e.preventDefault()); // 不夺走输入框焦点
+  btn.addEventListener('click', () => toggleFindOption(id));
+}
 $('#find-next').addEventListener('click', () => findStep(true));
 $('#find-prev').addEventListener('click', () => findStep(false));
 $('#find-close').addEventListener('click', hideFindbar);
-$('#replace-all').addEventListener('click', () => {
-  if (!findInput.value) return;
-  const { replaced, skipped } = Finder.replaceAll(editor.view, findInput.value, replaceInput.value, findRendered());
-  keepFindNotice = replaced > 0;
-  $('#find-count').textContent = `已替换 ${replaced} 处${skipped ? `，跳过 ${skipped} 处跨格式匹配` : ''}`;
-});
+$('#replace-one').addEventListener('click', replaceOne);
+$('#replace-all').addEventListener('click', replaceAll);
 findbar.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') hideFindbar();
 });
@@ -1447,6 +1592,11 @@ const COMMANDS = {
   redo: () => (isTextInput(document.activeElement) ? document.execCommand('redo') : editor.redo()),
   find: () => showFindbar(false),
   replace: () => showFindbar(true),
+  // “编辑 → 全部替换”（specs/025 FR-2507）：替换栏未打开时先打开
+  'replace-all': () => (replaceOpen() && findInput.value ? replaceAll() : showFindbar(true)),
+  'find-case': () => toggleFindOption('find-case'),
+  'find-word': () => toggleFindOption('find-word'),
+  'find-regex': () => toggleFindOption('find-regex'),
   'source-mode': toggleSourceMode,
   'toggle-sidebar': () => setSidebar({ visible: !state.settings.sidebar.visible }),
   'sidebar-outline': () => setSidebar({ visible: true, tab: 'outline' }),
@@ -1511,6 +1661,10 @@ const DOCUMENT_COMMANDS = new Set([
   'export-pdf',
   'find',
   'replace',
+  'replace-all',
+  'find-case',
+  'find-word',
+  'find-regex',
   'paste-plain',
   'copy-rich',
   'source-mode',
@@ -1521,7 +1675,16 @@ const DOCUMENT_COMMANDS = new Set([
 ]);
 
 // 只读的使用指南上会修改文档或写入图片的命令（specs/013 FR-1304）
-const READ_ONLY_BLOCKED = new Set(['import-images', 'save', 'replace', 'paste-plain', 'table', 'table-insert-row', 'table-delete-row']);
+const READ_ONLY_BLOCKED = new Set([
+  'import-images',
+  'save',
+  'replace',
+  'replace-all',
+  'paste-plain',
+  'table',
+  'table-insert-row',
+  'table-delete-row',
+]);
 
 function readOnlyHint() {
   showStatus('使用指南为只读，可用“另存为”保存副本');
@@ -1618,6 +1781,10 @@ const KEYMAP = PlatformKeys.keymap({
   F11: ['fullscreen'],
   'Mod+F': ['find'],
   'Mod+H': ['replace'],
+  'Mod+Alt+Enter': ['replace-all'], // 与菜单相同：替换栏未打开时打开它，否则全部替换（specs/025）
+  'Alt+C': ['find-case'], // 以下三项只在查找栏打开时生效；macOS 为 ⌥⌘C/W/R
+  'Alt+W': ['find-word'],
+  'Alt+R': ['find-regex'],
   'Mod+Shift+V': ['paste-plain'],
   'Mod+Shift+C': ['copy-rich'],
 });
@@ -1629,6 +1796,7 @@ window.addEventListener(
     if (!hit || !editor || dialogOpen()) return;
     if (hit[0] === 'paste-plain' && (isTextInput(e.target) || e.target.closest?.('.im-table'))) return;
     if (hit[0].startsWith('table-') && !TableUi.isActive()) return; // 只在表格单元格内生效
+    if (hit[0] in FIND_TOGGLES && findbar.hidden) return; // 查找栏关闭时交给系统与输入法
     if (FORMAT[hit[0]] && (!modeElement().contains(e.target) || (e.target.closest('.im-table') && !CELL_INLINE_FORMATS.has(hit[0]))))
       return;
     e.preventDefault();
@@ -1970,6 +2138,8 @@ async function quitApp() {
 
 (async () => {
   state.settings = await api.getSettings();
+  findOptions = { ...findOptions, ...state.settings.find };
+  showFindOptions();
   zoom = TextUtils.normalizeZoom(state.settings.zoom);
   if (zoom !== 1) api.setZoom(zoom);
   editor = Editor.create(editorEl, {

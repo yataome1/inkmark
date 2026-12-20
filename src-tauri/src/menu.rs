@@ -54,6 +54,9 @@ const MAC_KEYS: &[(&str, &str)] = &[
     ("Alt+7", "Ctrl+7"),
     ("Alt+8", "Ctrl+8"),
     ("Alt+9", "Ctrl+9"),
+    ("Alt+C", "Alt+Mod+C"),
+    ("Alt+W", "Alt+Mod+W"),
+    ("Alt+R", "Alt+Mod+R"),
 ];
 
 /// 修饰键按 Ctrl、Alt、Shift、Mod 排序
@@ -152,8 +155,10 @@ pub fn sync<R: Runtime>(
         return Ok(());
     };
     let enabled = |id: &str| match id {
-        "save" | "save-as" | "import-images" | "close-tab" | "close-all" | "find" | "replace" | "paste-plain"
-        | "copy-rich" | "source-mode" | "menu-export" | "menu-paragraph" | "menu-format" => Some(tab.has_doc),
+        "save" | "save-as" | "import-images" | "close-tab" | "close-all" | "find" | "replace" | "replace-all"
+        | "paste-plain" | "copy-rich" | "source-mode" | "menu-export" | "menu-paragraph" | "menu-format" => {
+            Some(tab.has_doc)
+        }
         "save-all" => Some(tab.any_dirty),
         "close-others" | "menu-tabs" => Some(tab.can_close_others),
         "reopen-tab" => Some(tab.can_reopen),
@@ -269,6 +274,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&sep()?)
         .item(&i("find", "查找", "Mod+F")?)
         .item(&i("replace", "替换", "Mod+H")?)
+        .item(&i("replace-all", "全部替换", "Mod+Alt+Enter")?)
         .item(&i("search-in-folder", "在文件夹中搜索", "Mod+Shift+F")?)
         .build()?;
 
@@ -405,5 +411,7 @@ mod tests {
         assert_eq!(mac_accelerator("Alt+9"), "Ctrl+9");
         assert_eq!(mac_accelerator("Ctrl+Tab"), "Ctrl+Tab");
         assert_eq!(mac_accelerator("F8"), "F8");
+        assert_eq!(mac_accelerator("Mod+Alt+Enter"), "Alt+Cmd+Enter");
+        assert_eq!(mac_accelerator("Alt+C"), "Alt+Cmd+C");
     }
 }

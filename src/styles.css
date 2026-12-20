@@ -1410,12 +1410,21 @@ button:focus-visible {
 #external-bar button.primary:hover {
   opacity: 0.9;
 }
+#external-bar button.link {
+  padding: 3px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+}
 #findbar:not(.with-replace) #replace-input,
+#findbar:not(.with-replace) #replace-one,
 #findbar:not(.with-replace) #replace-all {
   display: none;
 }
 #findbar input {
   width: 180px;
+  min-width: 72px;
+  flex: 0 1 auto; /* 查找栏变窄时输入框先收缩，按钮文字不换行 */
   padding: 4px 6px;
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -1428,6 +1437,8 @@ button:focus-visible {
   border-color: var(--accent);
 }
 #findbar button {
+  flex: none;
+  white-space: nowrap;
   padding: 4px 8px;
   border: 0;
   border-radius: 4px;
@@ -1439,6 +1450,32 @@ button:focus-visible {
 #findbar button:hover {
   background: var(--hover);
 }
+/* 查找选项开关（specs/025 FR-2504）：按下态为强调色文字加悬停底色 */
+#findbar .find-toggle {
+  min-width: 26px;
+  padding: 4px 5px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+#findbar .find-toggle[aria-pressed='true'] {
+  background: var(--hover);
+  color: var(--accent);
+}
+#findbar input.error,
+#findbar input.error:focus {
+  border-color: var(--danger);
+}
+#find-count.error {
+  color: var(--danger);
+}
+.im-find-empty {
+  border-left: 2px solid rgba(255, 196, 61, 0.9);
+  margin-right: -2px;
+}
+.im-find-empty-current {
+  border-left-color: #ff9632;
+}
 .im-find {
   background-color: rgba(255, 196, 61, 0.45);
 }
@@ -1447,6 +1484,7 @@ button:focus-visible {
   color: #000;
 }
 #find-count {
+  flex: none;
   min-width: 40px;
   white-space: nowrap;
   color: var(--muted);
