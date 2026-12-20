@@ -19,10 +19,10 @@
 
 ## 阶段 3：用户故事 1、3 —— 快速打开与命令面板 (P1)
 
-- [ ] T2409 [P] [US1/US3] 新增 `src/fuzzy.js`（子序列匹配、打分、高亮区间、拼音首字母）与 `src/pinyin-initials.js`；`test/fuzzy.test.js`
-- [ ] T2410 [P] [US3] 新增 `src/commands.js`（命令目录）与 `test/commands.test.js`（与 `menu.rs` 名称、快捷键一致，不含菜单外命令，汉字都有拼音首字母）
-- [ ] T2411 [US1/US3] 新增 `src/palette.js`（纯函数：前缀解析、候选排序；UI：浮层、键盘、高亮）与 `test/palette.test.js`；设计系统新增“3.6 快速面板”（FR-2401、FR-2403）
-- [ ] T2412 [US1/US3] 修改 `src/app.js`、`menu.rs`、`settings.rs`、`shortcuts.js`、`index.html`、`styles.css`：`quick-open`、`command-palette` 命令与 KEYMAP（`Mod+P`、`Mod+Shift+P`），抽出 `commandAvailable`，`paletteRecent`，菜单项“快速打开…”“命令面板…”（FR-2401、FR-2403、FR-2407）
+- [x] T2409 [P] [US1/US3] 新增 `src/fuzzy.js`（子序列匹配、打分、高亮区间、拼音首字母）与 `src/pinyin-initials.js`；`test/fuzzy.test.js`
+- [x] T2410 [P] [US3] 新增 `src/commands.js`（命令目录）与 `test/commands.test.js`（与 `menu.rs` 名称、快捷键一致，不含菜单外命令，汉字都有拼音首字母）
+- [x] T2411 [US1/US3] 新增 `src/palette.js`（纯函数：前缀解析、候选排序；UI：浮层、键盘、高亮）与 `test/palette.test.js`；设计系统新增“3.6 快速面板”（FR-2401、FR-2403）
+- [x] T2412 [US1/US3] 修改 `src/app.js`、`menu.rs`、`settings.rs`、`shortcuts.js`、`index.html`、`styles.css`：`quick-open`、`command-palette` 命令与 KEYMAP（`Mod+P`、`Mod+Shift+P`），抽出 `commandAvailable`，`paletteRecent`，菜单项“快速打开…”“命令面板…”（FR-2401、FR-2403、FR-2407）
 
 ## 阶段 4：用户故事 2 —— 全文搜索 (P1)
 

@@ -1,6 +1,6 @@
 # Inkmark 设计系统 (Design System)
 
-版本: 1.5.0 | 创建日期: 2026-11-30 | 最近修订: 2026-12-20
+版本: 1.6.0 | 创建日期: 2026-11-30 | 最近修订: 2026-12-20
 
 本文件定义 Inkmark 的统一视觉语言、设计变量（Design Tokens）与核心组件规范。所有后续 UI 迭代（规格、计划与实现）必须遵循本设计系统，优先级仅次于 [项目宪章](constitution.md)。
 
@@ -41,6 +41,7 @@
 | `--alert-important` | `#8250df` | `#a37ff0` | 提示块“重要” |
 | `--alert-warning` | `#9a6516` | `#d29a3a` | 提示块“警告” |
 | `--alert-caution` | `#d1453b` | `#f06a5f` | 提示块“当心” |
+| `--danger` | `#d1453b` | `#f06a5f` | 错误提示文字，如文件树命名框下的原因（1.6.0，specs/024） |
 
 `--alert-*`（1.5.0，specs/023）只用于提示块的左边框、图标与标题文字，背景不着色，保持“低饱和、内容优先”；两组色值对各自 `--bg` 的对比度均不低于 4.5:1。导出 HTML 的样式表是独立文件、不能引用应用变量，直接写入浅色值（`src/export.js`）。图标为自绘几何线条图形，随标题颜色（`currentColor`）。
 
@@ -113,6 +114,21 @@
 - **跨平台画布与注册规范**：
   - **Windows**：应用图标（`icon.ico` / `icon.png`）100% 铺满画布；主程序图标位于 Tauri 默认 PE 资源 ID `32512`，专属文档图标（`doc-md.ico`）必须使用大于 `32512` 的资源 ID（`32513`），避免抢占 PE 索引 0；NSIS 钩子与程序内注册同步覆写 `Software\Classes\Markdown\DefaultIcon` 与 `Software\Classes\Inkmark.Markdown\DefaultIcon`。
   - **macOS（Apple HIG）**：应用图标源图仍共用单一真相源 `scripts/icon/inkmark.svg`，但由 `scripts/icons.mjs` 在生成 `icon.icns` 时自动缩放至 `824×824`（`1024×1024` 画布四周各留 **`100px`** 透明安全边距，比例约 80.5%）并添加柔和底部投影，确保在 Dock 与启动台中与原生应用齐平；文档图标 `doc-md.icns` 随包置于 `Contents/Resources/`，并在 `src-tauri/Info.plist` 中同时声明 `CFBundleDocumentTypes` 与 `UTImportedTypeDeclarations`。
+
+### 3.6 快速面板（快速打开、命令面板，1.6.0，specs/024）
+
+- **定位**：非模态浮层（不用 `<dialog>`，不加遮罩），位于编辑区顶部居中：`top: calc(var(--header-height) + 8px)`，宽 `min(560px, 100% - 48px)`。
+- **外观**：背景 `--bg`，`1px solid var(--border)`，圆角 `6px`，阴影 `0 4px 16px rgba(0, 0, 0, 0.18)`，内边距 `6px`。
+- **结构**：上方输入框（`4px` 圆角，聚焦时边框为 `--accent`，不显示外框）；下方结果列表最多 50 项、最高 `min(420px, 50vh)` 可滚动。
+- **结果项**：主文字 `14px`；右侧所属菜单与快捷键 `12px` `--muted`；第二行相对路径 `12px` `--muted`，过长省略。当前项背景 `--hover`；不可用项 `opacity: 0.5`、不可执行。
+- **高亮**：匹配字符用 `--accent` 文字色加粗，不加背景色（与 `==高亮==` 区分）；侧边栏“搜索”页的结果高亮相同。
+- **交互**：`↑` `↓` 选择，`Enter` 执行，`Esc` 或点击外部关闭，关闭后焦点回到原位置。因不是模态对话框，**不设右上角 `×` 按钮**。
+
+### 3.7 文件树编辑态（1.6.0，specs/024）
+
+- **选中行**：背景 `--hover`；文件树有焦点时左侧加 `2px` `--accent` 竖线。
+- **内联命名框**：输入框边框 `--accent`、圆角 `4px`、背景 `--bg`；错误原因显示在框下方，`12px` `--danger`。
+- **拖动**：被拖动的行 `opacity: 0.5`；可放下的文件夹行背景 `--hover` 并加 `1px` `--accent` 内描边。
 
 ---
 

@@ -1528,3 +1528,91 @@ button:focus-visible {
 #status-count {
   margin-left: auto;
 }
+
+/* ---------- 快速面板：快速打开与命令面板（specs/024，设计系统 3.6） ---------- */
+#palette {
+  position: absolute;
+  top: calc(var(--header-height) + 8px);
+  left: 50%;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  width: min(560px, calc(100% - 48px));
+  padding: 6px;
+  transform: translateX(-50%);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+}
+#palette[hidden] {
+  display: none;
+}
+.palette-input {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  outline: none;
+}
+.palette-input:focus {
+  border-color: var(--accent);
+}
+.palette-list {
+  max-height: min(420px, 50vh);
+  margin: 6px 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.palette-item {
+  padding: 5px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.palette-item.active {
+  background: var(--hover);
+}
+.palette-item.disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.palette-line {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.palette-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.palette-hint,
+.palette-keys {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.palette-detail {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#palette mark,
+.search-results mark {
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+.palette-empty {
+  padding: 8px 10px;
+  color: var(--muted);
+  font-size: 13px;
+}

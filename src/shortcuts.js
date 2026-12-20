@@ -7,6 +7,7 @@
         { label: '新建', keys: 'Mod+N' },
         { label: '打开', keys: 'Mod+O' },
         { label: '打开文件夹', keys: 'Mod+Shift+O' },
+        { label: '快速打开', keys: 'Mod+P' },
         { label: '保存', keys: 'Mod+S' },
         { label: '另存为', keys: 'Mod+Shift+S' },
         { label: '全部保存', keys: 'Mod+Alt+S' },
@@ -82,6 +83,7 @@
       group: '视图',
       items: [
         { label: '键盘快捷键', keys: 'F1' },
+        { label: '命令面板', keys: 'Mod+Shift+P' },
         { label: '源代码模式', keys: 'Mod+/' },
         { label: '显示/隐藏侧边栏', keys: 'Mod+Shift+L' },
         { label: '大纲', keys: 'Mod+Shift+1' },
