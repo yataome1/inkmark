@@ -25,9 +25,28 @@
   let dragging = false;
   let jump = null; // 最近一次大纲/目录跳转：其上方的图表异步渲染完成后要重新定位
 
+  const JUMP_MARGIN = 16; // 标题行上方留白，避免行首的内边距被裁掉
+
   function jumpTo(view, pos) {
-    jump = { pos, until: Date.now() + 3000 };
-    view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: 'start' }) });
+    const current = { pos, until: Date.now() + 3000 };
+    jump = current;
+    const go = () => view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: 'start', yMargin: JUMP_MARGIN }) });
+    go();
+    // 第一次滚动时上方各行的高度多为估算值，滚到后实际排版会改变高度，目标随之偏离：之后几帧检查并校正
+    let tries = 0;
+    const check = () =>
+      view.requestMeasure({
+        read(v) {
+          // 目标行顶端相对滚动区顶端的距离（documentTop 已计入滚动位置）
+          return v.documentTop + v.lineBlockAt(pos).top - v.scrollDOM.getBoundingClientRect().top;
+        },
+        write(offset) {
+          if (jump !== current) return;
+          if (offset < 0 || offset > JUMP_MARGIN * 3) go();
+          if (++tries < 4) requestAnimationFrame(check);
+        },
+      });
+    requestAnimationFrame(check);
   }
 
   // ---------------------------------------------------------------- 语法扩展
@@ -656,10 +675,14 @@
       enter(n) {
         const m = /^(?:ATX|Setext)Heading(\d)$/.exec(n.name);
         if (!m) return !['Paragraph', 'FencedCode', 'Table'].includes(n.name);
-        const text = state
-          .sliceDoc(n.from, n.to)
-          .split('\n')[0]
-          .replace(/^#+\s*|\s*#*$/g, '');
+        // 目录显示纯文本，与大纲一致；ATX 结尾的 # 须与文字隔开空格才是标记（如 “C#” 保留）
+        const text = TextUtils.stripInline(
+          state
+            .sliceDoc(n.from, n.to)
+            .split('\n')[0]
+            .replace(/^#{1,6}(?:[ \t]+|$)/, '')
+            .replace(/(?:^|[ \t]+)#+[ \t]*$/, ''),
+        );
         out.push({ level: Number(m[1]), text, from: n.from });
         return false;
       },

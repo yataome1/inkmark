@@ -5,12 +5,16 @@
   const WORD = /[A-Za-z0-9À-ɏ]+(?:['’-][A-Za-z0-9À-ɏ]+)*/g;
 
   function stripInline(s) {
-    return s
-      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .replace(/<[^>]+>/g, '')
-      .replace(/[*_~`]/g, '')
-      .trim();
+    return (
+      s
+        .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/<[^>]+>/g, '')
+        .replace(/[*~`]/g, '')
+        // 单词中间的 _ 不是强调符号（CommonMark），如 snake_case
+        .replace(/(^|[^\p{L}\p{N}_])_+|_+(?![\p{L}\p{N}])/gu, '$1')
+        .trim()
+    );
   }
 
   const FRONT_MATTER_LIMIT = 65536;
@@ -225,6 +229,7 @@
     matchHeading,
     countWords,
     parseHeadings,
+    stripInline,
     normalizeZoom,
     stepZoom,
     applyEdits,

@@ -209,3 +209,13 @@ test('diffRange: 只替换不同的部分（specs/022 恢复此版本）', () =>
   const r = diffRange('a😀b', 'a😃b');
   assert.deepEqual([r.from, r.to, r.insert], [1, 3, '😃']);
 });
+
+test('stripInline: 单词中间的 _ 保留，强调用的 _ 去掉（大纲与目录）', () => {
+  const { stripInline } = T;
+  assert.equal(stripInline('snake_case 与 kebab-case'), 'snake_case 与 kebab-case');
+  assert.equal(stripInline('_斜体_ 与 __粗体__'), '斜体 与 粗体');
+  assert.equal(stripInline('**加粗** 与 *斜体*'), '加粗 与 斜体');
+  assert.equal(stripInline('`npm run lint` 命令'), 'npm run lint 命令');
+  assert.equal(stripInline('[链接文字](https://example.com) 说明'), '链接文字 说明');
+  assert.equal(stripInline('a_b_c (x_)'), 'a_b_c (x)');
+});
