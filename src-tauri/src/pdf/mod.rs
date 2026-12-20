@@ -14,14 +14,24 @@ use std::path::Path;
 use std::sync::mpsc;
 use std::time::Duration;
 use tauri::webview::PageLoadEvent;
-use tauri::{AppHandle, Runtime, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, Runtime, Theme, Url, WebviewUrl, WebviewWindowBuilder};
 
-/// `html_file` 为已写入磁盘的导出 HTML；输出到 `out`。
-pub async fn print_to_pdf<R: Runtime>(app: &AppHandle<R>, html_file: &Path, out: &Path) -> Result<(), String> {
+/// `html_file` 为已写入磁盘的导出 HTML；输出到 `out`。`theme` 为当前主题设置（None 为跟随系统）。
+///
+/// WebView2 的配色偏好记在 profile 上，所有窗口共用：隐藏窗口若按默认（跟随系统）创建，主窗口会随之
+/// 变为系统配色（1.0.0 真机验收：浅色主题下导出 PDF 后界面变为深色）。因此隐藏窗口使用相同的主题，
+/// 结束后再给主窗口应用一次。导出 HTML 不使用 prefers-color-scheme，PDF 始终为浅色排版。
+pub async fn print_to_pdf<R: Runtime>(
+    app: &AppHandle<R>,
+    html_file: &Path,
+    out: &Path,
+    theme: Option<Theme>,
+) -> Result<(), String> {
     let url = Url::from_file_path(html_file).map_err(|_| "无效的导出路径".to_string())?;
     let (load_tx, load_rx) = mpsc::channel();
     let win = WebviewWindowBuilder::new(app, "pdf-export", WebviewUrl::External(url))
         .visible(false)
+        .theme(theme)
         .on_page_load(move |_, p| {
             if matches!(p.event(), PageLoadEvent::Finished) {
                 let _ = load_tx.send(());
@@ -41,6 +51,9 @@ pub async fn print_to_pdf<R: Runtime>(app: &AppHandle<R>, html_file: &Path, out:
     }
     .await;
     let _ = win.destroy();
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.set_theme(theme);
+    }
     result
 }
 
