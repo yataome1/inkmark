@@ -410,9 +410,135 @@ pub fn open_default_apps_settings() -> Result<(), String> {
     Err("无法打开系统默认应用设置，请手动前往“设置 → 应用 → 默认应用”".into())
 }
 
+// ---------------------------------------------------------------- 回收站（specs/024 FR-2404、NFR-2402）
+
+/// SHFILEOPSTRUCTW：x64 上按自然对齐（shellapi.h 在 _WIN64 下用 pshpack8）
+#[repr(C)]
+struct ShFileOpW {
+    hwnd: *mut c_void,
+    func: u32,
+    from: *const u16,
+    to: *const u16,
+    flags: u16,
+    any_aborted: i32,
+    name_mappings: *mut c_void,
+    progress_title: *const u16,
+}
+
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(std::mem::size_of::<ShFileOpW>() == 56);
+
+const FO_DELETE: u32 = 3;
+const FOF_SILENT: u16 = 0x0004;
+const FOF_NOCONFIRMATION: u16 = 0x0010;
+const FOF_ALLOWUNDO: u16 = 0x0040;
+/// 无法放入回收站（如回收站被禁用、文件过大）时由系统提示“将永久删除”，用户可取消（plan 风险）
+const FOF_WANTNUKEWARNING: u16 = 0x4000;
+
+#[link(name = "shell32")]
+unsafe extern "system" {
+    fn SHFileOperationW(op: *mut ShFileOpW) -> i32;
+}
+
+/// SHFileOperationW 的 pFrom：反斜杠路径，去掉 `\\?\` 前缀，以两个 \0 结尾
+fn double_nul_path(path: &Path) -> Vec<u16> {
+    let s = path.to_string_lossy().replace('/', "\\");
+    let s = s.strip_prefix(r"\\?\UNC\").map_or_else(
+        || s.strip_prefix(r"\\?\").unwrap_or(&s).to_string(),
+        |rest| format!(r"\\{rest}"),
+    );
+    std::ffi::OsStr::new(&s).encode_wide().chain([0, 0]).collect()
+}
+
+pub fn trash(path: &Path) -> io::Result<()> {
+    if !path.is_absolute() {
+        return Err(io::Error::other("路径必须是绝对路径"));
+    }
+    if std::fs::symlink_metadata(path).is_err() {
+        return Err(io::Error::new(io::ErrorKind::NotFound, "文件或文件夹不存在"));
+    }
+    let from = double_nul_path(path);
+    let mut op = ShFileOpW {
+        hwnd: std::ptr::null_mut(),
+        func: FO_DELETE,
+        from: from.as_ptr(),
+        to: std::ptr::null(),
+        flags: FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_WANTNUKEWARNING,
+        any_aborted: 0,
+        name_mappings: std::ptr::null_mut(),
+        progress_title: std::ptr::null(),
+    };
+    // SAFETY: op 的各指针在调用期间有效；from 以两个 \0 结尾；不使用 pTo 与名称映射
+    let rc = unsafe { SHFileOperationW(&mut op) };
+    if rc != 0 {
+        return Err(io::Error::other(format!("系统返回错误 0x{rc:x}")));
+    }
+    if op.any_aborted != 0 {
+        return Err(io::Error::other("已取消"));
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- 不覆盖的改名（specs/024 FR-2404）
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn MoveFileExW(existing: *const u16, new: *const u16, flags: u32) -> i32;
+}
+
+/// MoveFileExW 用的路径：统一为反斜杠；超过 MAX_PATH 时加 `\\?\` 前缀（该前缀下系统不再规范化路径）
+fn move_path(path: &Path) -> Vec<u16> {
+    let s = path.to_string_lossy().replace('/', "\\");
+    let s = if s.len() < 248 || s.starts_with(r"\\?\") {
+        s
+    } else if let Some(rest) = s.strip_prefix(r"\\") {
+        format!(r"\\?\UNC\{rest}")
+    } else {
+        format!(r"\\?\{s}")
+    };
+    std::ffi::OsStr::new(&s).encode_wide().chain(Some(0)).collect()
+}
+
+/// 改名或在同一磁盘内移动；目标已存在时失败（AlreadyExists），不覆盖。
+/// 不带 MOVEFILE_REPLACE_EXISTING 与 MOVEFILE_COPY_ALLOWED：跨磁盘时返回 ERROR_NOT_SAME_DEVICE
+pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+    if !from.is_absolute() || !to.is_absolute() {
+        return Err(io::Error::other("路径必须是绝对路径"));
+    }
+    let (a, b) = (move_path(from), move_path(to));
+    // SAFETY: a、b 为以 \0 结尾的 UTF-16 字符串，调用期间有效
+    if unsafe { MoveFileExW(a.as_ptr(), b.as_ptr(), 0) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn move_paths_and_no_overwrite() {
+        let text = |p: &str| String::from_utf16(&move_path(Path::new(p))).unwrap();
+        assert_eq!(text("C:/a/b.md"), "C:\\a\\b.md\0");
+        let long = format!(r"C:\{}\x.md", "d".repeat(260));
+        assert_eq!(text(&long), format!(r"\\?\{long}") + "\0");
+        let unc = format!(r"\\srv\share\{}", "d".repeat(260));
+        assert_eq!(text(&unc), format!(r"\\?\UNC\srv\share\{}", "d".repeat(260)) + "\0");
+        assert!(rename_new(Path::new("a.md"), Path::new("b.md")).is_err(), "相对路径");
+        let dir = std::env::temp_dir().join(format!("inkmark-movefile-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (a, b) = (dir.join("a.md"), dir.join("b.md"));
+        std::fs::write(&a, "a").unwrap();
+        std::fs::write(&b, "b").unwrap();
+        let e = rename_new(&a, &b).unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::AlreadyExists, "{e}");
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), "b", "目标未被覆盖");
+        rename_new(&a, &dir.join("c.md")).unwrap();
+        assert!(!a.exists() && dir.join("c.md").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn drop_files_layout() {
@@ -434,5 +560,14 @@ mod tests {
             r"C:\Windows\notepad.exe",
             r"D:\Program Files\Inkmark\inkmark.exe"
         ));
+    }
+
+    #[test]
+    fn trash_path_is_double_nul_terminated_without_verbatim_prefix() {
+        let w = double_nul_path(Path::new(r"\\?\C:\笔记/a.md"));
+        assert_eq!(String::from_utf16(&w).unwrap(), "C:\\笔记\\a.md\0\0");
+        let unc = double_nul_path(Path::new(r"\\?\UNC\server\share\a.md"));
+        assert_eq!(String::from_utf16(&unc).unwrap(), "\\\\server\\share\\a.md\0\0");
+        assert!(trash(Path::new("relative.md")).is_err());
     }
 }

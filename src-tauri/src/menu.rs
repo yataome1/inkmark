@@ -43,6 +43,8 @@ const MAC_KEYS: &[(&str, &str)] = &[
     ("Alt+Shift+5", "Ctrl+Shift+`"),
     ("F1", "Shift+Mod+/"),
     ("F11", "Ctrl+Mod+F"),
+    ("F2", "Enter"),
+    ("Delete", "Mod+Backspace"),
     ("Alt+1", "Ctrl+1"),
     ("Alt+2", "Ctrl+2"),
     ("Alt+3", "Ctrl+3"),
@@ -215,6 +217,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&i("new", "新建", "Mod+N")?)
         .item(&i("open", "打开…", "Mod+O")?)
         .item(&i("open-folder", "打开文件夹…", "Mod+Shift+O")?)
+        .item(&i("quick-open", "快速打开…", "Mod+P")?)
         .item(&recent_menu)
         .item(&MenuItemBuilder::with_id("toggle-favorite-current", "收藏当前文件").build(app)?)
         .item(&sep()?)
@@ -265,6 +268,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&sep()?)
         .item(&i("find", "查找", "Mod+F")?)
         .item(&i("replace", "替换", "Mod+H")?)
+        .item(&i("search-in-folder", "在文件夹中搜索", "Mod+Shift+F")?)
         .build()?;
 
     let mut paragraph = SubmenuBuilder::with_id(app, "menu-paragraph", title("段落", 'P'));
@@ -315,6 +319,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let tabs = tabs.item(&i("goto-tab:9", "最后一个标签", "Alt+9")?).build()?;
 
     let view = SubmenuBuilder::new(app, title("视图", 'V'))
+        .item(&i("command-palette", "命令面板…", "Mod+Shift+P")?)
+        .item(&sep()?)
         .item(&i("source-mode", "源代码模式", "Mod+/")?)
         .item(&sep()?)
         .item(&i("toggle-sidebar", "显示/隐藏侧边栏", "Mod+Shift+L")?)

@@ -4,7 +4,7 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, ProtocolObject, Sel};
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{NSApplication, NSPasteboard, NSPasteboardWriting};
-use objc2_foundation::{NSArray, NSString, NSURL};
+use objc2_foundation::{NSArray, NSFileManager, NSString, NSURL};
 use serde_json::json;
 use std::ffi::{CStr, c_char, c_void};
 use std::io;
@@ -138,6 +138,50 @@ const MD_UTIS: [&str; 2] = ["net.daringfireball.markdown", "public.markdown"];
 const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
 const K_LS_ROLES_EDITOR_AND_VIEWER: u32 = 0x0000_0006;
 
+/// 移到废纸篓（specs/024 FR-2404）：与访达“移到废纸篓”相同，可在废纸篓中“放回原处”
+pub fn trash(path: &Path) -> io::Result<()> {
+    trash_item(path).map(drop)
+}
+
+/// 返回在废纸篓中的新位置
+fn trash_item(path: &Path) -> io::Result<Option<std::path::PathBuf>> {
+    let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+    let mut out = None;
+    NSFileManager::defaultManager()
+        .trashItemAtURL_resultingItemURL_error(&url, Some(&mut out))
+        .map_err(|e| io::Error::other(e.localizedDescription().to_string()))?;
+    Ok(out
+        .and_then(|u| u.path())
+        .map(|p| std::path::PathBuf::from(p.to_string())))
+}
+
+unsafe extern "C" {
+    fn renamex_np(from: *const c_char, to: *const c_char, flags: u32) -> i32;
+}
+
+const RENAME_EXCL: u32 = 0x0000_0004;
+const ENOTSUP: i32 = 45;
+
+/// 改名或在同一卷内移动；目标已存在时失败（AlreadyExists），不覆盖（specs/024 FR-2404）。
+/// 文件系统不支持 RENAME_EXCL 时（部分网络卷）退回为先检查再改名
+pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+    let c = |p: &Path| std::ffi::CString::new(p.as_os_str().as_bytes()).map_err(io::Error::other);
+    let (a, b) = (c(from)?, c(to)?);
+    // SAFETY: a、b 为 NUL 结尾的路径，调用期间有效
+    if unsafe { renamex_np(a.as_ptr(), b.as_ptr(), RENAME_EXCL) } == 0 {
+        return Ok(());
+    }
+    let e = io::Error::last_os_error();
+    if e.raw_os_error() != Some(ENOTSUP) {
+        return Err(e);
+    }
+    if std::fs::symlink_metadata(to).is_ok() {
+        return Err(io::Error::from(io::ErrorKind::AlreadyExists));
+    }
+    std::fs::rename(from, to)
+}
+
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
     fn CFStringCreateWithCString(alloc: *const c_void, c_str: *const c_char, encoding: u32) -> *const c_void;
@@ -225,6 +269,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn rename_new_never_overwrites() {
+        let dir = std::env::temp_dir().join(format!("inkmark-renamex-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        let (a, b) = (dir.join("a.md"), dir.join("b.md"));
+        std::fs::write(&a, "a").unwrap();
+        std::fs::write(&b, "b").unwrap();
+        let e = rename_new(&a, &b).unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::AlreadyExists, "{e}");
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), "b", "目标未被覆盖");
+        assert_eq!(
+            rename_new(&a, &dir.join("sub")).unwrap_err().kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        rename_new(&a, &dir.join("c.md")).unwrap();
+        assert!(!a.exists() && dir.join("c.md").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn write_files_puts_file_urls() {
         let board = NSPasteboard::pasteboardWithUniqueName();
         let a = Path::new("/tmp/inkmark a.png");
@@ -240,5 +304,18 @@ mod tests {
     #[test]
     fn os_version_is_macos() {
         assert!(os_version().is_some_and(|v| v.starts_with("macOS 1") || v.starts_with("macOS 2")));
+    }
+
+    #[test]
+    fn trash_moves_file_out_of_place() {
+        let dir = std::env::temp_dir().join(format!("inkmark-trash-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("删除我.md");
+        std::fs::write(&f, "x").unwrap();
+        let moved = trash_item(&f).unwrap().expect("废纸篓中的位置");
+        assert!(!f.exists());
+        assert!(moved.is_file());
+        let _ = std::fs::remove_file(moved); // 不在用户的废纸篓中留下测试文件
+        assert!(trash(&dir.join("missing.md")).is_err());
     }
 }

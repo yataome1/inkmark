@@ -512,6 +512,14 @@
         LivePreview.jumpTo(view, from);
         view.focus();
       },
+      /** 第 line 行（0 起始）中 [from, to) 列选中并滚动到可见（specs/024 US2-4） */
+      revealRange(line, from, to) {
+        const l = view.state.doc.line(Math.min(line + 1, view.state.doc.lines));
+        const a = Math.min(l.from + from, l.to);
+        view.dispatch({ selection: EditorSelection.range(a, Math.min(l.from + to, l.to)) });
+        LivePreview.jumpTo(view, a);
+        view.focus();
+      },
       focus: () => view.focus(),
     };
   }
