@@ -32,6 +32,8 @@ struct AppState {
     watcher: watcher::Watcher,
     /// 当前工作区根目录（specs/024 NFR-2402）：文件操作只在其中执行
     workspace: Mutex<Option<workspace::Root>>,
+    /// 可以作为工作区根目录的文件夹（规范化后）：启动时设置中的工作区与收藏的文件夹，加上本次在对话框中选择的
+    allowed_roots: Mutex<Vec<PathBuf>>,
     /// 进行中的全文搜索：id → 取消标志
     searches: Mutex<std::collections::HashMap<u32, std::sync::Arc<std::sync::atomic::AtomicBool>>>,
 }
@@ -360,9 +362,37 @@ fn workspace_root(state: &State<AppState>) -> CmdResult<workspace::Root> {
 #[tauri::command]
 fn workspace_open(state: State<AppState>, root: String) -> CmdResult<String> {
     let opened = workspace::Root::open(&root)?;
+    // NFR-2402：只接受用户选择过的文件夹（及其中的文件夹），不接受前端随意传入的路径
+    if !opened.permitted(&state.allowed_roots.lock().unwrap()) {
+        return Err("只能打开在对话框中选择过的文件夹".into());
+    }
     *state.workspace.lock().unwrap() = Some(opened);
     state.watcher.set_dirs(vec![root.clone()]);
     Ok(root)
+}
+
+/// “打开文件夹…”（specs/024 NFR-2402）：在 Rust 端显示对话框，记下用户选择的文件夹为允许的工作区根目录，
+/// 并写入设置的 `folder`
+#[tauri::command]
+async fn pick_folder(app: AppHandle) -> CmdResult<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let mut dialog = app.dialog().file();
+    if let Some(win) = app.get_webview_window("main") {
+        dialog = dialog.set_parent(&win); // 与前端对话框相同，依附于主窗口
+    }
+    let Some(picked) = dialog.blocking_pick_folder() else {
+        return Ok(None);
+    };
+    let path = picked.into_path().map_err(err)?;
+    let state = app.state::<AppState>();
+    if let Ok(canon) = std::fs::canonicalize(&path) {
+        state.allowed_roots.lock().unwrap().push(canon);
+    }
+    let folder = path.to_string_lossy().into_owned();
+    let mut patch = Map::new();
+    patch.insert("folder".into(), json!(folder));
+    state.settings.lock().unwrap().update(patch).map_err(err)?;
+    Ok(Some(folder))
 }
 
 #[derive(Serialize)]
@@ -928,6 +958,7 @@ pub fn run() {
             read_file,
             save_file,
             watch_files,
+            pick_folder,
             workspace_open,
             workspace_files,
             workspace_search,
@@ -982,6 +1013,7 @@ pub fn run() {
             let config_dir = app.path().config_dir()?;
             let settings = settings::Settings::load(config_dir.join("Inkmark").join("settings.json"));
             let theme = theme_of(settings.theme());
+            let allowed_roots = workspace::startup_roots(settings.value());
             let args: Vec<String> = std::env::args().collect();
             let cwd = std::env::current_dir().unwrap_or_default();
             let watcher = watcher::Watcher::new();
@@ -1001,6 +1033,7 @@ pub fn run() {
                 tab_menu: Mutex::new(menu::TabMenu::default()),
                 watcher,
                 workspace: Mutex::new(None),
+                allowed_roots: Mutex::new(allowed_roots),
                 searches: Mutex::new(std::collections::HashMap::new()),
             });
 

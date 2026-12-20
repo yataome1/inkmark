@@ -479,9 +479,66 @@ pub fn trash(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+// ---------------------------------------------------------------- 不覆盖的改名（specs/024 FR-2404）
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn MoveFileExW(existing: *const u16, new: *const u16, flags: u32) -> i32;
+}
+
+/// MoveFileExW 用的路径：统一为反斜杠；超过 MAX_PATH 时加 `\\?\` 前缀（该前缀下系统不再规范化路径）
+fn move_path(path: &Path) -> Vec<u16> {
+    let s = path.to_string_lossy().replace('/', "\\");
+    let s = if s.len() < 248 || s.starts_with(r"\\?\") {
+        s
+    } else if let Some(rest) = s.strip_prefix(r"\\") {
+        format!(r"\\?\UNC\{rest}")
+    } else {
+        format!(r"\\?\{s}")
+    };
+    std::ffi::OsStr::new(&s).encode_wide().chain(Some(0)).collect()
+}
+
+/// 改名或在同一磁盘内移动；目标已存在时失败（AlreadyExists），不覆盖。
+/// 不带 MOVEFILE_REPLACE_EXISTING 与 MOVEFILE_COPY_ALLOWED：跨磁盘时返回 ERROR_NOT_SAME_DEVICE
+pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+    if !from.is_absolute() || !to.is_absolute() {
+        return Err(io::Error::other("路径必须是绝对路径"));
+    }
+    let (a, b) = (move_path(from), move_path(to));
+    // SAFETY: a、b 为以 \0 结尾的 UTF-16 字符串，调用期间有效
+    if unsafe { MoveFileExW(a.as_ptr(), b.as_ptr(), 0) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn move_paths_and_no_overwrite() {
+        let text = |p: &str| String::from_utf16(&move_path(Path::new(p))).unwrap();
+        assert_eq!(text("C:/a/b.md"), "C:\\a\\b.md\0");
+        let long = format!(r"C:\{}\x.md", "d".repeat(260));
+        assert_eq!(text(&long), format!(r"\\?\{long}") + "\0");
+        let unc = format!(r"\\srv\share\{}", "d".repeat(260));
+        assert_eq!(text(&unc), format!(r"\\?\UNC\srv\share\{}", "d".repeat(260)) + "\0");
+        assert!(rename_new(Path::new("a.md"), Path::new("b.md")).is_err(), "相对路径");
+        let dir = std::env::temp_dir().join(format!("inkmark-movefile-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (a, b) = (dir.join("a.md"), dir.join("b.md"));
+        std::fs::write(&a, "a").unwrap();
+        std::fs::write(&b, "b").unwrap();
+        let e = rename_new(&a, &b).unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::AlreadyExists, "{e}");
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), "b", "目标未被覆盖");
+        rename_new(&a, &dir.join("c.md")).unwrap();
+        assert!(!a.exists() && dir.join("c.md").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn drop_files_layout() {

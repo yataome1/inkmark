@@ -155,6 +155,33 @@ fn trash_item(path: &Path) -> io::Result<Option<std::path::PathBuf>> {
         .map(|p| std::path::PathBuf::from(p.to_string())))
 }
 
+unsafe extern "C" {
+    fn renamex_np(from: *const c_char, to: *const c_char, flags: u32) -> i32;
+}
+
+const RENAME_EXCL: u32 = 0x0000_0004;
+const ENOTSUP: i32 = 45;
+
+/// 改名或在同一卷内移动；目标已存在时失败（AlreadyExists），不覆盖（specs/024 FR-2404）。
+/// 文件系统不支持 RENAME_EXCL 时（部分网络卷）退回为先检查再改名
+pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+    let c = |p: &Path| std::ffi::CString::new(p.as_os_str().as_bytes()).map_err(io::Error::other);
+    let (a, b) = (c(from)?, c(to)?);
+    // SAFETY: a、b 为 NUL 结尾的路径，调用期间有效
+    if unsafe { renamex_np(a.as_ptr(), b.as_ptr(), RENAME_EXCL) } == 0 {
+        return Ok(());
+    }
+    let e = io::Error::last_os_error();
+    if e.raw_os_error() != Some(ENOTSUP) {
+        return Err(e);
+    }
+    if std::fs::symlink_metadata(to).is_ok() {
+        return Err(io::Error::from(io::ErrorKind::AlreadyExists));
+    }
+    std::fs::rename(from, to)
+}
+
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
     fn CFStringCreateWithCString(alloc: *const c_void, c_str: *const c_char, encoding: u32) -> *const c_void;
@@ -240,6 +267,26 @@ pub fn open_default_apps_settings() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rename_new_never_overwrites() {
+        let dir = std::env::temp_dir().join(format!("inkmark-renamex-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        let (a, b) = (dir.join("a.md"), dir.join("b.md"));
+        std::fs::write(&a, "a").unwrap();
+        std::fs::write(&b, "b").unwrap();
+        let e = rename_new(&a, &b).unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::AlreadyExists, "{e}");
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), "b", "目标未被覆盖");
+        assert_eq!(
+            rename_new(&a, &dir.join("sub")).unwrap_err().kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        rename_new(&a, &dir.join("c.md")).unwrap();
+        assert!(!a.exists() && dir.join("c.md").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn write_files_puts_file_urls() {

@@ -54,39 +54,78 @@ impl Root {
         canon.starts_with(&self.canon)
     }
 
-    /// 已存在的、工作区内的项（不能是根目录本身）：改名、移动、删除的对象
-    pub fn item(&self, path: &str) -> Res<PathBuf> {
+    /// 路径的实际位置：只规范化父目录再拼回最后一段，不解析最后一段的符号链接（plan 设计要点 1）。
+    /// 这样工作区外指向工作区内的链接（`/outside/link -> /ws/sub`）不会被当作工作区内的路径；
+    /// 工作区内指向外部的链接只代表链接本身。返回 (调用方的写法, 实际位置, 是否为根目录)
+    fn locate(&self, path: &str) -> Res<(PathBuf, PathBuf, bool)> {
         let p = PathBuf::from(path);
-        if p.components().any(|c| c == Component::ParentDir) {
+        if !p.is_absolute() || p.components().any(|c| c == Component::ParentDir) {
             return Err("路径不在工作区内".into());
         }
-        let canon = fs::canonicalize(&p).map_err(msg)?;
+        if fs::canonicalize(&p).is_ok_and(|c| c == self.canon) {
+            return Ok((p, self.canon.clone(), true));
+        }
+        let (Some(parent), Some(name)) = (p.parent(), p.file_name()) else {
+            return Err("路径不在工作区内".into());
+        };
+        let canon = fs::canonicalize(parent).map_err(msg)?.join(name);
         if !self.contains_canon(&canon) || canon == self.canon {
             return Err("路径不在工作区内".into());
         }
-        // 符号链接本身在工作区内但指向外部时，canonicalize 已解析到外部而被拒绝
-        Ok(p)
+        fs::symlink_metadata(&canon).map_err(msg)?;
+        Ok((p, canon, false))
     }
 
-    /// 已存在的、工作区内的文件夹（可以是根目录）：新建与移动的目标
+    /// 已存在的、工作区内的项（不能是根目录本身）：改名、移动、删除的对象
+    pub fn item(&self, path: &str) -> Res<PathBuf> {
+        match self.locate(path)? {
+            (_, _, true) => Err("路径不在工作区内".into()),
+            (p, _, false) => Ok(p),
+        }
+    }
+
+    /// 已存在的、工作区内的文件夹（可以是根目录）：新建与移动的目标。符号链接不算文件夹
     pub fn dir(&self, path: &str) -> Res<PathBuf> {
-        let p = PathBuf::from(path);
-        if p.components().any(|c| c == Component::ParentDir) {
-            return Err("路径不在工作区内".into());
-        }
-        let canon = fs::canonicalize(&p).map_err(msg)?;
-        if !self.contains_canon(&canon) {
-            return Err("路径不在工作区内".into());
-        }
-        if !canon.is_dir() {
+        let (p, canon, is_root) = self.locate(path)?;
+        if !is_root && !fs::symlink_metadata(&canon).map_err(msg)?.is_dir() {
             return Err("不是文件夹".into());
         }
         Ok(p)
     }
 
+    /// 实际位置（父目录规范化后拼回名称），用于判断移动是否进入自身
+    fn real(&self, path: &Path) -> Res<PathBuf> {
+        Ok(self.locate(&path.to_string_lossy())?.1)
+    }
+
     /// 路径（不必存在）是否在工作区内：用于监测目录的过滤
     pub fn covers(&self, path: &str) -> bool {
         fs::canonicalize(path).is_ok_and(|c| self.contains_canon(&c))
+    }
+}
+
+/// 可以作为工作区根目录的文件夹（审查意见 2，NFR-2402）：用户在“打开文件夹”对话框中选过的、启动时设置中的
+/// 工作区文件夹与收藏的文件夹，以及它们里面的文件夹。返回规范化后的路径；不存在的忽略
+pub fn startup_roots(settings: &serde_json::Value) -> Vec<PathBuf> {
+    let folder = settings["folder"].as_str();
+    let favorites = settings["favorites"].as_array().into_iter().flatten().filter_map(|f| {
+        f["dir"]
+            .as_bool()
+            .unwrap_or(false)
+            .then(|| f["path"].as_str())
+            .flatten()
+    });
+    folder
+        .into_iter()
+        .chain(favorites)
+        .filter_map(|p| fs::canonicalize(p).ok())
+        .collect()
+}
+
+impl Root {
+    /// 根目录是否为某个允许的文件夹或在其中
+    pub fn permitted(&self, allowed: &[PathBuf]) -> bool {
+        allowed.iter().any(|a| self.canon.starts_with(a))
     }
 }
 
@@ -202,7 +241,7 @@ pub fn files(root: &Path) -> (Vec<FileItem>, bool) {
 
 /// 一项及其中的全部 Markdown 文件（迁移版本历史用）：相对于该项的路径
 fn markdown_under(path: &Path) -> Vec<PathBuf> {
-    if path.is_dir() {
+    if fs::symlink_metadata(path).is_ok_and(|m| m.is_dir()) {
         let mut out = Vec::new();
         walk(path, MAX_FILES, &|| false, |p, _| {
             out.push(p.strip_prefix(path).unwrap_or(p).to_path_buf())
@@ -258,24 +297,24 @@ pub struct Moved {
     pub files: Vec<PathBuf>,
 }
 
+/// 改名：目标已存在时拒绝，由系统调用原子地保证不覆盖（`sys::rename_new`），没有“先检查再改名”的竞态
 fn do_rename(from: &Path, to: &Path) -> Res<()> {
-    if to.exists() && !same_file(from, to) {
-        return Err("已有同名的文件或文件夹".into());
-    }
-    if let Err(e) = fs::rename(from, to) {
-        if !to.exists() || !same_file(from, to) {
-            return Err(msg(e));
+    let taken = |e: &io::Error| e.kind() == io::ErrorKind::AlreadyExists;
+    match crate::sys::rename_new(from, to) {
+        Ok(()) => Ok(()),
+        // 只改大小写：在不区分大小写的文件系统上目标“已存在”，先改成临时名再改为目标名
+        Err(e) if taken(&e) && same_file(from, to) => {
+            let mut tmp = from.as_os_str().to_owned();
+            tmp.push(format!(".inkmark-rename-{}", std::process::id()));
+            crate::sys::rename_new(from, Path::new(&tmp)).map_err(msg)?;
+            crate::sys::rename_new(Path::new(&tmp), to).map_err(|e| {
+                let _ = crate::sys::rename_new(Path::new(&tmp), from);
+                msg(e)
+            })
         }
-        // 只改大小写而系统拒绝时，先改成临时名再改为目标名
-        let mut tmp = from.as_os_str().to_owned();
-        tmp.push(format!(".inkmark-rename-{}", std::process::id()));
-        fs::rename(from, &tmp).map_err(msg)?;
-        fs::rename(&tmp, to).map_err(|e| {
-            let _ = fs::rename(&tmp, from);
-            msg(e)
-        })?;
+        Err(e) if taken(&e) => Err("已有同名的文件或文件夹".into()),
+        Err(e) => Err(msg(e)),
     }
-    Ok(())
 }
 
 pub fn rename(root: &Root, path: &str, name: &str) -> Res<Moved> {
@@ -297,9 +336,7 @@ pub fn rename(root: &Root, path: &str, name: &str) -> Res<Moved> {
 pub fn move_to(root: &Root, path: &str, target_dir: &str) -> Res<Moved> {
     let from = root.item(path)?;
     let dir = root.dir(target_dir)?;
-    let (Ok(src), Ok(dst)) = (fs::canonicalize(&from), fs::canonicalize(&dir)) else {
-        return Err("文件或文件夹不存在".into());
-    };
+    let (src, dst) = (root.real(&from)?, root.real(&dir)?);
     if dst.starts_with(&src) {
         return Err("不能移动到自身或其中的文件夹".into());
     }
@@ -312,11 +349,11 @@ pub fn move_to(root: &Root, path: &str, target_dir: &str) -> Res<Moved> {
             files: Vec::new(),
         });
     }
-    if to.exists() {
-        return Err("目标文件夹中已有同名的文件或文件夹".into());
-    }
     let files = markdown_under(&from);
-    fs::rename(&from, &to).map_err(msg)?;
+    crate::sys::rename_new(&from, &to).map_err(|e| match e.kind() {
+        io::ErrorKind::AlreadyExists => "目标文件夹中已有同名的文件或文件夹".into(),
+        _ => msg(e),
+    })?;
     Ok(Moved { from, to, files })
 }
 
@@ -342,16 +379,29 @@ pub struct Query {
     pub regex: bool,
 }
 
-/// 非正则模式的子串预筛：宁可放过、不会漏掉，最终判定在前端（plan 设计要点 4）
+/// 非正则模式的子串预筛：宁可放过、不会漏掉，最终判定在前端（plan 设计要点 4）。
+/// 不区分大小写时只对纯 ASCII 查询词预筛：Rust 的 `to_lowercase` 与 JS `i` 标志的大小写折叠
+/// 对非 ASCII 字符不一致（词尾 σ/ς、ſ、开尔文符号 K），预筛可能漏掉前端会命中的文件
 pub fn prefilter(query: &Query, content: &str) -> bool {
     if query.regex || query.text.is_empty() {
         return true;
     }
     if query.case_sensitive {
-        content.contains(&query.text)
-    } else {
-        content.to_lowercase().contains(&query.text.to_lowercase())
+        return content.contains(&query.text);
     }
+    if !query.text.is_ascii() {
+        return true;
+    }
+    // ASCII 查询词：JS 中只有 ASCII 字母，以及 ſ（→ s）、开尔文符号 K（→ k）会折叠到 ASCII 字母
+    let folded: String = content
+        .chars()
+        .map(|c| match c {
+            '\u{17f}' => 's',
+            '\u{212a}' => 'k',
+            c => c.to_ascii_lowercase(),
+        })
+        .collect();
+    folded.contains(&query.text.to_ascii_lowercase())
 }
 
 /// 遍历工作区并推送候选文件；`skip` 中的文件（已打开且未保存）不从磁盘读
@@ -449,7 +499,49 @@ mod tests {
             std::os::unix::fs::symlink(&d, ws.join("link")).unwrap();
             assert!(root.dir(&s(&ws.join("link"))).is_err(), "指向外部的符号链接");
             assert!(create(&root, &s(&ws.join("link")), "x", Kind::File).is_err());
+            // 工作区内的链接只代表链接本身：可以删除或改名链接，不能经它进入外部
+            assert!(root.item(&s(&ws.join("link"))).is_ok());
+            assert!(root.item(&s(&ws.join("link").join("outside.md"))).is_err());
+            // 工作区外指向工作区内的链接：不能把它当作工作区内的项或文件夹（审查意见 1）
+            let out = d.join("out");
+            fs::create_dir_all(&out).unwrap();
+            std::os::unix::fs::symlink(ws.join("sub"), out.join("into")).unwrap();
+            std::os::unix::fs::symlink(&ws, out.join("root")).unwrap();
+            assert!(root.item(&s(&out.join("into"))).is_err());
+            assert!(root.dir(&s(&out.join("into"))).is_err());
+            assert!(rename(&root, &s(&out.join("into")), "y").is_err());
+            assert!(move_to(&root, &s(&out.join("into")), &s(&ws)).is_err());
+            assert!(trash(&root, &s(&out.join("into"))).is_err());
+            assert!(out.join("into").exists(), "外部链接保持不变");
+            assert!(root.item(&s(&out.join("root"))).is_err(), "指向根目录的链接");
+            assert!(
+                root.item(&s(&out.join("root").join("a.md"))).is_ok(),
+                "经根目录链接的路径实际位于工作区内"
+            );
         }
+    }
+
+    #[test]
+    fn roots_are_limited_to_chosen_folders() {
+        let d = tmpdir("roots");
+        let (a, b, c) = (d.join("a"), d.join("b"), d.join("c"));
+        for x in [&a, &b, &c] {
+            fs::create_dir_all(x.join("sub")).unwrap();
+        }
+        let settings = serde_json::json!({
+            "folder": s(&a),
+            "favorites": [{ "path": s(&b), "dir": true }, { "path": s(&c.join("x.md")), "dir": false }, { "path": s(&d.join("gone")), "dir": true }],
+        });
+        let allowed = startup_roots(&settings);
+        assert_eq!(allowed.len(), 2, "文件收藏与不存在的文件夹不算");
+        assert!(Root::open(&s(&a)).unwrap().permitted(&allowed));
+        assert!(
+            Root::open(&s(&b.join("sub"))).unwrap().permitted(&allowed),
+            "允许文件夹中的子文件夹"
+        );
+        assert!(!Root::open(&s(&c)).unwrap().permitted(&allowed));
+        assert!(!Root::open(&s(&d)).unwrap().permitted(&allowed), "允许的文件夹的上级");
+        assert!(startup_roots(&serde_json::json!({ "folder": null, "favorites": [] })).is_empty());
     }
 
     #[test]
@@ -541,12 +633,38 @@ mod tests {
             "目标已存在"
         );
         assert_eq!(fs::read_to_string(d.join("b/n.md")).unwrap(), "other");
+        // 目标是已存在的文件夹时同样拒绝，不合并、不覆盖（审查意见 5）
+        fs::create_dir_all(d.join("c/a")).unwrap();
+        assert_eq!(
+            move_to(&root, &s(&d.join("a")), &s(&d.join("c"))).unwrap_err(),
+            "目标文件夹中已有同名的文件或文件夹"
+        );
+        assert!(d.join("a/n.md").is_file());
         let same = move_to(&root, &s(&d.join("a/n.md")), &s(&d.join("a"))).unwrap();
         assert_eq!(same.from, same.to, "已在该文件夹中");
         let m = move_to(&root, &s(&d.join("a")), &s(&d.join("b"))).unwrap();
         assert_eq!(m.to, d.join("b/a"));
         assert_eq!(m.files, [PathBuf::from("n.md")]);
         assert!(d.join("b/a/n.md").is_file());
+    }
+
+    #[test]
+    fn prefilter_never_drops_what_js_case_folding_would_match() {
+        let q = |text: &str, case_sensitive| Query {
+            text: text.into(),
+            case_sensitive,
+            regex: false,
+        };
+        // 审查意见 3：非 ASCII 查询词不预筛，交给前端
+        assert!(prefilter(&q("σ", false), "ΟΔΟΣ"));
+        assert!(prefilter(&q("ΟΔΟΣ", false), "οδος"));
+        // ASCII 查询词：ſ 与开尔文符号在 JS 的 i 标志下分别等于 s、k
+        assert!(prefilter(&q("s", false), "\u{17f}"));
+        assert!(prefilter(&q("K", false), "\u{212a}"));
+        assert!(prefilter(&q("Foo", false), "a fOO b"));
+        assert!(!prefilter(&q("foo", false), "bar"));
+        assert!(!prefilter(&q("Foo", true), "foo"));
+        assert!(prefilter(&q("", false), "x"));
     }
 
     #[test]
