@@ -137,6 +137,7 @@ function updateTabMenu() {
     anyDirty: tabs.list.some((t) => t.dirty),
     canCloseOthers: !start && tabs.list.length > 1,
     canReopen: closedTabs.length > 0,
+    canHistory: !start && !!tabs.current.path && !tabs.current.bundled, // specs/022 FR-2206
   };
   const key = JSON.stringify(menu);
   if (key !== lastTabMenu) {
