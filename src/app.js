@@ -1,4 +1,4 @@
-/* global Commands, FileTreeOps, Palette, PlatformKeys, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, DefaultEditor, ImageMenu, EditMenu, StatusMessage, ExternalChange, Recovery, HistoryDialog */
+/* global Commands, FileTreeOps, Palette, WorkspaceSearch, PlatformKeys, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, DefaultEditor, ImageMenu, EditMenu, StatusMessage, ExternalChange, Recovery, HistoryDialog */
 'use strict';
 
 const api = window.inkmark;
@@ -590,6 +590,8 @@ function applySidebar() {
   $('#pane-files').classList.toggle('active', tab === 'files');
   $('#pane-favorites').classList.toggle('active', tab === 'favorites');
   $('#pane-outline').classList.toggle('active', tab === 'outline');
+  $('#pane-search').classList.toggle('active', tab === 'search');
+  if (tab === 'search') workspaceSearch.sync();
   if (tab === 'favorites') favorites.render(); // 重新检查路径是否存在
 }
 
@@ -898,6 +900,7 @@ async function showFolder(folder) {
   setStar(header.querySelector('.star'), folder);
   treeRoot = await api.workspaceOpen(folder).catch(() => null);
   workspaceFiles = [];
+  workspaceSearch.reset();
   const tree = $('#tree');
   tree.replaceChildren();
   await fillDir(tree, folder);
@@ -1388,6 +1391,7 @@ const COMMANDS = {
   'open-path': openPath,
   'open-bundled': (name) => openBundled(name),
   'quick-open': () => openPalette(''),
+  'search-in-folder': openSearch,
   'command-palette': () => openPalette('>'),
   'open-folder': async () => {
     const folder = await api.openFolderDialog();
@@ -1549,6 +1553,7 @@ const KEYMAP = PlatformKeys.keymap({
   'Mod+Shift+O': ['open-folder'],
   'Mod+P': ['quick-open'],
   'Mod+Shift+P': ['command-palette'],
+  'Mod+Shift+F': ['search-in-folder'],
   'Mod+S': ['save'],
   'Mod+Shift+S': ['save-as'],
   'Mod+Alt+S': ['save-all'],
@@ -1757,6 +1762,41 @@ function openPalette(prefix) {
   if (!palette.isOpen()) paletteFocus = document.activeElement;
   palette.open(prefix);
   if (!prefix) rescanWorkspace();
+}
+
+// ---------------------------------------------------------------- 在文件夹中搜索（specs/024 FR-2402）
+
+/** 打开的文件可能尚未成为当前文档：最多等 5 秒，成为当前文档后执行 fn */
+async function whenCurrent(path, fn) {
+  for (let i = 0; i < 100; i++) {
+    if (!tabs.find(TabUtils.pathKey(path))) return;
+    const tab = tabs.current;
+    if (tab?.doc && tab.path && TabUtils.pathKey(tab.path) === TabUtils.pathKey(path)) return fn();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+const workspaceSearch = WorkspaceSearch.create({
+  pane: $('#pane-search'),
+  api,
+  root: () => treeRoot,
+  // 已打开且有未保存修改的文件按编辑区当前内容搜索（US2-5）
+  unsaved: () =>
+    tabs.list
+      .filter((t) => t.path && !t.bundled && t.doc && editor.isDocDirty(t.doc) && treeRoot && FileTreeOps.under(t.path, treeRoot, OS))
+      .map((t) => ({ path: t.path, content: editor.docText(t.doc) })),
+  key: TabUtils.pathKey,
+  basename,
+  relative: displayRel,
+  reveal: (path, line, from, to) => openPath(path).then(() => whenCurrent(path, () => editor.revealRange(line, from, to))),
+  openFolder: () => run('open-folder'),
+  copy: (text) => navigator.clipboard.writeText(text).then(() => showStatus('已复制')),
+});
+
+async function openSearch() {
+  const selected = isStart() ? '' : editor.getSelectionText();
+  await setSidebar({ visible: true, tab: 'search' });
+  workspaceSearch.show(selected && !selected.includes('\n') ? selected : '');
 }
 
 // ---------------------------------------------------------------- 链接、拖放（FR-001/016）

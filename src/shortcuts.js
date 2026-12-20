@@ -36,6 +36,7 @@
         { label: '粘贴为纯文本', keys: 'Mod+Shift+V' },
         { label: '查找', keys: 'Mod+F' },
         { label: '替换', keys: 'Mod+H' },
+        { label: '在文件夹中搜索', keys: 'Mod+Shift+F' },
       ],
     },
     {

@@ -268,6 +268,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&sep()?)
         .item(&i("find", "查找", "Mod+F")?)
         .item(&i("replace", "替换", "Mod+H")?)
+        .item(&i("search-in-folder", "在文件夹中搜索", "Mod+Shift+F")?)
         .build()?;
 
     let mut paragraph = SubmenuBuilder::with_id(app, "menu-paragraph", title("段落", 'P'));

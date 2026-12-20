@@ -26,9 +26,9 @@
 
 ## 阶段 4：用户故事 2 —— 全文搜索 (P1)
 
-- [ ] T2413 [US2] `workspace.rs` 实现 `workspace_search`（Channel 推送、子串预筛、跳过 10MB 以上文件、`skip`、取消）与 `workspace_search_cancel`；单元测试
-- [ ] T2414 [US2] 从 `origin/025-perf-find` cherry-pick `src/search-query.js`（不另写）
-- [ ] T2415 [US2] 新增 `src/workspace-search.js`（纯函数：分组、2000 截断、未保存标签替换；UI：搜索页、三开关、进度、取消、点击跳转）与 `test/workspace-search.test.js`；`app.js`、`index.html`、`styles.css`、`menu.rs`、`shortcuts.js` 接入 `search-in-folder`（`Mod+Shift+F`）与侧边栏“搜索”页（FR-2402、FR-2407）
+- [x] T2413 [US2] `workspace.rs` 实现 `workspace_search`（Channel 推送、子串预筛、跳过 10MB 以上文件、`skip`、取消）与 `workspace_search_cancel`；单元测试
+- [x] T2414 [US2] 从 `origin/025-perf-find` cherry-pick `src/search-query.js`（不另写）
+- [x] T2415 [US2] 新增 `src/workspace-search.js`（纯函数：分组、2000 截断、未保存标签替换；UI：搜索页、三开关、进度、取消、点击跳转）与 `test/workspace-search.test.js`；`app.js`、`index.html`、`styles.css`、`menu.rs`、`shortcuts.js` 接入 `search-in-folder`（`Mod+Shift+F`）与侧边栏“搜索”页（FR-2402、FR-2407）
 
 ## 阶段 5：文档
 

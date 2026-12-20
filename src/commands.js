@@ -37,6 +37,7 @@
     C('paste-plain', '粘贴为纯文本', '编辑', 'Mod+Shift+V'),
     C('find', '查找', '编辑', 'Mod+F'),
     C('replace', '替换', '编辑', 'Mod+H'),
+    C('search-in-folder', '在文件夹中搜索', '编辑', 'Mod+Shift+F'),
 
     ...[1, 2, 3, 4, 5, 6].map((n) => C(`heading:${n}`, `${n} 级标题`, '段落', `Mod+${n}`)),
     C('paragraph', '段落', '段落', 'Mod+0'),
