@@ -1,5 +1,5 @@
 // CodeMirror 6 编辑器（FR-601）：编辑状态即 Markdown 原文，换行统一为 LF（BOM、换行符由 doc-format.js 处理）。
-/* global CM, LivePreview, Finder, TableUtils, PasteTable, CellFormat, Scrollbar */
+/* global CM, LivePreview, Finder, TableUtils, PasteTable, CellFormat, Scrollbar, TextUtils */
 'use strict';
 
 (function (root) {
@@ -234,10 +234,29 @@
     );
   }
 
+  // ---------------------------------------------------------------- Front Matter 重新解析（specs/023 research.md）
+
+  const FRONT_MATTER_LIMIT = 65536;
+  const markdownLang = () => markdown({ base: markdownLanguage, extensions: LivePreview.syntax });
+
+  /** Front Matter 由无变有时，lezer 会复用开头旧的分隔线片段；在同一事务中重新配置语言，从头解析 */
+  const frontMatterReparse = (langConf) =>
+    EditorState.transactionExtender.of((tr) => {
+      if (!tr.docChanged) return null;
+      let near = false;
+      tr.changes.iterChangedRanges((fromA) => {
+        if (fromA < FRONT_MATTER_LIMIT) near = true;
+      });
+      if (!near || !/^(---|\+\+\+)\s*$/.test(tr.newDoc.line(1).text)) return null;
+      const has = (doc) => !!TextUtils.frontMatter(doc.sliceString(0, FRONT_MATTER_LIMIT + 1));
+      return has(tr.startState.doc) || !has(tr.newDoc) ? null : { effects: langConf.reconfigure(markdownLang()) };
+    });
+
   function create(parent, { onChange, onPasteImages, imageUrl, onStatus, onReadOnly }) {
     // 源代码模式移除即时渲染，文本与选区不变（FR-607）
     const previewFor = (isSource) => (isSource ? [] : LivePreview.extension({ imageUrl }));
     const mode = new Compartment();
+    const langConf = new Compartment();
     const focusConf = new Compartment();
     const typewriterConf = new Compartment();
     let focusOn = false;
@@ -265,15 +284,23 @@
       return false;
     }
 
+    // 打开时光标放在 Front Matter 之后，属性块默认收起（specs/023 US1-1）
+    const initialCaret = (doc) => {
+      const fm = TextUtils.frontMatter(doc);
+      return fm ? EditorSelection.cursor(Math.min(fm.end + 1, doc.length)) : undefined;
+    };
+
     const newState = (doc, readOnly, source = false) =>
       EditorState.create({
         doc,
+        selection: initialCaret(doc),
         extensions: [
           // 只读文档（specs/013 FR-1304）：changeFilter 兜底拦截菜单命令等直接派发的修改
           readOnly ? [EditorState.readOnly.of(true), EditorState.changeFilter.of(() => false)] : [],
           history({ newGroupDelay: 500 }), // FR-603
           keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
-          markdown({ base: markdownLanguage, extensions: LivePreview.syntax }),
+          langConf.of(markdownLang()),
+          frontMatterReparse(langConf),
           EditorView.lineWrapping,
           placeholder('开始写作…'),
           mode.of(previewFor(source)),

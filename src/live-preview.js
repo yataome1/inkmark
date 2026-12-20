@@ -1,6 +1,6 @@
 // 即时渲染（FR-604、FR-605）：只用装饰改变显示，文档文本不变。
 // 行内元素由 ViewPlugin 按可视区域计算；块级小部件必须由 StateField 提供。
-/* global CM, Render, Anchor, Finder, TableUi */
+/* global CM, Render, Anchor, Finder, TableUi, TextUtils */
 'use strict';
 
 (function (root) {
@@ -34,6 +34,7 @@
   const isSpace = (c) => c === 32 || c === 9 || c === 10 || Number.isNaN(c) || c === -1;
 
   const HighlightDelim = { resolve: 'Highlight', mark: 'HighlightMark' };
+  const FRONT_MATTER_READ = 65537; // 多读一个字符，frontMatter 才能知道 64KB 处是否被截断
 
   const syntax = {
     remove: ['Superscript', 'Subscript', 'Emoji'], // 与 [^1] 脚注冲突，且 0.2.x 不支持
@@ -41,6 +42,7 @@
       { name: 'InlineMath' },
       { name: 'InlineMathMark' },
       { name: 'MathBlock', block: true },
+      { name: 'FrontMatter', block: true },
       { name: 'Highlight' },
       { name: 'HighlightMark' },
     ],
@@ -74,6 +76,21 @@
       },
     ],
     parseBlock: [
+      {
+        // specs/023 FR-2301：lezer 只能预读一行，借运行时的 cx.input 读出文档开头判定结束行（research.md）
+        name: 'FrontMatter',
+        before: 'HorizontalRule',
+        parse(cx, line) {
+          if (cx.lineStart !== 0 || cx.depth !== 1 || typeof cx.input?.read !== 'function') return false;
+          if (!/^(---|\+\+\+)\s*$/.test(line.text)) return false;
+          const fm = TextUtils.frontMatter(cx.input.read(0, Math.min(cx.input.length, FRONT_MATTER_READ)));
+          if (!fm) return false;
+          while (cx.lineStart + line.text.length < fm.end && cx.nextLine());
+          cx.nextLine();
+          cx.addElement(cx.elt('FrontMatter', 0, fm.end));
+          return true;
+        },
+      },
       {
         name: 'MathBlock',
         before: 'FencedCode',
@@ -117,6 +134,10 @@
   }
 
   const touches = (sel, from, to) => sel.ranges.some((r) => r.from <= to && r.to >= from);
+
+  /** Front Matter（位于 0…to）是否展开：光标或选区触及，或查找的当前匹配在其中 */
+  const frontMatterOpen = (state, to, matches = Finder.ranges(state)) =>
+    touches(state.selection, 0, to) || matches.some((m) => m.current && m.from < to);
 
   /** 表格区间内的匹配 */
   function matchesIn(matches, from, to) {
@@ -316,6 +337,37 @@
       if (this.kind === 'math') this.paint(el, view);
       else el.paintTimer = setTimeout(() => this.paint(el, view), 300);
       return true;
+    }
+    ignoreEvent() {
+      return true;
+    }
+  }
+
+  /** 收起的 Front Matter（FR-2301）：一行“属性 · N 项”；单击把光标放进首个键所在行，展开原文 */
+  class FrontMatterWidget extends WidgetType {
+    constructor(keys, caretOffset) {
+      super();
+      this.keys = keys;
+      this.caretOffset = caretOffset;
+    }
+    eq(o) {
+      return o.keys === this.keys && o.caretOffset === this.caretOffset;
+    }
+    get estimatedHeight() {
+      return 32;
+    }
+    toDOM(view) {
+      const el = document.createElement('div');
+      el.className = 'im-frontmatter-block';
+      el.textContent = `属性 · ${this.keys} 项`;
+      el.title = '单击展开';
+      el.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        view.dispatch({ selection: { anchor: view.posAtDOM(el) + this.caretOffset } });
+        view.focus();
+      });
+      return el;
     }
     ignoreEvent() {
       return true;
@@ -602,7 +654,15 @@
     tree.iterate({
       enter(n) {
         if (['Document', 'Blockquote', 'BulletList', 'OrderedList', 'ListItem'].includes(n.name)) return true;
-        if (n.name === 'MathBlock') {
+        if (n.name === 'FrontMatter') {
+          // 光标、选区或查找的当前匹配在区段内时展开，否则收起（US1-2、spec 边界情况）
+          if (!frontMatterOpen(state, n.to, matches)) {
+            const text = doc.sliceString(n.from, n.to);
+            const fm = TextUtils.frontMatter(text);
+            const caret = Math.min(text.indexOf('\n') + 1, text.length);
+            out.push(Decoration.replace({ widget: new FrontMatterWidget(fm ? fm.keys : 0, caret), block: true }).range(n.from, n.to));
+          }
+        } else if (n.name === 'MathBlock') {
           const text = doc.sliceString(n.from, n.to);
           const source = text.replace(/^\$\$\s*/, '').replace(/\s*\$\$\s*$/, '');
           showBlock(n, 'math', source, text.startsWith('$$\n') ? 3 : 2);
@@ -773,6 +833,9 @@
           } else if (name === 'MathBlock') {
             if (touches(sel, doc.lineAt(n.from).from, doc.lineAt(n.to).to)) codeLines('im-code', n.from, n.to);
             return false;
+          } else if (name === 'FrontMatter') {
+            if (frontMatterOpen(state, n.to)) codeLines('im-code im-frontmatter', n.from, n.to);
+            return false;
           } else if (name === 'FencedCode') {
             return fenced(n);
           } else if (name === 'CodeBlock') {
@@ -902,7 +965,14 @@
       const dest = view.moveVertically(range, forward).head;
       let target = null;
       view.state.field(blocks).between(Math.min(range.head, dest), Math.max(range.head, dest), (from, to, deco) => {
-        if (from === to || !(deco.spec.widget instanceof BlockWidget) || range.head === from || range.head === to) return;
+        const widget = deco.spec.widget;
+        if (
+          from === to ||
+          !(widget instanceof BlockWidget || widget instanceof FrontMatterWidget) ||
+          range.head === from ||
+          range.head === to
+        )
+          return;
         if (target === null || forward) target ??= forward ? from : to;
         if (!forward) target = to;
       });

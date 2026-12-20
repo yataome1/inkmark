@@ -904,6 +904,20 @@ button:focus-visible {
   font-family: var(--font-mono);
   font-size: 0.9em;
 }
+/* Front Matter 属性块（specs/023 FR-2301）：收起为一行，展开后为 .im-code 原文行 */
+.im-frontmatter-block {
+  padding: 4px 14px;
+  border-radius: 4px;
+  background: var(--code-bg);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  cursor: pointer;
+}
+.im-frontmatter-block:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
 #editor .cm-line.im-fence-hidden {
   height: 0;
   overflow: hidden;
