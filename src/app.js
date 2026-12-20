@@ -441,7 +441,8 @@ async function writeSession() {
   if (!sessionReady) return;
   const saved = tabs.list.filter((t) => t.path && !t.bundled); // 内置文档不恢复（FR-1305）
   state.settings = await api.setSettings({
-    tabs: { paths: saved.map((t) => t.path), active: Math.max(saved.indexOf(tabs.current), 0) },
+    // 当前是未命名文档等不记录的标签时为 -1，启动时改由快照决定活动标签（specs/022）
+    tabs: { paths: saved.map((t) => t.path), active: saved.indexOf(tabs.current) },
   });
 }
 
@@ -459,7 +460,7 @@ async function restoreSession() {
     const info = await api.pathInfo(paths);
     const kept = paths.filter((_, i) => info[i].exists && !info[i].dir);
     skipped = paths.length - kept.length;
-    session = { paths: kept, active: Math.max(kept.indexOf(paths[active]), 0) };
+    session = { paths: kept, active: active >= 0 ? kept.indexOf(paths[active]) : -1 };
   }
   const merged = Recovery.mergeTabs(session, recovered, TabUtils.pathKey);
   const restored = merged.tabs.map(({ path, recovered: rec }) =>
@@ -496,7 +497,7 @@ function recoveredTab(rec) {
     path,
     untitledNo: path ? 0 : rec.untitledNo || 1,
     format: { bom: rec.bom, eol: rec.eol },
-    doc: editor.createDoc(rec.content, false, large),
+    doc: editor.createDoc(rec.content, false, large, rec.cursor), // 光标回到快照时的位置（specs/022）
     largeNotice: large,
     dirty: true,
     bundled: null,
@@ -787,6 +788,7 @@ function flushSnapshot(tab) {
     untitledNo: tab.untitledNo,
     order: tabs.list.indexOf(tab),
     active: tab === tabs.current,
+    cursor: editor.docCursor(tab.doc),
     bom: tab.format.bom,
     eol: tab.format.eol,
     content: editor.docText(tab.doc),

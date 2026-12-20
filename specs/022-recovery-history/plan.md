@@ -76,7 +76,7 @@ history/<key>/<versionId>.md        版本全文（保存时的原始字节，�
 **快照**（`recovery/<id>.json`）：
 
 ```json
-{ "v": 1, "path": "C:\\notes\\a.md" | null, "untitledNo": 2, "order": 3, "active": true,
+{ "v": 1, "path": "C:\\notes\\a.md" | null, "untitledNo": 2, "order": 3, "active": true, "cursor": 1234,
   "bom": false, "eol": "\r\n", "content": "<编辑器原文，LF>", "savedAt": 1766200000000,
   "diskHash": "<写快照时该路径的磁盘内容 SHA-256 十六进制，未命名为 null>" }
 ```
@@ -114,7 +114,7 @@ history/<key>/<versionId>.md        版本全文（保存时的原始字节，�
 - 若标签已变干净（保存或撤销回原样），改为删除快照。
 - 后台标签不会被编辑。外部重载只发生在干净标签上，脏标签只显示提示条、内容不变，所以调度只针对当前标签。
 
-**写入数据**：`{ path, untitledNo, order: tabs.list.indexOf(tab), active, bom, eol, content: editor.docText(doc) }`。全部发生在计时器回调中，不在按键路径上，满足 NFR-2201。
+**写入数据**：`{ path, untitledNo, order: tabs.list.indexOf(tab), active, cursor: editor.docCursor(doc), bom, eol, content: editor.docText(doc) }`。`cursor` 为光标的 UTF-16 偏移，2026-12-20 补充；之前写入的快照没有此项，恢复时按打开文件的默认位置。全部发生在计时器回调中，不在按键路径上，满足 NFR-2201。
 
 **删除时机**：
 
@@ -139,7 +139,8 @@ history/<key>/<versionId>.md        版本全文（保存时的原始字节，�
 
 - **有会话时**：以会话标签（`restoreTabs` 开启时）为基础。路径与恢复项相同（按 `pathKey` 比较）的标签改用恢复内容，未命名的恢复项按 `order` 插入。
 - **无会话时**：`restoreTabs` 关闭或会话为空时，只用恢复项，按 `order` 排序（FR-2203）。
-- **活动标签**：取快照中 `active` 为真的标签，否则沿用会话的活动标签。
+- **活动标签**：沿用会话的活动标签。会话在每次切换标签时写入，比快照新；快照中的 `active` 只在写快照时更新，较早编辑过的标签可能仍标为活动（真机验收发现：曾因此激活了最左边的旧标签）。会话中没有活动标签时（未开启“启动时恢复上次的标签”，或上次活动的是未命名文档，会话中 `active` 记为 -1），取 `active` 为真且 `savedAt` 最晚的快照；都没有时激活第一个。
+- **光标**：恢复的标签由 `editor.createDoc(content, …, cursor)` 建立，光标放在快照的 `cursor` 处（超出时放在末尾），首次显示时滚动到该处。
 
 **恢复的标签**：
 
@@ -225,10 +226,10 @@ history/<key>/<versionId>.md        版本全文（保存时的原始字节，�
 
 | 方法 | 方向 | 说明 |
 |---|---|---|
-| `recovery_write(id: String, snap: { path?: String, untitledNo: u32, order: u32, active: bool, bom: bool, eol: String, content: String })` | 前端 → 后端 | 原子写入 `recovery/<id>.json`；Rust 补 `savedAt`、`diskHash`。错误：id 非法、写入失败（返回错误文本） |
+| `recovery_write(id: String, snap: { path?: String, untitledNo: u32, order: u32, active: bool, cursor?: u64, bom: bool, eol: String, content: String })` | 前端 → 后端 | 原子写入 `recovery/<id>.json`；Rust 补 `savedAt`、`diskHash`。错误：id 非法、写入失败（返回错误文本） |
 | `recovery_remove(id: String)` | 前端 → 后端 | 删除一个快照；不存在时视为成功 |
 | `recovery_clear()` | 前端 → 后端 | 删除全部快照（正常退出时） |
-| `recovery_list() -> Vec<{ id, path?, untitledNo, order, active, bom, eol, content, savedAt, diskChanged: bool, diskMissing: bool, disk?: String }>` | 前端 → 后端 | 启动时列出残留快照；`disk` 为磁盘当前内容（存在时），供设定 `saved` 基准与比较差异；损坏的快照文件跳过并移到 `recovery/corrupt/` |
+| `recovery_list() -> Vec<{ id, path?, untitledNo, order, active, cursor?, bom, eol, content, savedAt, diskChanged: bool, diskMissing: bool, disk?: String }>` | 前端 → 后端 | 启动时列出残留快照；`disk` 为磁盘当前内容（存在时），供设定 `saved` 基准与比较差异；损坏的快照文件跳过并移到 `recovery/corrupt/` |
 | `history_add(path: String, content: String, source: "external" \| "discarded" \| "before-restore") -> { added: bool, skipped?: "duplicate" \| "too-large" \| "bundled" }` | 前端 → 后端 | 记入一个版本并按保留规则清理；只接受 Markdown 路径 |
 | `history_list(path: String) -> { versions: [{ id, time, source, size }], tooLarge: bool }` | 前端 → 后端 | 最新在前 |
 | `history_read(path: String, id: String) -> String` | 前端 → 后端 | 版本原始内容（UTF-8 lossy）；id 必须属于该路径的索引 |
