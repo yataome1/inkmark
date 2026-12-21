@@ -1231,11 +1231,12 @@ button:focus-visible {
   top: -46px;
   left: 0;
   z-index: 5;
+  align-items: center;
   gap: 2px;
-  padding: 2px;
+  padding: 3px;
   background: var(--sidebar-bg);
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: 6px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
   line-height: 1;
 }
@@ -1244,22 +1245,48 @@ button:focus-visible {
 }
 .im-table-wrap.toolbar-below .im-table-toolbar {
   top: auto;
-  bottom: -34px;
+  bottom: -36px;
 }
 .im-table-toolbar button {
-  min-width: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
   height: 24px;
-  padding: 0 4px;
+  padding: 0;
   border: 0;
-  border-radius: 3px;
+  border-radius: 4px;
   background: none;
   color: var(--fg);
-  font: 13px var(--font-ui);
   cursor: pointer;
 }
-.im-table-toolbar button:hover,
+.im-table-toolbar button svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+.im-table-toolbar button:hover {
+  background: var(--hover);
+}
 .im-table-toolbar button.on {
   background: var(--hover);
+  color: var(--accent);
+}
+.im-table-toolbar button.danger:hover {
+  color: var(--danger);
+  background: rgba(209, 69, 59, 0.08);
+}
+@media (prefers-color-scheme: dark) {
+  .im-table-toolbar button.danger:hover {
+    background: rgba(240, 106, 95, 0.12);
+  }
+}
+.im-table-sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 3px;
+  background: var(--border);
+  flex-shrink: 0;
 }
 .im-handle {
   position: absolute;

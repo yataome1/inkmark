@@ -407,13 +407,27 @@
     );
   }
 
+  const TOOLBAR_ICONS = {
+    resize:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.25" y="2.25" width="11.5" height="11.5" rx="2"/><line x1="2.25" y1="6.5" x2="13.75" y2="6.5"/><line x1="8" y1="6.5" x2="8" y2="13.75"/></svg>',
+    left: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><line x1="2.5" y1="4" x2="13.5" y2="4"/><line x1="2.5" y1="8" x2="9.5" y2="8"/><line x1="2.5" y1="12" x2="12" y2="12"/></svg>',
+    center:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><line x1="2.5" y1="4" x2="13.5" y2="4"/><line x1="4.5" y1="8" x2="11.5" y2="8"/><line x1="3.25" y1="12" x2="12.75" y2="12"/></svg>',
+    right:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><line x1="2.5" y1="4" x2="13.5" y2="4"/><line x1="6.5" y1="8" x2="13.5" y2="8"/><line x1="4" y1="12" x2="13.5" y2="12"/></svg>',
+    copy: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 5.5V3.8A1.3 1.3 0 0 0 9.2 2.5H3.8A1.3 1.3 0 0 0 2.5 3.8v5.4a1.3 1.3 0 0 0 1.3 1.3h1.7"/></svg>',
+    del: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.75 4.5h10.5"/><path d="M6 4.5V3.25A1 1 0 0 1 7 2.25h2a1 1 0 0 1 1 1V4.5"/><path d="M4.25 4.5l.65 8.1a1.3 1.3 0 0 0 1.3 1.15h3.6a1.3 1.3 0 0 0 1.3-1.15l.65-8.1"/></svg>',
+    more: '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg>',
+  };
+
   function buildToolbar(wrap) {
     const bar = document.createElement('div');
     bar.className = 'im-table-toolbar';
-    const button = (text, title, onClick) => {
+    const button = (icon, title, onClick, cls = '') => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.textContent = text;
+      if (cls) b.className = cls;
+      b.innerHTML = TOOLBAR_ICONS[icon];
       b.title = title;
       b.setAttribute('aria-label', title);
       // 不抢走单元格的焦点
@@ -422,23 +436,31 @@
       bar.append(b);
       return b;
     };
+    const sep = () => {
+      const s = document.createElement('span');
+      s.className = 'im-table-sep';
+      s.setAttribute('aria-hidden', 'true');
+      bar.append(s);
+    };
     const below = (b) => {
       const rect = b.getBoundingClientRect();
       return [rect.left, rect.bottom + 4];
     };
-    button('▦', '调整大小', (b) => resizeFromPicker(wrap, ...below(b)));
+    button('resize', '调整大小', (b) => resizeFromPicker(wrap, ...below(b)));
+    sep();
     wrap.alignButtons = [
-      ['⇤', '左对齐', 'left'],
-      ['↔', '居中', 'center'],
-      ['⇥', '右对齐', 'right'],
-    ].map(([text, title, align]) => {
-      const b = button(text, title, () => applyEdit(wrap, (x) => T.setAlign(x, wrap.cell.c, align), wrap.cell));
+      ['left', '左对齐', 'left'],
+      ['center', '居中', 'center'],
+      ['right', '右对齐', 'right'],
+    ].map(([icon, title, align]) => {
+      const b = button(icon, title, () => applyEdit(wrap, (x) => T.setAlign(x, wrap.cell.c, align), wrap.cell));
       b.dataset.align = align;
       return b;
     });
-    button('⧉', '复制表格', () => copyTable(wrap, { axis: 'all' }));
-    button('🗑', '删除表格', () => applyEdit(wrap, () => null));
-    button('⋯', '更多', (b) => ContextMenu.show(...below(b), menuItems(wrap)));
+    sep();
+    button('copy', '复制表格', () => copyTable(wrap, { axis: 'all' }));
+    button('del', '删除表格', () => applyEdit(wrap, () => null), 'danger');
+    button('more', '更多', (b) => ContextMenu.show(...below(b), menuItems(wrap)));
     return bar;
   }
 
