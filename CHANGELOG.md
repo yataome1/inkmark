@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+实现规格 [028-table-copy-paste](specs/028-table-copy-paste/spec.md)、[029-source-line-numbers](specs/029-source-line-numbers/spec.md)、[030-window-state](specs/030-window-state/spec.md)。
+
+### 新增
+
+- 表格复制与粘贴：支持通过表格工具栏/右键一键“复制表格”，或沿表格左/顶边缘轨道按住鼠标左键连续拖选多行/多列（点击左上角角标选中整表）后按 `Ctrl+C`（Mac 为 `⌘C`）同时以浅色富文本表格与 Markdown 源码写入剪贴板，无缝粘贴到 Excel、WPS、Word、飞书或无损粘回 Inkmark
+- 单元格内多格网格粘贴：从 Excel、WPS 或 Inkmark 表格复制多行/多列数据后，在目标表格单元格内按 `Ctrl+V`（Mac 为 `⌘V`）可从当前格起按网格填入并在超出边界时自动扩充行列，支持一步 `Ctrl+Z`（Mac 为 `⌘Z`）完整撤销
+- 仅源代码模式显示行号：切换到源代码模式（含 >5MB 自动以源代码模式打开的大文件）时编辑区左侧自动显示 1 起始行号，随缩放同步，切回即时渲染模式自动隐藏
+- 记住窗口大小、位置与最大化状态：自动持久化非最大化尺寸/位置与最大化状态（拖拽/缩放 400ms 防抖写盘，兼顾崩溃恢复），重启自动校验多屏可见区域并在最大化还原时回到最大化前的尺寸
+
 ## [1.0.0] - 2026-12-21
 
 实现规格 [022-recovery-history](specs/022-recovery-history/spec.md)、[023-markdown-compat](specs/023-markdown-compat/spec.md)、[024-workspace](specs/024-workspace/spec.md)、[025-perf-find](specs/025-perf-find/spec.md)、[026-rich-clipboard](specs/026-rich-clipboard/spec.md)、[027-shortcut-registry](specs/027-shortcut-registry/spec.md)。
