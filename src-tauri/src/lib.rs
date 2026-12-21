@@ -37,6 +37,9 @@ struct AppState {
     allowed_roots: Mutex<Vec<PathBuf>>,
     /// 进行中的全文搜索：id → 取消标志
     searches: Mutex<std::collections::HashMap<u32, std::sync::Arc<std::sync::atomic::AtomicBool>>>,
+    /// 最近一次非最小化/非全屏的主窗口状态与防抖代际号（specs/030）
+    window_state: Mutex<settings::WindowState>,
+    window_save_gen: std::sync::Arc<std::sync::atomic::AtomicU64>,
 }
 
 #[derive(Serialize)]
@@ -1051,6 +1054,7 @@ pub fn run() {
             watcher.spawn(move |change| {
                 let _ = watch_handle.emit_to("main", "file-changed", change);
             });
+            let saved_win = settings.window_state();
             app.manage(AppState {
                 settings: Mutex::new(settings),
                 initial_files: Mutex::new(Some(
@@ -1065,14 +1069,19 @@ pub fn run() {
                 workspace: Mutex::new(None),
                 allowed_roots: Mutex::new(allowed_roots),
                 searches: Mutex::new(std::collections::HashMap::new()),
+                window_state: Mutex::new(saved_win.clone().unwrap_or_default()),
+                window_save_gen: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
             });
 
             let handle = app.handle().clone();
+            let init_w = saved_win.as_ref().map_or(settings::DEFAULT_WIN_W, |w| w.width);
+            let init_h = saved_win.as_ref().map_or(settings::DEFAULT_WIN_H, |w| w.height);
             #[cfg_attr(not(windows), allow(unused_variables))]
             let win = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Inkmark")
-                .inner_size(1200.0, 800.0)
-                .min_inner_size(600.0, 400.0)
+                .inner_size(init_w, init_h)
+                .min_inner_size(settings::MIN_WIN_W, settings::MIN_WIN_H)
+                .visible(false)
                 .theme(theme)
                 // 宪章 V：窗口不可被导航离开应用页面；http(s) 链接交给系统浏览器
                 .on_navigation(move |url| {
@@ -1088,6 +1097,46 @@ pub fn run() {
                     internal
                 })
                 .build()?;
+            // 恢复窗口位置与最大化状态，全部就位后再显示以防闪屏（specs/030 FR-3001、FR-3003、NFR-3001）
+            if let Some(ws) = &saved_win {
+                let scale = win.scale_factor().unwrap_or(1.0);
+                let monitors: Vec<(i32, i32, u32, u32)> = win
+                    .available_monitors()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|m| (m.position().x, m.position().y, m.size().width, m.size().height))
+                    .collect();
+                let placed = ws.x.zip(ws.y).is_some_and(|(x, y)| {
+                    if settings::is_rect_visible(x, y, (ws.width * scale) as i32, (ws.height * scale) as i32, &monitors)
+                    {
+                        let _ = win.set_position(tauri::Position::Physical(tauri::PhysicalPosition::new(x, y)));
+                        true
+                    } else {
+                        false
+                    }
+                });
+                if !placed {
+                    let _ = win.center();
+                }
+                if ws.maximized {
+                    let _ = win.maximize();
+                }
+            } else {
+                let _ = win.center();
+            }
+            let _ = win.show();
+            // 监听窗口移动与缩放（400ms 防抖保存）以及关闭时立即落盘（specs/030 FR-3002、FR-3004）
+            let win_ev = win.clone();
+            let app_ev = app.handle().clone();
+            win.on_window_event(move |event| match event {
+                tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Moved(_) => {
+                    capture_window_state(&app_ev, &win_ev, false);
+                }
+                tauri::WindowEvent::CloseRequested { .. } => {
+                    capture_window_state(&app_ev, &win_ev, true);
+                }
+                _ => {}
+            });
             #[cfg(windows)]
             webview::configure(&win);
             app.set_menu(menu::build(app.handle())?)?;
@@ -1108,6 +1157,50 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while running Inkmark")
         .run(on_run_event);
+}
+
+/// 采集并持久化主窗口状态（specs/030 FR-3002、FR-3004）：忽略最小化与全屏；最大化时保留先前的非最大化尺寸
+fn capture_window_state(app: &AppHandle, win: &tauri::WebviewWindow, immediate: bool) {
+    if win.is_minimized().unwrap_or(false) || win.is_fullscreen().unwrap_or(false) {
+        return;
+    }
+    let maximized = win.is_maximized().unwrap_or(false);
+    let state = app.state::<AppState>();
+    let snapshot = {
+        let mut ws = state.window_state.lock().unwrap();
+        ws.maximized = maximized;
+        if !maximized {
+            let scale = win.scale_factor().unwrap_or(1.0);
+            if let Ok(size) = win.inner_size() {
+                let logical = size.to_logical::<f64>(scale);
+                if logical.width >= settings::MIN_WIN_W && logical.height >= settings::MIN_WIN_H {
+                    ws.width = logical.width.round();
+                    ws.height = logical.height.round();
+                }
+            }
+            if let Ok(pos) = win.outer_position() {
+                ws.x = Some(pos.x);
+                ws.y = Some(pos.y);
+            }
+        }
+        ws.clone()
+    };
+    let ticket = state.window_save_gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+    if immediate {
+        let _ = state.settings.lock().unwrap().set_window_state(&snapshot);
+        return;
+    }
+    let app_bg = app.clone();
+    let gen_ref = state.window_save_gen.clone();
+    let _ = std::thread::Builder::new()
+        .name("inkmark-win-save".into())
+        .spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            if gen_ref.load(std::sync::atomic::Ordering::SeqCst) == ticket {
+                let st = app_bg.state::<AppState>();
+                let _ = st.settings.lock().unwrap().set_window_state(&snapshot);
+            }
+        });
 }
 
 /// macOS：访达 / 程序坞打开文件、点击程序坞图标（FR-1503、FR-1508）
