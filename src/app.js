@@ -1,4 +1,4 @@
-/* global RichCopy, Registry, FileTreeOps, Palette, WorkspaceSearch, PlatformKeys, FindUtils, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, DefaultEditor, ImageMenu, EditMenu, StatusMessage, ExternalChange, Recovery, HistoryDialog */
+/* global Icons, RichCopy, Registry, FileTreeOps, Palette, WorkspaceSearch, PlatformKeys, FindUtils, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, DefaultEditor, ImageMenu, EditMenu, StatusMessage, ExternalChange, Recovery, HistoryDialog */
 'use strict';
 
 const api = window.inkmark;
@@ -148,12 +148,14 @@ let busy = false; // 关闭或全部保存的询问进行中
 const startPage = StartPage.create({
   root: $('#start-page'),
   actions: () => [
-    { icon: '+', label: '新建空白 Markdown', shortcut: keyLabel('Mod+N'), run: newTab },
-    { icon: '↗', label: '打开文件…', shortcut: keyLabel('Mod+O'), run: () => run('open') },
-    { icon: '▸', label: '打开文件夹…', shortcut: keyLabel('Mod+Shift+O'), run: () => run('open-folder') },
-    ...(closedTabs.length ? [{ icon: '↺', label: '恢复关闭的标签', shortcut: keyLabel('Mod+Shift+T'), run: () => run('reopen-tab') }] : []),
-    { icon: '?', label: '使用指南', run: () => openBundled('guide') },
-    { icon: '¶', label: '查看示例文档', run: () => openBundled('demo') },
+    { icon: 'plus', label: '新建空白 Markdown', shortcut: keyLabel('Mod+N'), run: newTab },
+    { icon: 'fileOpen', label: '打开文件…', shortcut: keyLabel('Mod+O'), run: () => run('open') },
+    { icon: 'folderOpen', label: '打开文件夹…', shortcut: keyLabel('Mod+Shift+O'), run: () => run('open-folder') },
+    ...(closedTabs.length
+      ? [{ icon: 'rotateCcw', label: '恢复关闭的标签', shortcut: keyLabel('Mod+Shift+T'), run: () => run('reopen-tab') }]
+      : []),
+    { icon: 'bookOpen', label: '使用指南', run: () => openBundled('guide') },
+    { icon: 'fileText', label: '查看示例文档', run: () => openBundled('demo') },
   ],
   recent: () => state.settings.recent,
   favorites: () => state.settings.favorites,
@@ -1004,11 +1006,14 @@ async function fillDir(ul, dir) {
       row.title = e.path;
       const icon = document.createElement('span');
       icon.className = 'icon';
-      icon.textContent = e.dir ? '▸' : '';
+      icon.innerHTML = e.dir ? Icons.svg('chevronRight') : '';
+      const typeIcon = document.createElement('span');
+      typeIcon.className = 'type-icon';
+      typeIcon.innerHTML = Icons.svg(e.dir ? 'folder' : 'fileText');
       const name = document.createElement('span');
       name.className = 'name';
       name.textContent = e.name;
-      row.append(icon, name, starButton(e.path, e.dir));
+      row.append(icon, typeIcon, name, starButton(e.path, e.dir));
       treeOps.attachRow(row);
       li.append(row);
       if (e.dir) {
@@ -1030,7 +1035,9 @@ async function toggleDir(row, open = !row.classList.contains('open'), sync = tru
   const sub = row.nextElementSibling;
   sub.hidden = !open;
   row.classList.toggle('open', open);
-  row.querySelector('.icon').textContent = open ? '▾' : '▸';
+  row.querySelector('.icon').innerHTML = Icons.svg(open ? 'chevronDown' : 'chevronRight');
+  const typeIcon = row.querySelector('.type-icon');
+  if (typeIcon) typeIcon.innerHTML = Icons.svg(open ? 'folderOpen' : 'folder');
   if (open && !sub.childElementCount) {
     await fillDir(sub, row.dataset.path);
     highlightTreeCurrent();
@@ -1230,7 +1237,7 @@ async function openFolderInSidebar(p) {
 
 function setStar(button, path) {
   const on = favorites.has(path);
-  button.textContent = on ? '★' : '☆';
+  button.innerHTML = Icons.svg(on ? 'starFilled' : 'star');
   button.classList.toggle('on', on);
   button.title = on ? '从收藏中移除' : '添加到收藏';
   button.setAttribute('aria-label', button.title);
@@ -1286,7 +1293,9 @@ function highlightTreeCurrent() {
         const dirRow = ul.previousElementSibling;
         dirRow.classList.add('open');
         const icon = dirRow.querySelector('.icon');
-        if (icon) icon.textContent = '▾';
+        if (icon) icon.innerHTML = Icons.svg('chevronDown');
+        const typeIcon = dirRow.querySelector('.type-icon');
+        if (typeIcon) typeIcon.innerHTML = Icons.svg('folderOpen');
         expanded = true;
       }
     }

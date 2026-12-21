@@ -15,9 +15,11 @@
   }
 
   /** 列表中的一行：图标 + 名称（可带第二行说明）+ 右侧快捷键 */
-  function item({ icon, name, detail, shortcut, title, disabled, run }) {
+  function item({ icon, iconClass, name, detail, shortcut, title, disabled, run }) {
     const button = el('button', 'start-item');
-    button.append(el('span', 'start-icon', icon || ''));
+    const ic = el('span', iconClass ? `start-icon ${iconClass}` : 'start-icon');
+    if (icon) ic.innerHTML = root.Icons?.svg(icon) || icon;
+    button.append(ic);
     const text = el('span', 'start-text');
     text.append(el('span', 'start-name', name));
     if (detail) text.append(el('span', 'start-dir', detail));
@@ -61,14 +63,15 @@
       clear.addEventListener('click', () => setRecent([]));
       const rows = recent.map((path, i) => {
         const row = item({
-          icon: exists[i] ? '' : '×',
+          icon: exists[i] ? 'fileText' : 'close',
           name: basename(path),
           detail: exists[i] ? dirname(path) : '文件不存在',
           title: path,
           disabled: !exists[i],
           run: () => o.openFile(path),
         });
-        const remove = el('button', 'start-remove', '×');
+        const remove = el('button', 'start-remove');
+        remove.innerHTML = root.Icons?.svg('close') || '×';
         remove.title = '从列表移除';
         remove.setAttribute('aria-label', `从列表移除 ${basename(path)}`);
         remove.addEventListener('click', () => setRecent(o.recent().filter((p) => p !== path)));
@@ -96,7 +99,8 @@
       if (favorites.length) {
         const rows = favorites.map((f, i) =>
           item({
-            icon: f.dir ? '▸' : '★',
+            icon: f.dir ? 'folder' : 'starFilled',
+            iconClass: f.dir ? '' : 'star-gold',
             name: basename(f.path),
             title: f.path,
             detail: exists[recent.length + i] ? '' : '文件不存在',

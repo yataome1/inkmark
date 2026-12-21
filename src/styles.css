@@ -128,6 +128,9 @@ body {
 .tab-close {
   position: relative;
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 18px;
   height: 18px;
   margin-left: auto;
@@ -136,8 +139,11 @@ body {
   border-radius: 4px;
   background: none;
   color: var(--muted);
-  font-size: 14px;
-  line-height: 18px;
+}
+.tab-close svg {
+  width: 12px;
+  height: 12px;
+  display: block;
 }
 .tab-close:hover {
   background: var(--hover);
@@ -148,6 +154,9 @@ body {
 }
 .tab.dirty .tab-close:not(:hover) {
   color: transparent;
+}
+.tab.dirty .tab-close:not(:hover) svg {
+  opacity: 0;
 }
 .tab.dirty .tab-close:not(:hover)::after {
   content: '';
@@ -185,15 +194,22 @@ body {
 }
 .tab-add {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 28px;
   height: 28px;
   margin-bottom: 2px;
+  padding: 0;
   border: 0;
   border-radius: 6px;
   background: none;
   color: var(--muted);
-  font-size: 18px;
-  line-height: 1;
+}
+.tab-add svg {
+  width: 15px;
+  height: 15px;
+  display: block;
 }
 .tab-add:hover {
   background: var(--hover);
@@ -284,10 +300,34 @@ body {
 }
 .tree .icon {
   flex: none;
-  width: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
   color: var(--muted);
-  font-size: 10px;
-  text-align: center;
+}
+.tree .icon svg {
+  width: 12px;
+  height: 12px;
+  display: block;
+}
+.tree .type-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+.tree .type-icon svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+.tree .row.current .type-icon {
+  color: var(--accent);
 }
 .outline li {
   display: block;
@@ -390,14 +430,33 @@ body.resizing {
 .star,
 .tree .remove {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
   margin-left: auto;
-  padding: 0 2px;
+  padding: 0;
   border: 0;
+  border-radius: 4px;
   background: none;
   color: var(--muted);
-  font: inherit;
   cursor: pointer;
   visibility: hidden;
+}
+.star svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+.tree .remove svg {
+  width: 13px;
+  height: 13px;
+  display: block;
+}
+.tree .remove:hover {
+  background: var(--border);
+  color: var(--fg);
 }
 .row:hover .star,
 .folder-name:hover .star,
@@ -432,7 +491,8 @@ body.resizing {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 .favorites .icon {
-  width: auto;
+  width: 15px;
+  height: 15px;
 }
 .favorites .parent {
   flex: 0 10 auto;
@@ -892,9 +952,20 @@ button:focus-visible {
 }
 .start-icon {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 16px;
+  height: 16px;
   color: var(--muted);
-  text-align: center;
+}
+.start-icon svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+.start-icon.star-gold {
+  color: #e8a73c;
 }
 .start-text {
   flex: 1;
@@ -918,14 +989,23 @@ button:focus-visible {
 }
 .start-remove {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 24px;
   height: 24px;
   margin-right: 6px;
+  padding: 0;
   border: 0;
   border-radius: 4px;
   background: none;
   color: var(--muted);
   opacity: 0;
+}
+.start-remove svg {
+  width: 13px;
+  height: 13px;
+  display: block;
 }
 .start-row:hover .start-remove,
 .start-remove:focus-visible {
@@ -1530,6 +1610,23 @@ button:focus-visible {
 #findbar button:hover {
   background: var(--hover);
 }
+#findbar .find-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--muted);
+}
+#findbar .find-icon:hover {
+  color: var(--fg);
+}
+#findbar .find-icon svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
 /* 查找选项开关（specs/025 FR-2504）：按下态为强调色文字加悬停底色 */
 #findbar .find-toggle {
   min-width: 26px;
@@ -1764,6 +1861,9 @@ button:focus-visible {
 }
 .search-clear {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 20px;
   height: 22px;
   padding: 0;
@@ -1771,9 +1871,13 @@ button:focus-visible {
   border-radius: 4px;
   background: none;
   color: var(--muted);
-  font: 15px/1 var(--font-ui);
   cursor: pointer;
   outline: none;
+}
+.search-clear svg {
+  width: 13px;
+  height: 13px;
+  display: block;
 }
 .search-clear[hidden] {
   display: none;

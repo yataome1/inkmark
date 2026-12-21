@@ -271,7 +271,10 @@
       head.title = group.path;
       const icon = document.createElement('span');
       icon.className = 'icon';
-      icon.textContent = '▾';
+      icon.innerHTML = root.Icons?.svg('chevronDown') || '▾';
+      const typeIcon = document.createElement('span');
+      typeIcon.className = 'type-icon';
+      typeIcon.innerHTML = root.Icons?.svg('fileText') || '';
       const name = document.createElement('span');
       name.className = 'name';
       name.textContent = o.basename(group.path);
@@ -284,11 +287,11 @@
       const count = document.createElement('span');
       count.className = 'search-count';
       count.textContent = group.count;
-      head.append(icon, name, dir, count);
+      head.append(icon, typeIcon, name, dir, count);
       const ul = document.createElement('ul');
       head.addEventListener('click', () => {
         ul.hidden = !ul.hidden;
-        icon.textContent = ul.hidden ? '▸' : '▾';
+        icon.innerHTML = root.Icons?.svg(ul.hidden ? 'chevronRight' : 'chevronDown') || (ul.hidden ? '▸' : '▾');
       });
       head.addEventListener('contextmenu', (e) => {
         e.preventDefault();

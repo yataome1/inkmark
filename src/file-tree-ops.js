@@ -140,10 +140,13 @@
       row.style.paddingLeft = `${14 + Number(ul.dataset.depth || 0) * 14}px`;
       const icon = document.createElement('span');
       icon.className = 'icon';
-      icon.textContent = kind === 'dir' ? '▸' : '';
+      icon.innerHTML = kind === 'dir' ? root.Icons?.svg('chevronRight') || '▸' : '';
+      const typeIcon = document.createElement('span');
+      typeIcon.className = 'type-icon';
+      typeIcon.innerHTML = root.Icons?.svg(kind === 'dir' ? 'folder' : 'fileText') || '';
       const input = makeInput('');
       input.placeholder = kind === 'dir' ? '文件夹名称' : '文件名称';
-      row.append(icon, input);
+      row.append(icon, typeIcon, input);
       li.append(row);
       ul.querySelector(':scope > li.empty')?.remove();
       ul.prepend(li);

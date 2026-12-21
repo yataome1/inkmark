@@ -92,7 +92,7 @@ jobs:
             [IO.File]::WriteAllText("$($f.FullName).sha256", $line)
             Get-Content "$($f.FullName).sha256"
           }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-win
           path: out/*
@@ -137,7 +137,7 @@ jobs:
         run: |
           cd out
           for f in *.dmg; do shasum -a 256 "$f" > "$f.sha256"; cat "$f.sha256"; done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-mac
           path: out/*
@@ -150,7 +150,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: out
           merge-multiple: true

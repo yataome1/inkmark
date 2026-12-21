@@ -33,7 +33,20 @@
           <div class="search-body">
             <div class="search-box">
               <input class="search-input" type="text" placeholder="输入后按 Enter 搜索" spellcheck="false" />
-              <button class="search-clear" type="button" title="清空 (Esc)" aria-label="清空" hidden>×</button>
+              <button class="search-clear" type="button" title="清空 (Esc)" aria-label="清空" hidden>
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <line x1="4" y1="4" x2="12" y2="12" />
+                  <line x1="12" y1="4" x2="4" y2="12" />
+                </svg>
+              </button>
               <button class="search-toggle" data-opt="caseSensitive" title="区分大小写" aria-label="区分大小写" aria-pressed="false">
                 Aa
               </button>
@@ -66,12 +79,51 @@
           <button id="find-word" class="find-toggle" type="button" aria-pressed="false"><u>ab</u></button>
           <button id="find-regex" class="find-toggle" type="button" aria-pressed="false">.*</button>
           <span id="find-count"></span>
-          <button id="find-prev" title="上一个 (Shift+Enter)">↑</button>
-          <button id="find-next" title="下一个 (Enter)">↓</button>
+          <button id="find-prev" class="find-icon" title="上一个 (Shift+Enter)" aria-label="上一个">
+            <svg
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <line x1="8" y1="12.5" x2="8" y2="3.5" />
+              <polyline points="4.25 7.25 8 3.5 11.75 7.25" />
+            </svg>
+          </button>
+          <button id="find-next" class="find-icon" title="下一个 (Enter)" aria-label="下一个">
+            <svg
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <line x1="8" y1="3.5" x2="8" y2="12.5" />
+              <polyline points="4.25 8.75 8 12.5 11.75 8.75" />
+            </svg>
+          </button>
           <input id="replace-input" type="text" placeholder="替换为" spellcheck="false" />
           <button id="replace-one" title="替换 (Enter)">替换</button>
           <button id="replace-all">全部替换</button>
-          <button id="find-close" title="关闭 (Esc)">✕</button>
+          <button id="find-close" class="find-icon" title="关闭 (Esc)" aria-label="关闭">
+            <svg
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <line x1="4" y1="4" x2="12" y2="12" />
+              <line x1="12" y1="4" x2="4" y2="12" />
+            </svg>
+          </button>
         </div>
         <div id="palette" hidden></div>
         <div id="external-bar" role="status" hidden></div>
@@ -104,6 +156,7 @@
     <script src="paste-table.js"></script>
     <script src="html-to-md.js"></script>
     <script src="cell-format.js"></script>
+    <script src="icons.js"></script>
     <script src="table.js"></script>
     <script src="anchor.js"></script>
     <script src="block-cache.js"></script>

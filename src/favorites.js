@@ -91,8 +91,8 @@
       row.tabIndex = 0;
       row.title = info.exists ? f.path : `${f.path}（已不存在）`;
       const icon = document.createElement('span');
-      icon.className = 'icon';
-      icon.textContent = f.dir ? '📁' : '📄';
+      icon.className = 'icon type-icon';
+      icon.innerHTML = root.Icons?.svg(f.dir ? 'folder' : 'fileText') || (f.dir ? '📁' : '📄');
       const name = document.createElement('span');
       name.className = 'name';
       name.textContent = basename(f.path);
@@ -101,7 +101,7 @@
       parent.textContent = parentName(f.path);
       const x = document.createElement('button');
       x.className = 'remove';
-      x.textContent = '×';
+      x.innerHTML = root.Icons?.svg('close') || '×';
       x.title = '从收藏中移除';
       x.setAttribute('aria-label', '从收藏中移除');
       x.tabIndex = -1;

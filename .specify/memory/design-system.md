@@ -1,6 +1,6 @@
 # Inkmark 设计系统 (Design System)
 
-版本: 1.7.1 | 创建日期: 2026-11-30 | 最近修订: 2026-12-20
+版本: 1.8.0 | 创建日期: 2026-11-30 | 最近修订: 2026-12-21
 
 本文件定义 Inkmark 的统一视觉语言、设计变量（Design Tokens）与核心组件规范。所有后续 UI 迭代（规格、计划与实现）必须遵循本设计系统，优先级仅次于 [项目宪章](constitution.md)。
 
@@ -138,6 +138,14 @@
 - 浮动工具条：背景 `--sidebar-bg`，边框 `--border`，圆角 `6px`；按钮为无边框图标按钮，悬停 `--hover`。
 - 选项开关（`.find-toggle`，specs/025）：紧跟查找输入框，文字 `Aa`、`ab`（下划线）、`.*`，等宽字体 `12px`，默认 `--muted`；按下态 `aria-pressed="true"`，`--hover` 底色加 `--accent` 文字。提示（`title`）写名称与当前平台的快捷键（取自命令登记表 `src/commands.json`，按平台显示，1.7.1，specs/027）。
 - 错误态：输入框边框与 `#find-count` 文字用 `--danger`，不高亮任何结果。
+
+### 3.9 界面图标体系（UI Icons，1.8.0）
+
+- **唯一来源**：所有界面控件图标统一收归 `src/icons.js`（静态 HTML 按钮保持同规格内联 SVG），禁止混用系统 Emoji（如 `🗑 📁 📄`）或字重不一的 Unicode 符号。
+- **几何语言（极简细线）**：`viewBox="0 0 16 16"`，`fill="none"`，`stroke="currentColor"`，`stroke-width="1.45"`–`1.6`，`stroke-linecap="round"`，`stroke-linejoin="round"`，圆角 `1.5px`–`2px`，离线零依赖，高 DPI 像素级锐利。
+- **色彩规则**：默认继承 `--muted`（按钮悬停切换 `--fg`）；激活态使用 `--accent`（如表格对齐、当前文件树行）；危险操作悬停态使用 `--danger`（如表格删除按钮）；已收藏星标沿用暖金色 `#e8a73c`（`starFilled` 实心星标）。
+- **文件树对齐规则**：每一行 `.tree .row` 固定为「`14px` 折叠箭头槽（`.icon`，文件行保留同宽空槽）+ `15px` 类型图标槽（`.type-icon`，文件夹 `folder` / `folderOpen`，文件 `fileText`）+ 文件名（`.name`）+ 右侧 `20px` 星标按钮（`.star`）」，确保同级文件夹与文件的图标和文字左边缘严格垂直对齐。
+- **表格悬浮操作栏**：采用分组分隔线（`.im-table-sep`）区分为「调整大小｜左/中/右对齐｜复制/删除/更多」，按钮统一 `26×24px` 居中展示 `15×15px` SVG。
 
 ---
 
