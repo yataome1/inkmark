@@ -217,10 +217,10 @@ function showTab(tab) {
     findbar.hidden = true;
     $('#find-count').textContent = '';
   }
-  // 先切换当前标签：换入文档时图片按 state.path 解析相对路径，必须是新文档的目录
+  // 先切换当前标签与提示条，再换入文档：提示条先占位且图片按新文档目录解析
   tabs.select(tab);
-  editor.activate(tab.doc);
   externalBar.show(bannerState(tab));
+  editor.activate(tab.doc);
   updateTitle();
   updatePanels();
   highlightTreeCurrent();
@@ -1277,6 +1277,19 @@ function highlightTreeCurrent() {
     else if (!treeFocused) r.classList.remove('selected');
   });
   if (matched) {
+    // 此前展开过又被手动折叠的子目录：子节点仍在 DOM 中但父 ul 处于 hidden，先逐层展开再滚入视口
+    let expanded = false;
+    for (let ul = matched.closest('ul'); ul && ul.id !== 'tree'; ul = ul.parentElement?.closest('ul')) {
+      if (ul.hidden && ul.previousElementSibling?.classList.contains('row')) {
+        ul.hidden = false;
+        const dirRow = ul.previousElementSibling;
+        dirRow.classList.add('open');
+        const icon = dirRow.querySelector('.icon');
+        if (icon) icon.textContent = '▾';
+        expanded = true;
+      }
+    }
+    if (expanded) syncWatchDirs();
     matched.scrollIntoView({ block: 'nearest' });
     return;
   }
@@ -2157,6 +2170,8 @@ async function quitApp() {
     onCopyRich: copyRich,
     nativePaste: OS === 'macos' ? api.pasteNative : undefined,
   });
+  // 先应用侧边栏宽度与显隐，再恢复会话，避免恢复定位后编辑区宽度变化导致滚动偏移
+  applySidebar();
   if (!(await restoreSession())) {
     const first = startFields();
     tabs.insert(first);
@@ -2164,7 +2179,6 @@ async function quitApp() {
   }
   sessionReady = true;
   saveSessionSoon();
-  applySidebar();
   if (state.settings.folder) showFolder(state.settings.folder);
   refreshStars();
   (await api.appReady()).forEach((p) => openPath(p));

@@ -408,14 +408,48 @@
     function createDoc(text, readOnly = false, source = false, caret = null) {
       const at = Number.isInteger(caret) && caret >= 0 ? Math.min(caret, text.length) : null;
       const state = newState(text, readOnly, source, at);
-      const scroll = at === null ? null : EditorView.scrollIntoView(at, { y: 'center' });
-      return { state, saved: state.doc, source, scroll, dark: isDark(), focusOn, typewriterOn };
+      return { state, saved: state.doc, source, scroll: null, initialCaret: at, dark: isDark(), focusOn, typewriterOn };
     }
 
     let current = createDoc('');
     const view = new EditorView({ parent, state: current.state });
     const docOf = (doc) => (doc === current ? view.state.doc : doc.state.doc);
     Scrollbar.attach(view.scrollDOM, view.contentDOM, parent);
+
+    // 恢复快照首次显示时把光标居中：大文档超过 CodeMirror 虚拟高度上限后，
+    // 单次 scrollIntoView 会因视口外行高重算发生偏移，连续几帧按实际位置微调直至稳定（specs/022）
+    let settleToken = 0;
+    const cancelSettle = () => {
+      settleToken++;
+    };
+    view.scrollDOM.addEventListener('wheel', cancelSettle, { passive: true });
+    view.scrollDOM.addEventListener('pointerdown', cancelSettle, { passive: true });
+    view.contentDOM.addEventListener('keydown', cancelSettle, { passive: true });
+
+    function settleCaret(doc, pos) {
+      const mine = ++settleToken;
+      let tries = 0;
+      const check = () => {
+        if (mine !== settleToken || doc !== current) return;
+        view.requestMeasure({
+          read(v) {
+            const rect = v.scrollDOM.getBoundingClientRect();
+            const block = v.lineBlockAt(pos);
+            return v.documentTop + block.top + block.height / 2 - rect.top - rect.height / 2;
+          },
+          write(delta, v) {
+            if (mine !== settleToken || doc !== current) return;
+            if (Math.abs(delta) > 8) {
+              const before = v.scrollDOM.scrollTop;
+              v.scrollDOM.scrollTop = before + delta;
+              if (Math.abs(v.scrollDOM.scrollTop - before) < 1) return;
+            }
+            if (++tries < 8) requestAnimationFrame(check);
+          },
+        });
+      };
+      requestAnimationFrame(check);
+    }
 
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
       current.dark = isDark();
@@ -425,6 +459,7 @@
     /** 换入另一个文档；未激活的文档只保留状态，不占用 DOM（NFR-802） */
     function activate(doc) {
       if (doc === current) return;
+      cancelSettle();
       cancelPendingPastes();
       current.state = view.state;
       current.scroll = view.scrollSnapshot();
@@ -438,9 +473,13 @@
       doc.focusOn = focusOn;
       doc.typewriterOn = typewriterOn;
       doc.dark = isDark();
-      if (doc.scroll) effects.push(doc.scroll);
+      const caret = doc.initialCaret;
+      doc.initialCaret = null;
+      if (caret !== null) effects.push(EditorView.scrollIntoView(caret, { y: 'center' }));
+      else if (doc.scroll) effects.push(doc.scroll);
       else view.scrollDOM.scrollTop = 0;
       if (effects.length) view.dispatch({ effects });
+      if (caret !== null) settleCaret(doc, caret);
     }
 
     return {
