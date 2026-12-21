@@ -971,6 +971,20 @@ button:focus-visible {
 #editor .cm-line {
   padding: 0;
 }
+/* 仅源代码模式显示的行号槽（specs/029 FR-2903） */
+#editor .cm-gutters {
+  background: var(--bg);
+  color: var(--muted);
+  border-right: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  user-select: none;
+}
+#editor .cm-lineNumbers .cm-gutterElement {
+  min-width: 3em;
+  padding: 0 10px 0 12px;
+  text-align: right;
+}
 
 /* ---------- 即时渲染（FR-604） ---------- */
 .im-h1,
