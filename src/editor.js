@@ -390,6 +390,12 @@
                 return true;
               }
               const images = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'));
+              // Inkmark 复制的表格（data-inkmark="table"）粘回正文时无损还原原 Markdown 表格（specs/028 US1-2）
+              if (html && /data-inkmark=["']table["']/i.test(html) && text.trim() && !isPlainPasteContext(v.state)) {
+                e.preventDefault();
+                insertTableBlock(v, text.replace(/\r\n/g, '\n').trim());
+                return true;
+              }
               if (tryPasteRich(v, html, images)) {
                 e.preventDefault();
                 return true;

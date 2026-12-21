@@ -652,6 +652,7 @@ async function setSidebar(patch) {
 
 // 一次性提示与持续状态分开显示，约 4 秒后消失（specs/016 FR-1601–FR-1604）
 const statusMessage = StatusMessage.create($('#status-message'));
+if (typeof TableUi !== 'undefined' && TableUi.setStatus) TableUi.setStatus((text) => statusMessage.show(text));
 function showStatus(text) {
   statusMessage.show(text);
 }

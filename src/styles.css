@@ -1264,6 +1264,69 @@ button:focus-visible {
 .im-handle:hover {
   color: var(--accent);
 }
+/* 表格连续行/列选择轨道与高亮（specs/028 FR-2802） */
+.im-table td.im-cell-sel,
+.im-table th.im-cell-sel {
+  background: rgba(74, 125, 255, 0.14);
+}
+@media (prefers-color-scheme: dark) {
+  .im-table td.im-cell-sel,
+  .im-table th.im-cell-sel {
+    background: rgba(107, 149, 255, 0.22);
+  }
+}
+.im-sel-rail {
+  position: absolute;
+  z-index: 3;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+  user-select: none;
+  touch-action: none;
+}
+.im-table-wrap:hover .im-sel-rail,
+.im-table-wrap.active .im-sel-rail {
+  opacity: 1;
+}
+.im-sel-rail-row {
+  left: -8px;
+  top: 12px;
+  bottom: 12px;
+  width: 8px;
+  cursor: pointer;
+}
+.im-sel-rail-col {
+  top: 4px;
+  left: 0;
+  right: 0;
+  height: 8px;
+  cursor: pointer;
+}
+.im-sel-rail:hover {
+  background: rgba(74, 125, 255, 0.25);
+  border-radius: 2px;
+}
+.im-sel-all {
+  position: absolute;
+  top: 4px;
+  left: -8px;
+  z-index: 4;
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: var(--border);
+  opacity: 0;
+  cursor: pointer;
+}
+.im-table-wrap:hover .im-sel-all,
+.im-table-wrap.active .im-sel-all {
+  opacity: 0.7;
+}
+.im-sel-all:hover {
+  opacity: 1;
+  background: var(--accent);
+}
 .im-handle-row {
   left: -20px;
 }

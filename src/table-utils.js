@@ -115,6 +115,68 @@
 
   const createTable = (rows, cols) => resize({ firstPrefix: '', prefix: '', align: [], rows: [] }, rows, cols);
 
+  /** 按表格选区（整表 / 连续行 / 连续列）切片（specs/028 FR-2801、FR-2802） */
+  function sliceSelection(m, sel = { axis: 'all' }) {
+    if (!sel || sel.axis === 'all') {
+      return { align: [...m.align], rows: m.rows.map((r) => [...r]), hasHeader: true };
+    }
+    if (sel.axis === 'row') {
+      const lo = Math.max(0, Math.min(sel.from, sel.to));
+      const hi = Math.min(m.rows.length - 1, Math.max(sel.from, sel.to));
+      return { align: [...m.align], rows: m.rows.slice(lo, hi + 1).map((r) => [...r]), hasHeader: lo === 0 };
+    }
+    if (sel.axis === 'col') {
+      const lo = Math.max(0, Math.min(sel.from, sel.to));
+      const hi = Math.min(m.align.length - 1, Math.max(sel.from, sel.to));
+      return { align: m.align.slice(lo, hi + 1), rows: m.rows.map((r) => r.slice(lo, hi + 1)), hasHeader: true };
+    }
+    return { align: [...m.align], rows: m.rows.map((r) => [...r]), hasHeader: true };
+  }
+
+  /** 将切片格式化为标准 GFM Markdown 表格 */
+  function formatSelectionMarkdown(slice) {
+    return formatTable({ firstPrefix: '', prefix: '', align: slice.align, rows: slice.rows });
+  }
+
+  /** 在单元格 (startR, startC) 处粘贴 M×N 网格数据，超出边界自动扩充行列（specs/028 FR-2804） */
+  function pasteGrid(m, startR, startC, grid) {
+    if (!grid || !grid.length) return m;
+    const gridCols = Math.max(...grid.map((r) => r.length));
+    if (!gridCols) return m;
+    const needRows = Math.max(m.rows.length, startR + grid.length);
+    const needCols = Math.max(m.align.length, startC + gridCols);
+    const base = resize(m, needRows, needCols);
+    const rows = base.rows.map((r) => [...r]);
+    for (let dr = 0; dr < grid.length; dr++) {
+      for (let dc = 0; dc < grid[dr].length; dc++) {
+        rows[startR + dr][startC + dc] = cellSource(String(grid[dr][dc] ?? '')).trim();
+      }
+    }
+    return { ...base, rows };
+  }
+
+  const escHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  /** 生成浅色内联样式 HTML 表格，带 data-inkmark="table" 来源标记（specs/028 FR-2803） */
+  function buildTableHtml(slice, renderInline) {
+    const cellHtml = (text) => (renderInline ? renderInline(text) : escHtml(text).replace(/&lt;br\s*\/?&gt;/gi, '<br>'));
+    const alignCss = (a) => (a ? `text-align:${a};` : '');
+    const tdStyle = 'border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;';
+    const thStyle = `${tdStyle}background:#f6f8fa;font-weight:600;`;
+    const rowHtml = (cells, tag) =>
+      `<tr>${cells
+        .map((c, i) => `<${tag} style="${tag === 'th' ? thStyle : tdStyle}${alignCss(slice.align[i])}">${cellHtml(c)}</${tag}>`)
+        .join('')}</tr>`;
+    const head = slice.hasHeader && slice.rows.length ? `<thead>${rowHtml(slice.rows[0], 'th')}</thead>` : '';
+    const bodyRows = slice.hasHeader ? slice.rows.slice(1) : slice.rows;
+    const body = bodyRows.length ? `<tbody>${bodyRows.map((r) => rowHtml(r, 'td')).join('')}</tbody>` : '';
+    return (
+      `<table data-inkmark="table" data-inkmark-header="${slice.hasHeader ? '1' : '0'}" ` +
+      `style="border-collapse:collapse;border-spacing:0;font-size:14px;line-height:1.6;color:#1f2328;background:#ffffff;">` +
+      `${head}${body}</table>`
+    );
+  }
+
   const api = {
     displayWidth,
     parseTable,
@@ -132,6 +194,10 @@
     createTable,
     cellSource,
     sameCellText,
+    sliceSelection,
+    formatSelectionMarkdown,
+    pasteGrid,
+    buildTableHtml,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TableUtils = api;

@@ -1,11 +1,13 @@
 // 表格操作界面（FR-201..207、FR-216）：工具条、尺寸选择器、右键菜单、快捷键、行列拖动。
 // 每次操作只替换这张表格的文字，一步撤销；其他内容不重新渲染。
-/* global CM, ContextMenu, TableUtils, CellFormat */
+/* global CM, ContextMenu, TableUtils, CellFormat, PasteTable, Render */
 'use strict';
 
 (function (root) {
   const T = TableUtils;
   const { isolateHistory } = CM;
+  let statusHandler = null;
+  let selectedWrap = null;
 
   const tableOf = (wrap) => wrap.firstChild;
 
@@ -226,7 +228,7 @@
       });
     };
 
-    return [
+    const items = [
       {
         label: '文本格式',
         disabled: readOnly,
@@ -306,6 +308,67 @@
       '-',
       { label: '删除表格', disabled: readOnly, action: edit(() => null) },
     ];
+    // specs/028 FR-2801、FR-2802：右键菜单提供复制表格（有连续行/列选区时额外提供复制所选范围）
+    const copyEntries = [{ label: '复制表格', action: () => copyTable(wrap, { axis: 'all' }) }];
+    if (wrap.selection && wrap.selection.axis !== 'all') {
+      copyEntries.unshift({
+        label: selectionLabel(wrap.selection),
+        shortcut: 'Mod+C',
+        action: () => copyTable(wrap, wrap.selection),
+      });
+    }
+    items.splice(items.length - 1, 0, ...copyEntries);
+    return items;
+  }
+
+  function selectionLabel(sel) {
+    if (!sel || sel.axis === 'all') return '复制表格';
+    const n = Math.abs(sel.to - sel.from) + 1;
+    return sel.axis === 'row' ? `复制所选 ${n} 行` : `复制所选 ${n} 列`;
+  }
+
+  /** 多格式复制表格或连续行列（specs/028 FR-2803）：HTML（浅色内联样式）+ GFM Markdown */
+  async function copyTable(wrap, sel = { axis: 'all' }) {
+    const slice = T.sliceSelection(modelOf(wrap), sel);
+    const md = T.formatSelectionMarkdown(slice);
+    const html = T.buildTableHtml(slice, root.Render ? (s) => Render.renderInline(s) : null);
+    try {
+      if (root.inkmark?.writeRichClipboard) await root.inkmark.writeRichClipboard(html, md);
+      else if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(md);
+      const count = sel.axis === 'all' ? 0 : Math.abs(sel.to - sel.from) + 1;
+      const msg = sel.axis === 'row' ? `已复制 ${count} 行` : sel.axis === 'col' ? `已复制 ${count} 列` : '已复制表格';
+      statusHandler?.(msg);
+    } catch {
+      statusHandler?.('无法写入剪贴板');
+    }
+  }
+
+  function paintSelection(wrap) {
+    const table = tableOf(wrap);
+    const sel = wrap.selection;
+    [...table.rows].forEach((tr, r) => {
+      [...tr.cells].forEach((td, c) => {
+        let on = false;
+        if (sel?.axis === 'all') on = true;
+        else if (sel?.axis === 'row') on = r >= Math.min(sel.from, sel.to) && r <= Math.max(sel.from, sel.to);
+        else if (sel?.axis === 'col') on = c >= Math.min(sel.from, sel.to) && c <= Math.max(sel.from, sel.to);
+        td.classList.toggle('im-cell-sel', on);
+      });
+    });
+  }
+
+  function setSelection(wrap, sel) {
+    if (selectedWrap && selectedWrap !== wrap) clearSelection(selectedWrap);
+    wrap.selection = sel;
+    selectedWrap = sel ? wrap : null;
+    paintSelection(wrap);
+  }
+
+  function clearSelection(wrap) {
+    if (!wrap?.selection) return;
+    wrap.selection = null;
+    if (selectedWrap === wrap) selectedWrap = null;
+    paintSelection(wrap);
   }
 
   const ALIGNS = [
@@ -351,6 +414,7 @@
       b.dataset.align = align;
       return b;
     });
+    button('⧉', '复制表格', () => copyTable(wrap, { axis: 'all' }));
     button('🗑', '删除表格', () => applyEdit(wrap, () => null));
     button('⋯', '更多', (b) => ContextMenu.show(...below(b), menuItems(wrap)));
     return bar;
@@ -446,6 +510,63 @@
     };
     drag(rowHandle, 'row');
     drag(colHandle, 'col');
+
+    // 连续行/列选择轨道与整表全选角标（specs/028 FR-2802）：与 :: 拖拽重排手柄分离，零误触
+    const rowRail = document.createElement('div');
+    rowRail.className = 'im-sel-rail im-sel-rail-row';
+    rowRail.title = '单击或按住拖动连续选择行';
+    const colRail = document.createElement('div');
+    colRail.className = 'im-sel-rail im-sel-rail-col';
+    colRail.title = '单击或按住拖动连续选择列';
+    const corner = document.createElement('button');
+    corner.type = 'button';
+    corner.className = 'im-sel-all';
+    corner.title = '选中整个表格';
+    corner.setAttribute('aria-label', '选中整个表格');
+    corner.addEventListener('mousedown', (e) => e.preventDefault());
+    corner.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setSelection(wrap, { axis: 'all' });
+    });
+    wrap.append(rowRail, colRail, corner);
+
+    const hitIndex = (axis, clientPos) => {
+      const list = axis === 'row' ? [...table.rows] : [...table.rows[0].cells];
+      let idx = list.length - 1;
+      for (let i = 0; i < list.length; i++) {
+        const rect = list[i].getBoundingClientRect();
+        if (clientPos <= (axis === 'row' ? rect.bottom : rect.right)) {
+          idx = i;
+          break;
+        }
+      }
+      return Math.max(0, idx);
+    };
+
+    const bindRail = (rail, axis) => {
+      rail.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        rail.setPointerCapture(e.pointerId);
+        const start = hitIndex(axis, axis === 'row' ? e.clientY : e.clientX);
+        setSelection(wrap, { axis, from: start, to: start });
+        const onMove = (ev) => {
+          const cur = hitIndex(axis, axis === 'row' ? ev.clientY : ev.clientX);
+          if (wrap.selection && wrap.selection.to !== cur) {
+            setSelection(wrap, { axis, from: start, to: cur });
+          }
+        };
+        const onUp = () => {
+          rail.removeEventListener('pointermove', onMove);
+          rail.removeEventListener('pointerup', onUp);
+        };
+        rail.addEventListener('pointermove', onMove);
+        rail.addEventListener('pointerup', onUp);
+      });
+    };
+    bindRail(rowRail, 'row');
+    bindRail(colRail, 'col');
   }
 
   // ---------------------------------------------------------------- 接入表格小部件
@@ -476,10 +597,59 @@
       const snapshot = getCellSelection(td);
       ContextMenu.show(e.clientX, e.clientY, menuItems(wrap, snapshot));
     });
+    let nextPlainPaste = false;
+    table.addEventListener('mousedown', () => clearSelection(wrap));
+    table.addEventListener('input', () => clearSelection(wrap));
     table.addEventListener('keydown', (e) => {
+      const mod = root.PlatformKeys?.currentOs() === 'macos' ? e.metaKey : e.ctrlKey;
+      if (mod && e.shiftKey && e.key.toLowerCase() === 'v') {
+        nextPlainPaste = true;
+      }
       if (e.key !== 'Tab' || e.ctrlKey || e.altKey) return;
       e.preventDefault();
       move(wrap, e.shiftKey ? -1 : 1);
+    });
+    // 单元格内多格网格粘贴（specs/028 FR-2804）：超出自动扩充行列，一步撤销；单格与纯文本粘贴保持原行为
+    table.addEventListener('paste', (e) => {
+      const plainOnly = nextPlainPaste;
+      nextPlainPaste = false;
+      if (plainOnly || table.view.state.readOnly || !root.PasteTable?.parseGrid) return;
+      const td = e.target.closest('td,th');
+      if (!td) return;
+      const html = e.clipboardData?.getData('text/html') || '';
+      const text = e.clipboardData?.getData('text/plain') || '';
+      const parsed = PasteTable.parseGrid(html, text, { tableUtils: T });
+      if (parsed.kind === 'too-large') {
+        statusHandler?.('表格过大，已按纯文本粘贴');
+        return;
+      }
+      if (parsed.kind !== 'grid') return;
+      e.preventDefault();
+      e.stopPropagation();
+      const r = Number(td.dataset.r);
+      const c = Number(td.dataset.c);
+      applyEdit(wrap, (m) => T.pasteGrid(m, r, c, parsed.rows), { r, c });
+    });
+  }
+
+  // 全局监听连续行/列/整表选区的 Ctrl+C / Esc 与外部点击清除（specs/028 US2）
+  if (typeof document !== 'undefined') {
+    document.addEventListener('keydown', (e) => {
+      if (!selectedWrap) return;
+      if (e.key === 'Escape') {
+        clearSelection(selectedWrap);
+        return;
+      }
+      const mod = root.PlatformKeys?.currentOs() === 'macos' ? e.metaKey : e.ctrlKey;
+      if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'c') {
+        e.preventDefault();
+        copyTable(selectedWrap, selectedWrap.selection);
+      }
+    });
+    document.addEventListener('pointerdown', (e) => {
+      if (selectedWrap && !selectedWrap.contains(e.target) && !e.target.closest?.('.im-menu')) {
+        clearSelection(selectedWrap);
+      }
     });
   }
 
@@ -535,5 +705,16 @@
     if (wrap) formatCell(wrap, kind);
   }
 
-  root.TableUi = { attach, restoreFocus, command, format, isActive: () => !!activeWrap(), openPicker, focusTableAt };
+  root.TableUi = {
+    attach,
+    restoreFocus,
+    command,
+    format,
+    isActive: () => !!activeWrap(),
+    openPicker,
+    focusTableAt,
+    setStatus: (fn) => (statusHandler = fn),
+    copyTable,
+    setSelection,
+  };
 })(this);

@@ -123,3 +123,56 @@ test('sameCellText: 只差首尾空白视为相同（编辑单元格时光标不
   assert.equal(sameCellText('', 'abc'), false);
   assert.equal(cellSource('a|b\\|c\r\nd'), 'a\\|b\\|c d');
 });
+
+test('sliceSelection: 整表、连续行、连续列切片（specs/028 FR-2801/2802）', () => {
+  const m = T.parseTable('| A | B | C |\n| :--- | :---: | ---: |\n| 1 | 2 | 3 |\n| 4 | 5 | 6 |\n| 7 | 8 | 9 |');
+  const all = T.sliceSelection(m, { axis: 'all' });
+  assert.equal(all.hasHeader, true);
+  assert.equal(all.rows.length, 4);
+
+  const rows = T.sliceSelection(m, { axis: 'row', from: 3, to: 1 });
+  assert.equal(rows.hasHeader, false);
+  assert.deepEqual(rows.rows, [
+    ['1', '2', '3'],
+    ['4', '5', '6'],
+    ['7', '8', '9'],
+  ]);
+  assert.deepEqual(rows.align, ['left', 'center', 'right']);
+
+  const cols = T.sliceSelection(m, { axis: 'col', from: 1, to: 2 });
+  assert.equal(cols.hasHeader, true);
+  assert.deepEqual(cols.align, ['center', 'right']);
+  assert.deepEqual(cols.rows, [
+    ['B', 'C'],
+    ['2', '3'],
+    ['5', '6'],
+    ['8', '9'],
+  ]);
+});
+
+test('pasteGrid: 单元格内多格网格粘贴并自动扩充行列（specs/028 FR-2804）', () => {
+  const m = T.parseTable('| H1 | H2 | H3 |\n| --- | --- | --- |\n| a | b | c |\n| d | e | f |');
+  const next = T.pasteGrid(m, 1, 1, [
+    ['x1', 'x2', 'x3'],
+    ['y1', 'y2', 'y3'],
+    ['z1', 'z2', 'z3'],
+  ]);
+  assert.equal(next.rows.length, 4);
+  assert.equal(next.align.length, 4);
+  assert.deepEqual(next.rows[0], ['H1', 'H2', 'H3', '']);
+  assert.deepEqual(next.rows[1], ['a', 'x1', 'x2', 'x3']);
+  assert.deepEqual(next.rows[2], ['d', 'y1', 'y2', 'y3']);
+  assert.deepEqual(next.rows[3], ['', 'z1', 'z2', 'z3']);
+});
+
+test('buildTableHtml: 输出浅色内联样式 HTML 与 data-inkmark 标记（specs/028 FR-2803）', () => {
+  const m = T.parseTable('| H1 | H2 |\n| :--- | ---: |\n| a | b |');
+  const html = T.buildTableHtml(T.sliceSelection(m, { axis: 'all' }));
+  assert.match(html, /data-inkmark="table"/);
+  assert.match(html, /data-inkmark-header="1"/);
+  assert.match(html, /<thead>/);
+  assert.match(html, /text-align:right/);
+  const noHead = T.buildTableHtml(T.sliceSelection(m, { axis: 'row', from: 1, to: 1 }));
+  assert.match(noHead, /data-inkmark-header="0"/);
+  assert.doesNotMatch(noHead, /<thead>/);
+});

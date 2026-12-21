@@ -243,6 +243,48 @@
     return convertGrid(extracted.rows, { merged: extracted.merged, tableUtils: opts.tableUtils || root.TableUtils });
   }
 
+  /** 解析 TSV（制表符分隔）多格纯文本 */
+  function parseTsv(text) {
+    if (!text || !text.includes('\t')) return null;
+    const lines = text.replace(/\r\n/g, '\n').replace(/\n+$/, '').split('\n');
+    const rows = lines.map((line) => line.split('\t').map((c) => formatCellText(c)));
+    return rows.length ? rows : null;
+  }
+
+  /**
+   * 解析剪贴板中的多格表格数据（specs/028 FR-2803、FR-2804）：
+   * 优先识别 Inkmark 自身复制的表格（data-inkmark="table"），其次 HTML <table>，最后 TSV。
+   * 返回：{ kind: 'none' | 'single' | 'too-large' | 'grid', rows?, fromInkmark?, hasHeader?, rawMd? }
+   */
+  function parseGrid(html, text, opts = {}) {
+    const tableUtils = opts.tableUtils || root.TableUtils;
+    if (html && /data-inkmark=["']table["']/i.test(html) && text && tableUtils) {
+      const rawMd = text.replace(/\r\n/g, '\n').trim();
+      const parsed = tableUtils.parseTable(rawMd);
+      const rows = parsed.rows;
+      const colCount = rows[0]?.length || 0;
+      if (rows.length > MAX_ROWS || colCount > MAX_COLS) return { kind: 'too-large', rows: rows.length, cols: colCount };
+      if (rows.length === 1 && colCount === 1) return { kind: 'single' };
+      const hasHeader = !/data-inkmark-header=["']0["']/i.test(html);
+      return { kind: 'grid', rows, fromInkmark: true, hasHeader, rawMd };
+    }
+    let rawRows = null;
+    if (html && /<table\b/i.test(html)) {
+      const parseHtml = opts.parseHtml || ((h) => new DOMParser().parseFromString(h, 'text/html'));
+      const extracted = extractTableFromDoc(parseHtml(html));
+      if (extracted) rawRows = extracted.rows;
+    } else if (text && text.includes('\t')) {
+      rawRows = parseTsv(text);
+    }
+    if (!rawRows) return { kind: 'none' };
+    const rows = trimGrid(rawRows);
+    if (!rows.length) return { kind: 'none' };
+    const colCount = rows[0].length;
+    if (rows.length === 1 && colCount === 1) return { kind: 'single' };
+    if (rows.length > MAX_ROWS || colCount > MAX_COLS) return { kind: 'too-large', rows: rows.length, cols: colCount };
+    return { kind: 'grid', rows, fromInkmark: false, hasHeader: true };
+  }
+
   const api = {
     MAX_ROWS,
     MAX_COLS,
@@ -253,6 +295,8 @@
     gridFromTable,
     convertGrid,
     fromHtml,
+    parseTsv,
+    parseGrid,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PasteTable = api;

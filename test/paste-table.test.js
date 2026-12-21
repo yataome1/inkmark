@@ -124,3 +124,27 @@ test('brInlineRule 在 html:false 下仅放行 <br>，阻止其他 HTML 且不�
   assert.equal(md.renderInline('<script>alert(1)</script>'), '&lt;script&gt;alert(1)&lt;/script&gt;');
   assert.equal(md.renderInline('<br onclick="x">'), '&lt;br onclick=&quot;x&quot;&gt;');
 });
+
+test('parseGrid: 识别 Inkmark 表格、TSV 多格与单格过滤（specs/028 FR-2803/2804）', () => {
+  const md = '| A | B |\n| --- | --- |\n| 1 | 2 |';
+  const html = '<table data-inkmark="table" data-inkmark-header="1"><thead><tr><th>A</th><th>B</th></tr></thead></table>';
+  const r1 = PasteTable.parseGrid(html, md, { tableUtils: TableUtils });
+  assert.equal(r1.kind, 'grid');
+  assert.equal(r1.fromInkmark, true);
+  assert.equal(r1.hasHeader, true);
+  assert.deepEqual(r1.rows, [
+    ['A', 'B'],
+    ['1', '2'],
+  ]);
+
+  const r2 = PasteTable.parseGrid('', 'a\tb\nc\td');
+  assert.equal(r2.kind, 'grid');
+  assert.equal(r2.fromInkmark, false);
+  assert.deepEqual(r2.rows, [
+    ['a', 'b'],
+    ['c', 'd'],
+  ]);
+
+  assert.equal(PasteTable.parseGrid('', 'hello').kind, 'none');
+  assert.equal(PasteTable.parseGrid('', 'only\t').kind, 'single');
+});
