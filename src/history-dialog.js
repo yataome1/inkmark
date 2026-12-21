@@ -184,6 +184,7 @@
 
       /** 读取完成前禁用“恢复此版本”“复制全文”，避免作用于之前选中的版本；读取失败时回到之前的选择 */
       async function select(version, item) {
+        if (selected && selected.version.id === version.id) return;
         const previous = selected;
         const mine = ++token;
         highlight(item);

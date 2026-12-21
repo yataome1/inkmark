@@ -527,7 +527,7 @@ function cycleTab(step) {
 
 /** n 为 1..8 时跳到第 n 个，9 时跳到最后一个（US3-3） */
 function gotoTab(n) {
-  const tab = n === 9 ? tabs.list.at(-1) : tabs.list[n - 1];
+  const tab = n === 9 ? tabs.list[tabs.list.length - 1] : tabs.list[n - 1];
   if (tab && !busy) showTab(tab);
 }
 
@@ -843,7 +843,10 @@ async function diffRecovered() {
 /** 恢复提示条“丢弃恢复内容”：被丢弃的内容记入版本历史，载入磁盘内容（US1-4） */
 async function discardRecovered() {
   const tab = tabs.current;
-  if (!tab?.path || !(await api.confirmDiscardRecovered(basename(tab.path)))) return;
+  if (!tab?.path) return;
+  const raw = DocFormat.join(editor.docText(tab.doc), tab.format);
+  const tooLarge = FindUtils.utf8Length(raw) > 10 * 1024 * 1024;
+  if (!(await api.confirmDiscardRecovered(basename(tab.path), tooLarge))) return;
   let doc;
   try {
     doc = await api.readFile(tab.path);
@@ -1258,10 +1261,55 @@ function updateFavoriteMenu() {
 
 $('#folder-name .star').addEventListener('click', () => favorites.toggle($('#folder-name').dataset.path, true));
 
+let treeRevealToken = 0;
+
+/** 切换标签时同步左侧文件树高亮：工作区内自动展开父目录并滚入视口，文件树失焦时不残留无关的灰底选中态 */
 function highlightTreeCurrent() {
   favorites.markCurrent();
   updateFavoriteMenu();
-  document.querySelectorAll('#tree .row').forEach((r) => r.classList.toggle('current', r.dataset.path === state.path));
+  const key = state.path ? TabUtils.pathKey(state.path) : null;
+  const treeFocused = $('#tree')?.contains(document.activeElement);
+  let matched = null;
+  document.querySelectorAll('#tree .row[data-path]').forEach((r) => {
+    const isCurrent = !!key && TabUtils.pathKey(r.dataset.path) === key;
+    r.classList.toggle('current', isCurrent);
+    if (isCurrent) matched = r;
+    else if (!treeFocused) r.classList.remove('selected');
+  });
+  if (matched) {
+    matched.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  // 文件在当前工作区内但父文件夹尚未展开：逐层展开后高亮并滚入视口
+  if (
+    state.path &&
+    treeRoot &&
+    FileTreeOps.under(state.path, treeRoot, OS) &&
+    TabUtils.pathKey(state.path) !== TabUtils.pathKey(treeRoot)
+  ) {
+    const rel = FileTreeOps.relative(state.path, treeRoot, OS);
+    const parts = rel.split('/').filter(Boolean);
+    if (parts.length <= 1) return;
+    const mine = ++treeRevealToken;
+    const sep = OS === 'windows' ? '\\' : '/';
+    const base = treeRoot.replace(/[\\/]+$/, '');
+    (async () => {
+      let cur = base;
+      for (let i = 0; i < parts.length - 1; i++) {
+        cur += sep + parts[i];
+        const dirRow = treeRow(cur);
+        if (!dirRow || mine !== treeRevealToken) return;
+        if (!dirRow.classList.contains('open')) await toggleDir(dirRow, true, false);
+      }
+      if (mine !== treeRevealToken) return;
+      syncWatchDirs();
+      const target = treeRow(state.path);
+      if (target) {
+        target.classList.add('current');
+        target.scrollIntoView({ block: 'nearest' });
+      }
+    })();
+  }
 }
 
 // ---------------------------------------------------------------- 查找替换（FR-013、specs/025）

@@ -119,8 +119,11 @@
       return r === '覆盖' || r === 'Ok';
     },
     /** 恢复提示条“丢弃恢复内容”（specs/022 US1-4） */
-    async confirmDiscardRecovered(name) {
-      const r = await T.dialog.message(`将载入磁盘上的“${name}”。被丢弃的内容会保存在该文件的版本历史中。`, {
+    async confirmDiscardRecovered(name, tooLarge = false) {
+      const msg = tooLarge
+        ? `将载入磁盘上的“${name}”。文件超过 10MB，不会保存到版本历史中，丢弃后无法找回。`
+        : `将载入磁盘上的“${name}”。被丢弃的内容会保存在该文件的版本历史中。`;
+      const r = await T.dialog.message(msg, {
         title: '是否丢弃恢复的内容？',
         kind: 'warning',
         buttons: { ok: '丢弃', cancel: '取消' },

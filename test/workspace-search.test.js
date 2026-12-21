@@ -128,7 +128,7 @@ function searchPane(api) {
 
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
-test('搜索页：done 先于搜索 id 到达时，之后按 Esc 不会把结果摘要改成“已取消”', async () => {
+test('搜索页：done 先于搜索 id 到达时，不会把结果摘要改成“已取消”，非搜索中按 Esc 清空输入与结果', async () => {
   const cancelled = [];
   const api = {
     async workspaceSearch(_q, _skip, onEvent) {
@@ -145,9 +145,31 @@ test('搜索页：done 先于搜索 id 到达时，之后按 Esc 不会把结果
   await settle();
   await settle();
   assert.equal(status(), '1 个文件中有 1 处结果');
-  key('Escape');
   assert.equal(ui.cancel(), false);
   assert.equal(status(), '1 个文件中有 1 处结果');
+  key('Escape');
+  assert.equal(parts['search-input'].value, '');
+  assert.equal(status(), '');
+});
+
+test('搜索页：删空输入框时同步清空旧结果与状态', async () => {
+  const api = {
+    async workspaceSearch(_q, _skip, onEvent) {
+      onEvent({ kind: 'file', path: '/w/a.md', content: 'foo' });
+      onEvent({ kind: 'done', scanned: 1, truncated: false });
+      return 1;
+    },
+    workspaceSearchCancel: async () => {},
+  };
+  const { parts, key, status } = searchPane(api);
+  parts['search-input'].value = 'foo';
+  key('Enter');
+  await settle();
+  assert.equal(status(), '1 个文件中有 1 处结果');
+  parts['search-input'].value = '';
+  parts['search-input'].listeners.input();
+  assert.equal(status(), '');
+  assert.equal(parts['search-results'].children.length, 0);
 });
 
 test('搜索页：id 返回前按 Esc 也能取消，迟到的 id 随即通知 Rust 停止', async () => {

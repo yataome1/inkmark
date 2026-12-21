@@ -120,16 +120,27 @@
         compensate(anchor) {
           if (!this.enabled) return;
           this.view.requestMeasure({
-            read: () => {
+            read: (view) => {
               const at = this.locate(anchor);
-              return at ? delta(at.before, at.after) : 0;
-            },
-            write: (d, view) => {
-              if (d) view.scrollDOM.scrollTop += d;
-              const head = view.coordsAtPos(view.state.selection.main.head, -1);
+              const d = at ? delta(at.before, at.after) : 0;
+              const headPos = view.state.selection.main.head;
               const box = view.scrollDOM.getBoundingClientRect();
-              if (head && head.top < box.top) view.scrollDOM.scrollTop -= box.top - head.top + 8;
-              else if (head && head.bottom > box.bottom) view.scrollDOM.scrollTop += head.bottom - box.bottom + 8;
+              let head = view.coordsAtPos(headPos, -1);
+              if (!head) {
+                // 光标落到已渲染视口外时用 lineBlockAt 兜底，保证窗口跟随光标滚动
+                const block = view.lineBlockAt(headPos);
+                const docTop = view.documentTop;
+                head = { top: docTop + block.top, bottom: docTop + block.bottom };
+              }
+              const top = head.top - d;
+              const bottom = head.bottom - d;
+              let extra = 0;
+              if (top < box.top) extra = -(box.top - top + 8);
+              else if (bottom > box.bottom) extra = bottom - box.bottom + 8;
+              return d + extra;
+            },
+            write: (scrollDelta, view) => {
+              if (scrollDelta) view.scrollDOM.scrollTop += scrollDelta;
             },
           });
         }

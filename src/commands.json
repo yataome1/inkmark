@@ -136,8 +136,8 @@
     { "id": "source-mode", "label": "源代码模式", "menu": "视图", "keys": ["Mod+/"], "list": { "group": "视图" } },
     { "id": "toggle-sidebar", "label": "显示/隐藏侧边栏", "menu": "视图", "keys": ["Mod+Shift+L"], "list": { "group": "视图" } },
     {
-      "id": "sidebar-outline",
-      "label": "大纲",
+      "id": "sidebar-files",
+      "label": "文件树",
       "menu": "视图",
       "keys": ["Mod+Shift+1"],
       "mac": ["Ctrl+Mod+1"],
@@ -152,8 +152,8 @@
       "list": { "group": "视图" }
     },
     {
-      "id": "sidebar-files",
-      "label": "文件树",
+      "id": "sidebar-outline",
+      "label": "大纲",
       "menu": "视图",
       "keys": ["Mod+Shift+3"],
       "mac": ["Ctrl+Mod+3"],

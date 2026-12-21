@@ -95,3 +95,14 @@
   - Rust 端显示的“打开文件夹”对话框（依附主窗口、取消、选择后写入设置），以及重启后从设置恢复工作区。
 - 正在改名的文件被外部删除的时序没有构造，只做了代码检查。
 - 浏览器验证中出现过一次 `anchor.js` 的 CodeMirror 报错“Reading the editor layout isn't allowed during an update”。它来自已有的锚定代码（本分支未修改），之后无法复现，已记录为后续排查项。
+
+## 1.0.0-beta.2 / beta.3 真机验收与修复收尾（2026-12-21）
+
+- **全量真机验收（Windows / macOS，beta.2 + beta.3）**：快速打开、命令面板、文件夹搜索（`Ctrl+Shift+4`、50MB 工作区真实 IPC ≤ 3 秒、“按 Enter 开始搜索”提示、微软拼音关闭简繁切换后 `Ctrl+Shift+F`）、打开文件夹与重启恢复、外部增删改名 1 秒内刷新、新建/改名/拖动/回收站（普通、长路径 >260 字符、网络盘）、只改大小写、跨盘移动提示、右键菜单、发布版 `Ctrl+P` 不触发打印均已真机验证通过 ✅。
+- **Windows 11 release 底层基准**：5000 文件/50MB 遍历 `13.0ms`；搜索 `needle` `352.4ms`、`lorem` `383.8ms`、正则 `268.2ms`；318 字符长路径 `sys::trash` / `sys::rename_new` 与 `C: → E:` 跨盘 `CrossesDevices` 实测通过 ✅。
+- **beta.3 复测新发现并已在 `fix/beta3-acceptance-issues` 修复**：
+  - `#1` 点击表格内搜索结果光标落到表格下方未选中 → `LivePreview.revealInTable` 挂载后聚焦目标单元格并选中命中文字；
+  - `#3` 搜索框增加 `×` 清空按钮、`Esc` 两段清空、删空输入框自动清空旧结果（同步更新 spec US2-2 与 `workspace-search.test.js`）；
+  - `#4` 根除 `anchor.js` `write` 阶段调用 `coordsAtPos` 导致的 `"Reading the editor layout isn't allowed during an update"` 报错与按住方向键不滚动缺陷；
+  - `#6` 切换标签时自动展开工作区内父目录并滚入视口，文件树失焦时不残留无关灰底 `.selected`；
+  - `#13` 侧边栏 `Ctrl+Shift+1/2/3/4` 按界面从左到右对齐为「文件树 / 收藏 / 大纲 / 搜索」。

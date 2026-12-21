@@ -158,6 +158,7 @@
   function create(o) {
     const $ = (sel) => o.pane.querySelector(sel);
     const input = $('.search-input');
+    const clearBtn = $('.search-clear');
     const error = $('.search-error');
     const status = $('.search-status');
     const results = $('.search-results');
@@ -183,18 +184,53 @@
       if (e.key === 'Enter' && !e.isComposing) {
         e.preventDefault();
         start();
-      } else if (e.key === 'Escape' && active) {
-        e.preventDefault();
-        cancel('已取消');
+      } else if (e.key === 'Escape') {
+        if (active) {
+          e.preventDefault();
+          cancel('已取消');
+        } else if (input.value) {
+          e.preventDefault();
+          clearSearch(true);
+        }
       }
     });
     input.addEventListener('input', hint);
+    clearBtn?.addEventListener('click', () => clearSearch(true));
     $('.search-open-folder').addEventListener('click', () => o.openFolder());
 
-    /** 输入了文字但还没按 Enter 时提示（1.0.0 验收：搜索要按 Enter 才开始，用户未意识到） */
+    function syncClear() {
+      if (clearBtn) clearBtn.hidden = !input.value;
+    }
+
+    /** 一键清空关键词与结果（点 ×、非搜索中按 Esc） */
+    function clearSearch(focus = false) {
+      run++;
+      stopRust();
+      input.value = '';
+      searched = null;
+      results.replaceChildren();
+      error.hidden = true;
+      setStatus('');
+      syncClear();
+      if (focus) input.focus();
+    }
+
+    /** 输入了文字但还没按 Enter 时提示；删空输入框时同步清空旧结果与状态 */
     function hint() {
+      syncClear();
+      if (!input.value) {
+        if (active) {
+          run++;
+          stopRust();
+        }
+        searched = null;
+        results.replaceChildren();
+        error.hidden = true;
+        setStatus('');
+        return;
+      }
       if (active) return;
-      if (input.value && input.value !== searched) {
+      if (input.value !== searched) {
         status.replaceChildren('按 Enter 开始搜索');
         hinting = true;
       } else if (hinting) {
@@ -387,6 +423,7 @@
         searched = null;
         results.replaceChildren();
         error.hidden = true;
+        syncClear();
         const has = !!o.root();
         noFolder.hidden = has;
         body.hidden = !has;

@@ -168,6 +168,7 @@
       strip.replaceChildren(
         ...list.map((tab, i) => {
           const el = element(tab);
+          el.classList.remove('flash');
           el.querySelector('.tab-name').textContent = title(tab);
           el.querySelector('.tab-hint').textContent = hints[i];
           el.title = tab.path || title(tab);
@@ -237,6 +238,7 @@
         el.classList.remove('flash');
         void el.offsetWidth; // 重新触发动画
         el.classList.add('flash');
+        el.addEventListener('animationend', () => el.classList.remove('flash'), { once: true });
       },
     };
   }

@@ -68,3 +68,8 @@
 - Windows 全部场景（CF_HTML 读写、WebView2 栅格化、Word 临时文件图片、性能）：待真机验证（research R4）。
 - 真实按键 `⌘V`、`⇧⌘C` 与鼠标右键：本机自动化无法向 Inkmark 窗口发送按键，只用合成事件验证。
 - macOS 12 的栅格化与失败回退（审查 L2）；原生 `⌘V` 粘贴回 Inkmark 时 `data-inkmark` 是否保留（审查 L1）：待真机验证。
+
+## 1.0.0-beta.2 / beta.3 真机验收与修复收尾（2026-12-21）
+
+- **全量真机验收（Windows / macOS，beta.2 + beta.3）**：Chrome / Word / WPS / 飞书 / Google 文档粘贴转 Markdown、真实按键与右键入口、复制为富文本粘贴到微信公众号 / 飞书 / Gmail / Outlook / Word / WPS、NFR-2601（Windows Edge 146 实测 40 公式 + 3 Mermaid 耗时 `859.9ms` ≤ 2s，43 处全部 PNG 栅格化）、011/020/021 粘贴回归、`data-inkmark` 粘回无损还原、Windows CF_HTML / Word 临时图片 / 记事本 CRLF / WebView2 栅格化均已真机验证通过 ✅。
+- **macOS 12.0–12.2（审查 L2）**：无真机，已核查 `src/rich-copy.js` 确认使用 `data:` URL（非 `blob:`）且 `canvas.toDataURL` 外层包裹 `try/catch`，公式与 Mermaid 栅格化失败时均安全回退为源码（`codeFallback`），记录为可接受风险。

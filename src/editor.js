@@ -511,7 +511,9 @@
           return;
         }
         cancelPendingPastes();
-        const scrollTop = view.scrollDOM.scrollTop;
+        const before = view.coordsAtPos(view.state.selection.main.head);
+        const boxTop = view.scrollDOM.getBoundingClientRect().top;
+        const relY = before ? Math.max(16, Math.round(before.top - boxTop)) : null;
         const head = Math.min(view.state.selection.main.head, text.length);
         const withSel = nextState.update({ selection: EditorSelection.cursor(head) }).state;
         doc.state = withSel;
@@ -519,9 +521,11 @@
         doc.scroll = null;
         LivePreview.clearJump();
         view.setState(withSel);
-        view.scrollDOM.scrollTop = scrollTop;
+        // 大文档重建 EditorState 后行高会重新估算，按光标位置对齐滚动而非硬写旧像素 scrollTop
+        const effect = EditorView.scrollIntoView(head, relY !== null ? { y: 'start', yMargin: relY } : { y: 'center' });
+        view.dispatch({ effects: effect });
         requestAnimationFrame(() => {
-          if (doc === current) view.scrollDOM.scrollTop = scrollTop;
+          if (doc === current) view.dispatch({ effects: effect });
         });
       },
       isSource: () => current.source,
@@ -589,7 +593,9 @@
       revealRange(line, from, to) {
         const l = view.state.doc.line(Math.min(line + 1, view.state.doc.lines));
         const a = Math.min(l.from + from, l.to);
-        view.dispatch({ selection: EditorSelection.range(a, Math.min(l.from + to, l.to)) });
+        const b = Math.min(l.from + to, l.to);
+        if (!current.source && LivePreview.revealInTable(view, a, b)) return;
+        view.dispatch({ selection: EditorSelection.range(a, b) });
         LivePreview.jumpTo(view, a);
         view.focus();
       },

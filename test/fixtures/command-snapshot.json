@@ -183,13 +183,13 @@
         "line"
       ],
       "Shift+Mod+1": [
-        "sidebar-outline"
+        "sidebar-files"
       ],
       "Shift+Mod+2": [
         "sidebar-favorites"
       ],
       "Shift+Mod+3": [
-        "sidebar-files"
+        "sidebar-outline"
       ],
       "Shift+Mod+4": [
         "search-in-folder"
@@ -521,7 +521,7 @@
             "keys": "Ctrl+Shift+L"
           },
           {
-            "label": "大纲",
+            "label": "文件树",
             "keys": "Ctrl+Shift+1"
           },
           {
@@ -529,7 +529,7 @@
             "keys": "Ctrl+Shift+2"
           },
           {
-            "label": "文件树",
+            "label": "大纲",
             "keys": "Ctrl+Shift+3"
           },
           {
@@ -877,8 +877,8 @@
         "keys": "Ctrl+Shift+L"
       },
       {
-        "id": "sidebar-outline",
-        "label": "大纲",
+        "id": "sidebar-files",
+        "label": "文件树",
         "menu": "视图",
         "keys": "Ctrl+Shift+1"
       },
@@ -889,8 +889,8 @@
         "keys": "Ctrl+Shift+2"
       },
       {
-        "id": "sidebar-files",
-        "label": "文件树",
+        "id": "sidebar-outline",
+        "label": "大纲",
         "menu": "视图",
         "keys": "Ctrl+Shift+3"
       },
@@ -1310,13 +1310,13 @@
         9
       ],
       "Ctrl+Mod+1": [
-        "sidebar-outline"
+        "sidebar-files"
       ],
       "Ctrl+Mod+2": [
         "sidebar-favorites"
       ],
       "Ctrl+Mod+3": [
-        "sidebar-files"
+        "sidebar-outline"
       ],
       "Ctrl+Mod+4": [
         "search-in-folder"
@@ -1744,7 +1744,7 @@
             "keys": "⇧⌘L"
           },
           {
-            "label": "大纲",
+            "label": "文件树",
             "keys": "⌃⌘1"
           },
           {
@@ -1752,7 +1752,7 @@
             "keys": "⌃⌘2"
           },
           {
-            "label": "文件树",
+            "label": "大纲",
             "keys": "⌃⌘3"
           },
           {
@@ -2112,8 +2112,8 @@
         "keys": "⇧⌘L"
       },
       {
-        "id": "sidebar-outline",
-        "label": "大纲",
+        "id": "sidebar-files",
+        "label": "文件树",
         "menu": "视图",
         "keys": "⌃⌘1"
       },
@@ -2124,8 +2124,8 @@
         "keys": "⌃⌘2"
       },
       {
-        "id": "sidebar-files",
-        "label": "文件树",
+        "id": "sidebar-outline",
+        "label": "大纲",
         "menu": "视图",
         "keys": "⌃⌘3"
       },

@@ -30,9 +30,8 @@
   function jumpTo(view, pos) {
     const current = { pos, until: Date.now() + 3000 };
     jump = current;
-    const go = () => view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: 'start', yMargin: JUMP_MARGIN }) });
-    go();
-    // 第一次滚动时上方各行的高度多为估算值，滚到后实际排版会改变高度，目标随之偏离：之后几帧检查并校正
+    view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: 'start', yMargin: JUMP_MARGIN }) });
+    // 第一次滚动时上方各行或目录小部件的高度可能为估算值，滚到后排版会改变高度：之后几帧按实际位置微调
     let tries = 0;
     const check = () =>
       view.requestMeasure({
@@ -40,10 +39,12 @@
           // 目标行顶端相对滚动区顶端的距离（documentTop 已计入滚动位置）
           return v.documentTop + v.lineBlockAt(pos).top - v.scrollDOM.getBoundingClientRect().top;
         },
-        write(offset) {
+        write(offset, v) {
           if (jump !== current) return;
-          if (offset < 0 || offset > JUMP_MARGIN * 3) go();
-          if (++tries < 4) requestAnimationFrame(check);
+          if (offset < JUMP_MARGIN - 4 || offset > JUMP_MARGIN * 3) {
+            v.scrollDOM.scrollTop += offset - JUMP_MARGIN;
+          }
+          if (++tries < 8) requestAnimationFrame(check);
         },
       });
     requestAnimationFrame(check);
@@ -438,6 +439,9 @@
       // 不含位置：上方的编辑只移动标题位置，目录内容不变，不需要重绘
       return JSON.stringify(this.headings.map((h) => [h.level, h.text]));
     }
+    get estimatedHeight() {
+      return Math.max(32, this.headings.length * 28 + 16);
+    }
     toDOM(view) {
       const el = document.createElement('div');
       el.className = 'im-block im-toc';
@@ -550,14 +554,17 @@
     }
     showCell(td, cell) {
       if (document.activeElement === td) {
-        // 正在编辑：只差首尾空白时不动编辑框；确实不同（如撤销）时重设，光标尽量留在原位置
+        // 正在编辑：只差首尾空白时不动编辑框；确实不同（如撤销）时重设，光标放到变化片段末尾
         if (root.TableUtils.sameCellText(td.textContent, cell.text)) return;
-        const sel = getSelection();
-        let at = 0;
-        if (sel.rangeCount && sel.focusNode === td) at = sel.focusOffset ? td.textContent.length : 0;
-        else if (sel.rangeCount && td.contains(sel.focusNode)) at = sel.focusOffset;
-        td.textContent = cell.text;
-        if (td.firstChild) sel.collapse(td.firstChild, Math.min(at, cell.text.length));
+        const prev = td.textContent;
+        const next = cell.text;
+        let pre = 0;
+        while (pre < prev.length && pre < next.length && prev[pre] === next[pre]) pre++;
+        let suf = 0;
+        while (suf < prev.length - pre && suf < next.length - pre && prev[prev.length - 1 - suf] === next[next.length - 1 - suf]) suf++;
+        const at = next.length - suf;
+        td.textContent = next;
+        if (td.firstChild) getSelection().collapse(td.firstChild, Math.min(at, next.length));
       } else {
         paintCell(td, cell);
       }
@@ -604,13 +611,35 @@
             : { from: cell.gapFrom, to: cell.gapTo, insert: ` ${text} ` };
         view.dispatch({ changes, userEvent: 'input.type' });
       };
+      const cellCaret = (td) => {
+        const sel = getSelection();
+        if (!sel || !sel.rangeCount) return 0;
+        if (sel.focusNode === td) return sel.focusOffset ? td.textContent.length : 0;
+        if (td.contains(sel.focusNode)) return sel.focusOffset;
+        return td.textContent.length;
+      };
+      dom.addEventListener('mousedown', (e) => {
+        const td = e.target.closest('td,th');
+        if (td) td._savedCaret = null;
+      });
       dom.addEventListener('focusin', (e) => {
         const td = e.target.closest('td,th');
-        if (td && cellOf(td)) td.textContent = cellOf(td).text;
+        const cell = td && cellOf(td);
+        if (!cell) return;
+        const saved = td._savedCaret;
+        td._savedCaret = null;
+        td.textContent = cell.text;
+        // 窗口失焦（如截图/切窗）后切回同一单元格时恢复原光标，不跳回最左侧
+        if (saved && saved.text === cell.text && td.firstChild) {
+          getSelection().collapse(td.firstChild, Math.min(saved.at, cell.text.length));
+        }
       });
       dom.addEventListener('focusout', (e) => {
         const td = e.target.closest('td,th');
-        if (td && cellOf(td)) paintCell(td, cellOf(td));
+        const cell = td && cellOf(td);
+        if (!cell) return;
+        td._savedCaret = { at: cellCaret(td), text: cell.text };
+        paintCell(td, cell);
       });
       dom.addEventListener('input', (e) => {
         if (!e.isComposing) commit(e.target.closest('td,th'));
@@ -633,8 +662,17 @@
         const mod = root.PlatformKeys?.currentOs() === 'macos' ? e.metaKey : e.ctrlKey;
         if (mod && (key === 'z' || key === 'y')) {
           e.preventDefault();
+          const savedTop = view.scrollDOM.scrollTop;
+          const activeTd = e.target.closest('td,th');
           if (key === 'z' && !e.shiftKey) undo(view);
           else redo(view);
+          // 单元格内撤销/重做不跳回文档旧选区（通常是顶部位置 0）
+          if (activeTd && dom.contains(activeTd) && document.activeElement === activeTd) {
+            view.scrollDOM.scrollTop = savedTop;
+            requestAnimationFrame(() => {
+              if (document.activeElement === activeTd) view.scrollDOM.scrollTop = savedTop;
+            });
+          }
         }
       });
       return wrap;
@@ -1471,12 +1509,71 @@
     return hidden;
   }
 
+  /** 若 [from, to] 落在即时渲染的表格单元格内，滚动并聚焦该单元格选中命中文字（specs/024 US2-4） */
+  let tableRevealToken = 0;
+  function revealInTable(view, from, to) {
+    const tree = ensureSyntaxTree(view.state, Math.min(view.state.doc.length, to + 1024), 500) || syntaxTree(view.state);
+    let tableNode = null;
+    for (let n = tree.resolveInner(from, 1); n; n = n.parent) {
+      if (n.name === 'Table') {
+        tableNode = n;
+        break;
+      }
+    }
+    if (!tableNode) return false;
+    const model = tableModel(view.state, tableNode);
+    let target = null;
+    for (let r = 0; r < model.rows.length && !target; r++) {
+      for (let c = 0; c < model.rows[r].length; c++) {
+        const cell = model.rows[r][c];
+        if (cell.from !== undefined && cell.from <= from && from <= cell.to) {
+          target = { r, c, start: from - cell.from, end: Math.max(from - cell.from, Math.min(to, cell.to) - cell.from) };
+          break;
+        }
+      }
+    }
+    jumpTo(view, from);
+    if (!target) return true;
+    const mine = ++tableRevealToken;
+    const docRef = view.state.doc;
+    let tries = 0;
+    const apply = () => {
+      if (mine !== tableRevealToken || view.state.doc !== docRef) return;
+      for (const dom of view.contentDOM.querySelectorAll('table.im-table')) {
+        const cell = dom.widget?.model?.rows?.[target.r]?.[target.c];
+        if (!cell || cell.from === undefined || from < cell.from || from > cell.to) continue;
+        const td = dom.rows[target.r]?.cells[target.c];
+        if (!td) continue;
+        td.scrollIntoView({ block: 'center', inline: 'nearest' });
+        if (!view.state.readOnly) {
+          td._savedCaret = null;
+          td.focus({ preventScroll: true });
+          const node = td.firstChild;
+          if (node) {
+            const len = node.textContent.length;
+            const range = document.createRange();
+            range.setStart(node, Math.min(target.start, len));
+            range.setEnd(node, Math.min(target.end, len));
+            const sel = getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+          }
+        }
+        return;
+      }
+      if (++tries < 12) requestAnimationFrame(apply);
+    };
+    requestAnimationFrame(apply);
+    return true;
+  }
+
   root.LivePreview = {
     syntax,
     extension,
     refresh,
     visibleText,
     jumpTo,
+    revealInTable,
     isHidden,
     clearJump: () => (jump = null),
     get verifyIncremental() {

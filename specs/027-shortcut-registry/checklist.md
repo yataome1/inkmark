@@ -35,3 +35,13 @@
 - 两个平台的真机交互（菜单显示与快捷键文字目视核对、逐个按快捷键、F1 快捷键列表、命令面板、文件树 F2 / Delete 与 macOS 的 ↩ / ⌘⌫、查找栏选项）：待真机验证。
 - 安装包体积变化与启动时间：待发布构建时实测。
 - 不在本次范围（plan“与 026 的关系”）：标签右键菜单与起始页（`app.js`）、标签按钮提示（`tabs.js`）、表格单元格右键菜单（`table.js`）中的快捷键仍为字面值。
+
+## 1.0.0-beta.2 / beta.3 真机验收与修复收尾（2026-12-21）
+
+- **全量真机验收（Windows / macOS，beta.2 + beta.3）**：US1-1 菜单逐项目视核对与逐键触发、US2-2 焦点行为与 macOS 网页拦截、F1 快捷键列表与命令面板完整、NFR-2703 启动时间无退化均已真机验证通过 ✅。
+- **NFR-2702 发布包体积实测（`v1.0.0-beta.3`，SHA-256 校验通过）**：
+  - Windows 安装版 `Inkmark-Setup-1.0.0-beta.3-x64.exe`：**3.81 MB**（3,807,871 字节 ≤ 10 MB）✅
+  - Windows 免安装版 `Inkmark-1.0.0-beta.3-x64-portable.exe`：**6.34 MB**（6,338,560 字节 ≤ 15 MB）✅
+  - macOS 通用版 `Inkmark-1.0.0-beta.3-universal.dmg`：**8.61 MB**（8,608,504 字节 ≤ 10 MB）✅
+- **macOS 12.0–12.2**：无真机，已核查 `fetch('commands.json')` 遵循标准 Fetch API（Safari 10.1+）且与 `getSettings` 并行加载，记录为可接受风险。
+- **侧边栏快捷键对齐（`#13`）**：`fix/beta3-acceptance-issues` 已将 `sidebar-files` / `sidebar-favorites` / `sidebar-outline` 与界面从左到右对齐为 `1/2/3`，双平台菜单快照与 `command-snapshot.json` 同步更新并通过 `npm test`（281/281）与 `cargo test`（68/68）。

@@ -119,7 +119,13 @@ pub fn record(root: &Path, path: &str, bytes: &[u8], source: &str, now_ms: u64) 
     let dir = dir_of(root, path)?;
     let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut index = load(&dir)?.unwrap_or_default();
-    if index.versions.last().is_some_and(|v| v.hash == hash) {
+    // 恢复版本前（before-restore）与该文件任一已有历史版本内容相同时跳过，避免交叉恢复重复刷屏（FR-2208）
+    let dup = if source == "before-restore" {
+        index.versions.iter().any(|v| v.hash == hash)
+    } else {
+        index.versions.last().is_some_and(|v| v.hash == hash)
+    };
+    if dup {
         return Ok(Outcome::Duplicate);
     }
     let id = format!("{now_ms}-{}", random_hex4());
@@ -422,5 +428,31 @@ mod tests {
         clear(&root, "/n/a.md").unwrap();
         assert!(list(&root, "/n/a.md").unwrap().is_empty());
         assert_eq!(list(&root, "/n/b.md").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn before_restore_deduplicates_against_any_existing_version() {
+        let root = tmpdir("before-restore-dedup");
+        let now = 1_700_000_000_000u64;
+        assert_eq!(record(&root, "/d/a.md", b"v1", "save", now).unwrap(), Outcome::Added);
+        assert_eq!(
+            record(&root, "/d/a.md", b"v2", "save", now + 1000).unwrap(),
+            Outcome::Added
+        );
+        // 交叉恢复已有版本 v1 / v2，不重复新增 before-restore
+        assert_eq!(
+            record(&root, "/d/a.md", b"v1", "before-restore", now + 2000).unwrap(),
+            Outcome::Duplicate
+        );
+        assert_eq!(
+            record(&root, "/d/a.md", b"v2", "before-restore", now + 3000).unwrap(),
+            Outcome::Duplicate
+        );
+        // 恢复前若有历史中从未存过的新编辑，正常记入
+        assert_eq!(
+            record(&root, "/d/a.md", b"unsaved-v3", "before-restore", now + 4000).unwrap(),
+            Outcome::Added
+        );
+        assert_eq!(list(&root, "/d/a.md").unwrap().len(), 3);
     }
 }
