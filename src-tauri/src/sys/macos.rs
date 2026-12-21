@@ -280,6 +280,17 @@ pub fn open_default_apps_settings() -> Result<(), String> {
     Ok(())
 }
 
+pub fn show_window_with_placement<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, maximized: bool) {
+    let _ = window.show();
+    if maximized {
+        let _ = window.maximize();
+    }
+}
+
+pub fn window_placement_flags<R: tauri::Runtime>(_window: &tauri::WebviewWindow<R>) -> Option<(bool, bool)> {
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -19,6 +19,134 @@ unsafe extern "system" {
     fn SetClipboardData(format: u32, memory: *mut c_void) -> *mut c_void;
     fn CloseClipboard() -> i32;
     fn RegisterClipboardFormatW(name: *const u16) -> u32;
+    fn GetWindowRect(hwnd: *mut c_void, rect: *mut Rect) -> i32;
+    fn GetWindowPlacement(hwnd: *mut c_void, placement: *mut WindowPlacement) -> i32;
+    fn SetWindowPlacement(hwnd: *mut c_void, placement: *const WindowPlacement) -> i32;
+    fn MonitorFromWindow(hwnd: *mut c_void, flags: u32) -> *mut c_void;
+    fn GetMonitorInfoW(monitor: *mut c_void, info: *mut MonitorInfo) -> i32;
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+struct Point {
+    x: i32,
+    y: i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+struct Rect {
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct WindowPlacement {
+    length: u32,
+    flags: u32,
+    show_cmd: u32,
+    min_position: Point,
+    max_position: Point,
+    normal_position: Rect,
+}
+
+impl Default for WindowPlacement {
+    fn default() -> Self {
+        Self {
+            length: std::mem::size_of::<Self>() as u32,
+            flags: 0,
+            show_cmd: 0,
+            min_position: Point::default(),
+            max_position: Point::default(),
+            normal_position: Rect::default(),
+        }
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct MonitorInfo {
+    size: u32,
+    monitor: Rect,
+    work: Rect,
+    flags: u32,
+}
+
+impl Default for MonitorInfo {
+    fn default() -> Self {
+        Self {
+            size: std::mem::size_of::<Self>() as u32,
+            monitor: Rect::default(),
+            work: Rect::default(),
+            flags: 0,
+        }
+    }
+}
+
+const WP_SHOW_NORMAL: u32 = 1;
+const WP_SHOW_MINIMIZED: u32 = 2;
+const WP_SHOW_MAXIMIZED: u32 = 3;
+const MONITOR_DEFAULTTONEAREST: u32 = 2;
+
+/// 启动时通过 Win32 SetWindowPlacement 一次性写入非最大化 rcNormalPosition 与显示状态（specs/030 US2-2）：
+/// 避免先 show() 再 maximize() 或菜单附着导致 Windows 丢失还原尺寸。
+fn apply_window_placement_hwnd(hwnd: *mut c_void, maximized: bool) -> bool {
+    let mut rect = Rect::default();
+    // SAFETY: hwnd 为有效窗口句柄，rect 有效
+    if unsafe { GetWindowRect(hwnd, &mut rect) } == 0 {
+        return false;
+    }
+    let (mut dx, mut dy) = (0i32, 0i32);
+    // SAFETY: hwnd 为有效窗口句柄
+    let mon = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
+    if !mon.is_null() {
+        let mut info = MonitorInfo::default();
+        // SAFETY: mon 为有效显示器句柄，info.size 已初始化
+        if unsafe { GetMonitorInfoW(mon, &mut info) } != 0 {
+            dx = info.work.left - info.monitor.left;
+            dy = info.work.top - info.monitor.top;
+        }
+    }
+    let mut wp = WindowPlacement::default();
+    // SAFETY: hwnd 有效，wp.length 已初始化
+    let _ = unsafe { GetWindowPlacement(hwnd, &mut wp) };
+    wp.length = std::mem::size_of::<WindowPlacement>() as u32;
+    wp.show_cmd = if maximized { WP_SHOW_MAXIMIZED } else { WP_SHOW_NORMAL };
+    wp.normal_position = Rect {
+        left: rect.left - dx,
+        top: rect.top - dy,
+        right: rect.right - dx,
+        bottom: rect.bottom - dy,
+    };
+    // SAFETY: hwnd 与 wp 均有效
+    unsafe { SetWindowPlacement(hwnd, &wp) != 0 }
+}
+
+/// 显示主窗口并按需最大化，同时在 Windows 内核中锁定还原尺寸（specs/030 US2-2）
+pub fn show_window_with_placement<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, maximized: bool) {
+    if let Ok(hwnd) = window.hwnd()
+        && apply_window_placement_hwnd(hwnd.0.cast(), maximized)
+    {
+        return;
+    }
+    let _ = window.show();
+    if maximized {
+        let _ = window.maximize();
+    }
+}
+
+/// 通过 GetWindowPlacement 查询窗口的真实显示态：(is_maximized, is_minimized)
+pub fn window_placement_flags<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) -> Option<(bool, bool)> {
+    let hwnd: *mut c_void = window.hwnd().ok()?.0.cast();
+    let mut wp = WindowPlacement::default();
+    // SAFETY: hwnd 有效，wp.length 已初始化
+    if unsafe { GetWindowPlacement(hwnd, &mut wp) } == 0 {
+        return None;
+    }
+    Some((wp.show_cmd == WP_SHOW_MAXIMIZED, wp.show_cmd == WP_SHOW_MINIMIZED))
 }
 
 #[link(name = "kernel32")]
@@ -602,5 +730,70 @@ mod tests {
         let unc = double_nul_path(Path::new(r"\\?\UNC\server\share\a.md"));
         assert_eq!(String::from_utf16(&unc).unwrap(), "\\\\server\\share\\a.md\0\0");
         assert!(trash(Path::new("relative.md")).is_err());
+    }
+
+    #[test]
+    fn set_window_placement_preserves_normal_rect_after_maximized_start_and_restore() {
+        #[link(name = "user32")]
+        unsafe extern "system" {
+            fn CreateWindowExW(
+                ex_style: u32,
+                class_name: *const u16,
+                window_name: *const u16,
+                style: u32,
+                x: i32,
+                y: i32,
+                w: i32,
+                h: i32,
+                parent: *mut c_void,
+                menu: *mut c_void,
+                instance: *mut c_void,
+                param: *mut c_void,
+            ) -> *mut c_void;
+            fn DestroyWindow(hwnd: *mut c_void) -> i32;
+            fn IsZoomed(hwnd: *mut c_void) -> i32;
+            fn ShowWindow(hwnd: *mut c_void, cmd: i32) -> i32;
+        }
+        const WS_OVERLAPPEDWINDOW: u32 = 0x00CF_0000;
+        const SW_RESTORE: i32 = 9;
+        let cls = wide_z("STATIC");
+        let title = wide_z("inkmark-placement-test");
+        // 创建隐藏的非最大化窗口（900×620 @ 180,120），模拟启动时 visible(false)
+        let hwnd = unsafe {
+            CreateWindowExW(
+                0,
+                cls.as_ptr(),
+                title.as_ptr(),
+                WS_OVERLAPPEDWINDOW,
+                180,
+                120,
+                900,
+                620,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
+        assert!(!hwnd.is_null(), "创建测试窗口失败");
+        assert!(apply_window_placement_hwnd(hwnd, true));
+        assert_ne!(unsafe { IsZoomed(hwnd) }, 0, "启动后应处于最大化状态");
+
+        // 模拟用户点击右上角“还原”按钮
+        unsafe { ShowWindow(hwnd, SW_RESTORE) };
+        assert_eq!(unsafe { IsZoomed(hwnd) }, 0, "还原后应退出最大化");
+        let mut restored = Rect::default();
+        assert_ne!(unsafe { GetWindowRect(hwnd, &mut restored) }, 0);
+        unsafe { DestroyWindow(hwnd) };
+        assert_eq!(
+            (
+                restored.left,
+                restored.top,
+                restored.right - restored.left,
+                restored.bottom - restored.top
+            ),
+            (180, 120, 900, 620),
+            "还原后必须精确回到最大化前的尺寸与位置"
+        );
     }
 }
