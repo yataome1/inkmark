@@ -333,7 +333,7 @@
     const md = T.formatSelectionMarkdown(slice);
     const html = T.buildTableHtml(slice, root.Render ? (s) => Render.renderInline(s) : null);
     try {
-      if (root.inkmark?.writeRichClipboard) await root.inkmark.writeRichClipboard(html, md);
+      if (root.inkmark?.clipboardWriteRich) await root.inkmark.clipboardWriteRich(html, md);
       else if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(md);
       const count = sel.axis === 'all' ? 0 : Math.abs(sel.to - sel.from) + 1;
       const msg = sel.axis === 'row' ? `已复制 ${count} 行` : sel.axis === 'col' ? `已复制 ${count} 列` : '已复制表格';
