@@ -2,7 +2,7 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [1.1.0] - 2026-12-21
 
 实现规格 [028-table-copy-paste](specs/028-table-copy-paste/spec.md)、[029-source-line-numbers](specs/029-source-line-numbers/spec.md)、[030-window-state](specs/030-window-state/spec.md)。
 
