@@ -9,10 +9,10 @@
 ## 验收场景
 | 场景 | 方式 | 结果 | 备注 |
 |---|---|---|---|
-| US1-1 即时渲染切到源代码模式显示 1 起始行号，折行续行不重复编号 | 代码 + Edge 146 实测 | ✅ | `previewFor(true)` 启用 `CM.lineNumbers()` |
+| US1-1 即时渲染切到源代码模式显示 1 起始行号、垂直居中与当前行柔和高亮 | 代码 + Edge 146 实测 | ✅ | `previewFor(true)` 启用 `lineNumbers()`、`highlightActiveLine()`、`highlightActiveLineGutter()`，gutter 采用 flex 垂直居中 |
 | US1-2 切回即时渲染模式行号隐藏、恢复居中排版 | 代码 + Edge 146 实测 | ✅ | `mode.reconfigure(previewFor(false))` 移除 `.cm-gutters` |
 | US1-3 >5MB 大文件（20MB / 454,026 行）显示行号且无性能退化 | Edge 146 基准 | ✅ | `openMs: 244.1ms`（基线 `251.2ms`），按键 p95 开头/末尾 `2.2 / 47.1ms`，零退化 |
-| US1-4 浅色/深色主题配色协调 | 代码检查 + 样式变量 | ✅ / ⏳ | 使用 `--bg`、`--muted`、`--border`、`--font-mono`，真机双主题目视复核 ⏳ |
+| US1-4 浅色/深色主题配色协调、行号居中与当前行柔和高亮 | 代码检查 + 待复验 | ✅ / ⏳ | beta.2 修复行号偏上并增加柔和当前行高亮，真机双主题目视复核 ⏳ |
 | US2-1 多标签独立显隐 | 代码检查 | ✅ | 绑定在每标签独立 `EditorState` 的 `mode` Compartment |
 | US2-2 缩放时行号等比缩放 | 代码检查 | ✅ | `font-size: 0.85em` 随 `.cm-scroller` 字号同步缩放 |
 

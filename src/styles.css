@@ -971,7 +971,7 @@ button:focus-visible {
 #editor .cm-line {
   padding: 0;
 }
-/* 仅源代码模式显示的行号槽（specs/029 FR-2903） */
+/* 仅源代码模式显示的行号槽与柔和当前行高亮（specs/029 FR-2903） */
 #editor .cm-gutters {
   background: var(--bg);
   color: var(--muted);
@@ -981,9 +981,25 @@ button:focus-visible {
   user-select: none;
 }
 #editor .cm-lineNumbers .cm-gutterElement {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
   min-width: 3em;
   padding: 0 10px 0 12px;
-  text-align: right;
+  line-height: 1.75;
+}
+#editor .cm-activeLine {
+  background: rgba(74, 125, 255, 0.05);
+}
+#editor .cm-activeLineGutter {
+  background: rgba(74, 125, 255, 0.05);
+  color: var(--fg);
+}
+@media (prefers-color-scheme: dark) {
+  #editor .cm-activeLine,
+  #editor .cm-activeLineGutter {
+    background: rgba(107, 149, 255, 0.08);
+  }
 }
 
 /* ---------- 即时渲染（FR-604） ---------- */
@@ -1264,68 +1280,28 @@ button:focus-visible {
 .im-handle:hover {
   color: var(--accent);
 }
-/* 表格连续行/列选择轨道与高亮（specs/028 FR-2802） */
+/* Obsidian 风格表格单元格连续框选高亮与柔和外框（specs/028 FR-2802） */
 .im-table td.im-cell-sel,
 .im-table th.im-cell-sel {
-  background: rgba(74, 125, 255, 0.14);
+  background: rgba(74, 125, 255, 0.12);
+}
+.im-table .im-sel-top {
+  border-top-color: var(--accent);
+}
+.im-table .im-sel-bottom {
+  border-bottom-color: var(--accent);
+}
+.im-table .im-sel-left {
+  border-left-color: var(--accent);
+}
+.im-table .im-sel-right {
+  border-right-color: var(--accent);
 }
 @media (prefers-color-scheme: dark) {
   .im-table td.im-cell-sel,
   .im-table th.im-cell-sel {
-    background: rgba(107, 149, 255, 0.22);
+    background: rgba(107, 149, 255, 0.18);
   }
-}
-.im-sel-rail {
-  position: absolute;
-  z-index: 3;
-  opacity: 0;
-  transition: opacity 0.12s ease;
-  user-select: none;
-  touch-action: none;
-}
-.im-table-wrap:hover .im-sel-rail,
-.im-table-wrap.active .im-sel-rail {
-  opacity: 1;
-}
-.im-sel-rail-row {
-  left: -8px;
-  top: 12px;
-  bottom: 12px;
-  width: 8px;
-  cursor: pointer;
-}
-.im-sel-rail-col {
-  top: 4px;
-  left: 0;
-  right: 0;
-  height: 8px;
-  cursor: pointer;
-}
-.im-sel-rail:hover {
-  background: rgba(74, 125, 255, 0.25);
-  border-radius: 2px;
-}
-.im-sel-all {
-  position: absolute;
-  top: 4px;
-  left: -8px;
-  z-index: 4;
-  width: 8px;
-  height: 8px;
-  padding: 0;
-  border: 0;
-  border-radius: 2px;
-  background: var(--border);
-  opacity: 0;
-  cursor: pointer;
-}
-.im-table-wrap:hover .im-sel-all,
-.im-table-wrap.active .im-sel-all {
-  opacity: 0.7;
-}
-.im-sel-all:hover {
-  opacity: 1;
-  background: var(--accent);
 }
 .im-handle-row {
   left: -20px;

@@ -115,10 +115,21 @@
 
   const createTable = (rows, cols) => resize({ firstPrefix: '', prefix: '', align: [], rows: [] }, rows, cols);
 
-  /** 按表格选区（整表 / 连续行 / 连续列）切片（specs/028 FR-2801、FR-2802） */
+  /** 按表格选区（整表 / 连续行 / 连续列 / 矩形单元格区域）切片（specs/028 FR-2801、FR-2802） */
   function sliceSelection(m, sel = { axis: 'all' }) {
     if (!sel || sel.axis === 'all') {
       return { align: [...m.align], rows: m.rows.map((r) => [...r]), hasHeader: true };
+    }
+    if (sel.axis === 'rect') {
+      const loR = Math.max(0, Math.min(sel.r0, sel.r1));
+      const hiR = Math.min(m.rows.length - 1, Math.max(sel.r0, sel.r1));
+      const loC = Math.max(0, Math.min(sel.c0, sel.c1));
+      const hiC = Math.min(m.align.length - 1, Math.max(sel.c0, sel.c1));
+      return {
+        align: m.align.slice(loC, hiC + 1),
+        rows: m.rows.slice(loR, hiR + 1).map((r) => r.slice(loC, hiC + 1)),
+        hasHeader: loR === 0,
+      };
     }
     if (sel.axis === 'row') {
       const lo = Math.max(0, Math.min(sel.from, sel.to));
@@ -170,9 +181,10 @@
     const head = slice.hasHeader && slice.rows.length ? `<thead>${rowHtml(slice.rows[0], 'th')}</thead>` : '';
     const bodyRows = slice.hasHeader ? slice.rows.slice(1) : slice.rows;
     const body = bodyRows.length ? `<tbody>${bodyRows.map((r) => rowHtml(r, 'td')).join('')}</tbody>` : '';
+    // 不硬编码 font-size，让 Excel / Word / WPS / 飞书自然继承目标文档默认字号
     return (
       `<table data-inkmark="table" data-inkmark-header="${slice.hasHeader ? '1' : '0'}" ` +
-      `style="border-collapse:collapse;border-spacing:0;font-size:14px;line-height:1.6;color:#1f2328;background:#ffffff;">` +
+      `style="border-collapse:collapse;border-spacing:0;line-height:1.6;color:#1f2328;background:#ffffff;">` +
       `${head}${body}</table>`
     );
   }

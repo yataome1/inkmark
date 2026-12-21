@@ -148,6 +148,21 @@ test('sliceSelection: 整表、连续行、连续列切片（specs/028 FR-2801/2
     ['5', '6'],
     ['8', '9'],
   ]);
+
+  const rect = T.sliceSelection(m, { axis: 'rect', r0: 2, c0: 2, r1: 1, c1: 1 });
+  assert.equal(rect.hasHeader, false);
+  assert.deepEqual(rect.align, ['center', 'right']);
+  assert.deepEqual(rect.rows, [
+    ['2', '3'],
+    ['5', '6'],
+  ]);
+
+  const rectHead = T.sliceSelection(m, { axis: 'rect', r0: 0, c0: 0, r1: 1, c1: 1 });
+  assert.equal(rectHead.hasHeader, true);
+  assert.deepEqual(rectHead.rows, [
+    ['A', 'B'],
+    ['1', '2'],
+  ]);
 });
 
 test('pasteGrid: 单元格内多格网格粘贴并自动扩充行列（specs/028 FR-2804）', () => {
@@ -172,6 +187,7 @@ test('buildTableHtml: 输出浅色内联样式 HTML 与 data-inkmark 标记（sp
   assert.match(html, /data-inkmark-header="1"/);
   assert.match(html, /<thead>/);
   assert.match(html, /text-align:right/);
+  assert.doesNotMatch(html, /font-size/i);
   const noHead = T.buildTableHtml(T.sliceSelection(m, { axis: 'row', from: 1, to: 1 }));
   assert.match(noHead, /data-inkmark-header="0"/);
   assert.doesNotMatch(noHead, /<thead>/);

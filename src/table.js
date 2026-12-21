@@ -323,11 +323,16 @@
 
   function selectionLabel(sel) {
     if (!sel || sel.axis === 'all') return '复制表格';
+    if (sel.axis === 'rect') {
+      const rows = Math.abs(sel.r1 - sel.r0) + 1;
+      const cols = Math.abs(sel.c1 - sel.c0) + 1;
+      return `复制所选 ${rows}×${cols} 区域`;
+    }
     const n = Math.abs(sel.to - sel.from) + 1;
     return sel.axis === 'row' ? `复制所选 ${n} 行` : `复制所选 ${n} 列`;
   }
 
-  /** 多格式复制表格或连续行列（specs/028 FR-2803）：HTML（浅色内联样式）+ GFM Markdown */
+  /** 多格式复制表格或选中区域（specs/028 FR-2803）：HTML（浅色内联样式）+ GFM Markdown */
   async function copyTable(wrap, sel = { axis: 'all' }) {
     const slice = T.sliceSelection(modelOf(wrap), sel);
     const md = T.formatSelectionMarkdown(slice);
@@ -335,24 +340,41 @@
     try {
       if (root.inkmark?.clipboardWriteRich) await root.inkmark.clipboardWriteRich(html, md);
       else if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(md);
-      const count = sel.axis === 'all' ? 0 : Math.abs(sel.to - sel.from) + 1;
-      const msg = sel.axis === 'row' ? `已复制 ${count} 行` : sel.axis === 'col' ? `已复制 ${count} 列` : '已复制表格';
+      let msg = '已复制表格';
+      if (sel.axis === 'rect') msg = `已复制 ${slice.rows.length}×${slice.align.length} 区域`;
+      else if (sel.axis === 'row') msg = `已复制 ${slice.rows.length} 行`;
+      else if (sel.axis === 'col') msg = `已复制 ${slice.align.length} 列`;
       statusHandler?.(msg);
     } catch {
       statusHandler?.('无法写入剪贴板');
     }
   }
 
+  function selectionBounds(wrap, sel) {
+    const table = tableOf(wrap);
+    const maxR = table.rows.length - 1;
+    const maxC = (table.rows[0]?.cells.length || 1) - 1;
+    if (!sel) return null;
+    if (sel.axis === 'all') return { loR: 0, hiR: maxR, loC: 0, hiC: maxC };
+    if (sel.axis === 'rect') {
+      return { loR: Math.min(sel.r0, sel.r1), hiR: Math.max(sel.r0, sel.r1), loC: Math.min(sel.c0, sel.c1), hiC: Math.max(sel.c0, sel.c1) };
+    }
+    if (sel.axis === 'row') return { loR: Math.min(sel.from, sel.to), hiR: Math.max(sel.from, sel.to), loC: 0, hiC: maxC };
+    if (sel.axis === 'col') return { loR: 0, hiR: maxR, loC: Math.min(sel.from, sel.to), hiC: Math.max(sel.from, sel.to) };
+    return null;
+  }
+
   function paintSelection(wrap) {
     const table = tableOf(wrap);
-    const sel = wrap.selection;
+    const b = selectionBounds(wrap, wrap.selection);
     [...table.rows].forEach((tr, r) => {
       [...tr.cells].forEach((td, c) => {
-        let on = false;
-        if (sel?.axis === 'all') on = true;
-        else if (sel?.axis === 'row') on = r >= Math.min(sel.from, sel.to) && r <= Math.max(sel.from, sel.to);
-        else if (sel?.axis === 'col') on = c >= Math.min(sel.from, sel.to) && c <= Math.max(sel.from, sel.to);
+        const on = !!b && r >= b.loR && r <= b.hiR && c >= b.loC && c <= b.hiC;
         td.classList.toggle('im-cell-sel', on);
+        td.classList.toggle('im-sel-top', on && r === b.loR);
+        td.classList.toggle('im-sel-bottom', on && r === b.hiR);
+        td.classList.toggle('im-sel-left', on && c === b.loC);
+        td.classList.toggle('im-sel-right', on && c === b.hiC);
       });
     });
   }
@@ -510,63 +532,6 @@
     };
     drag(rowHandle, 'row');
     drag(colHandle, 'col');
-
-    // 连续行/列选择轨道与整表全选角标（specs/028 FR-2802）：与 :: 拖拽重排手柄分离，零误触
-    const rowRail = document.createElement('div');
-    rowRail.className = 'im-sel-rail im-sel-rail-row';
-    rowRail.title = '单击或按住拖动连续选择行';
-    const colRail = document.createElement('div');
-    colRail.className = 'im-sel-rail im-sel-rail-col';
-    colRail.title = '单击或按住拖动连续选择列';
-    const corner = document.createElement('button');
-    corner.type = 'button';
-    corner.className = 'im-sel-all';
-    corner.title = '选中整个表格';
-    corner.setAttribute('aria-label', '选中整个表格');
-    corner.addEventListener('mousedown', (e) => e.preventDefault());
-    corner.addEventListener('click', (e) => {
-      e.stopPropagation();
-      setSelection(wrap, { axis: 'all' });
-    });
-    wrap.append(rowRail, colRail, corner);
-
-    const hitIndex = (axis, clientPos) => {
-      const list = axis === 'row' ? [...table.rows] : [...table.rows[0].cells];
-      let idx = list.length - 1;
-      for (let i = 0; i < list.length; i++) {
-        const rect = list[i].getBoundingClientRect();
-        if (clientPos <= (axis === 'row' ? rect.bottom : rect.right)) {
-          idx = i;
-          break;
-        }
-      }
-      return Math.max(0, idx);
-    };
-
-    const bindRail = (rail, axis) => {
-      rail.addEventListener('pointerdown', (e) => {
-        if (e.button !== 0) return;
-        e.preventDefault();
-        e.stopPropagation();
-        rail.setPointerCapture(e.pointerId);
-        const start = hitIndex(axis, axis === 'row' ? e.clientY : e.clientX);
-        setSelection(wrap, { axis, from: start, to: start });
-        const onMove = (ev) => {
-          const cur = hitIndex(axis, axis === 'row' ? ev.clientY : ev.clientX);
-          if (wrap.selection && wrap.selection.to !== cur) {
-            setSelection(wrap, { axis, from: start, to: cur });
-          }
-        };
-        const onUp = () => {
-          rail.removeEventListener('pointermove', onMove);
-          rail.removeEventListener('pointerup', onUp);
-        };
-        rail.addEventListener('pointermove', onMove);
-        rail.addEventListener('pointerup', onUp);
-      });
-    };
-    bindRail(rowRail, 'row');
-    bindRail(colRail, 'col');
   }
 
   // ---------------------------------------------------------------- 接入表格小部件
@@ -598,7 +563,38 @@
       ContextMenu.show(e.clientX, e.clientY, menuItems(wrap, snapshot));
     });
     let nextPlainPaste = false;
-    table.addEventListener('mousedown', () => clearSelection(wrap));
+    // Obsidian 风格表内框选（specs/028 FR-2802）：单元格内拖动保持原生文字选区，一旦跨入其他单元格即切为矩形框选
+    table.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      const startTd = e.target.closest('td,th');
+      if (!startTd || !table.contains(startTd)) return;
+      clearSelection(wrap);
+      const r0 = Number(startTd.dataset.r);
+      const c0 = Number(startTd.dataset.c);
+      let selectingCells = false;
+      const onMove = (ev) => {
+        const curTd = document.elementFromPoint(ev.clientX, ev.clientY)?.closest?.('td,th');
+        if (!curTd || !table.contains(curTd)) return;
+        const r1 = Number(curTd.dataset.r);
+        const c1 = Number(curTd.dataset.c);
+        if (!selectingCells && r1 === r0 && c1 === c0) return;
+        if (!selectingCells) {
+          selectingCells = true;
+          table.style.userSelect = 'none';
+          if (document.activeElement && table.contains(document.activeElement)) document.activeElement.blur();
+        }
+        getSelection()?.removeAllRanges();
+        ev.preventDefault();
+        setSelection(wrap, { axis: 'rect', r0, c0, r1, c1 });
+      };
+      const onUp = () => {
+        table.style.userSelect = '';
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
     table.addEventListener('input', () => clearSelection(wrap));
     table.addEventListener('keydown', (e) => {
       const mod = root.PlatformKeys?.currentOs() === 'macos' ? e.metaKey : e.ctrlKey;

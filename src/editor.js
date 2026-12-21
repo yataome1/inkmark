@@ -27,6 +27,8 @@
     redoDepth,
     selectAll,
     lineNumbers,
+    highlightActiveLine,
+    highlightActiveLineGutter,
   } = CM;
 
   // ---------------------------------------------------------------- 排版命令（FR-012）：每个命令一个事务
@@ -255,8 +257,9 @@
     });
 
   function create(parent, { onChange, onPasteImages, savePastedImage, imageUrl, onStatus, onReadOnly }) {
-    // 源代码模式移除即时渲染并显示行号，文本与选区不变（FR-607、FR-2901）
-    const previewFor = (isSource) => (isSource ? [lineNumbers()] : LivePreview.extension({ imageUrl }));
+    // 源代码模式移除即时渲染并显示行号与柔和当前行高亮，文本与选区不变（FR-607、FR-2901）
+    const previewFor = (isSource) =>
+      isSource ? [lineNumbers(), highlightActiveLine(), highlightActiveLineGutter()] : LivePreview.extension({ imageUrl });
     const mode = new Compartment();
     const langConf = new Compartment();
     const focusConf = new Compartment();

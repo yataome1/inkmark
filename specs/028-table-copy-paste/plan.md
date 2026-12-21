@@ -3,7 +3,7 @@
 **分支**: `028-table-copy-paste` | **规格**: [spec.md](spec.md)
 
 ## 摘要
-在 `TableUtils` 新增纯函数 `sliceSelection`、`pasteGrid`、`buildTableHtml`，在 `PasteTable` 新增 `parseGrid` 识别多格剪贴数据（含 `data-inkmark="table"` 无损来源标记、Excel/WPS HTML 表格与 TSV），在 `TableUi` 接入行/列连续拖选轨道、整表选择与工具栏/右键“复制表格”入口（复用 026 的 `writeRichClipboard` IPC），并在单元格 `paste` 事件中支持多格网格填充与自动扩充行列（一步撤销）。
+在 `TableUtils` 新增纯函数 `sliceSelection`（支持 `all`、`row`、`col`、`rect`）、`pasteGrid`、`buildTableHtml`，在 `PasteTable` 新增 `parseGrid` 识别多格剪贴数据（含 `data-inkmark="table"` 无损来源标记、Excel/WPS HTML 表格与 TSV），在 `TableUi` 接入类 Obsidian 表内跨格矩形框选、工具栏/右键“复制表格”入口（复用 026 的 `clipboardWriteRich` IPC），并在单元格 `paste` 事件中支持多格网格填充与自动扩充行列（一步撤销）。
 
 ## 技术上下文
 | 项 | 选择 |
@@ -20,21 +20,21 @@
 | III Markdown 唯一真相 | ✅ 表格修改与粘贴最终全部写回标准 GFM Markdown |
 | IV 不丢数据 | ✅ 网格粘贴与扩充行列通过 `isolateHistory` 一步可撤销 |
 | V 安全默认 | ✅ 复用 `PasteTable` 与 `HtmlToMd` 的脚本/危险链接过滤与 `\|` 转义，不新增权限 |
-| VI 简单 | ✅ 仅支持连续行、连续列、整表三种选区形态，不做跨单元格自由矩形框选 |
+| VI 简单 | ✅ 直接在表格单元格内拖拽跨格框选，无需额外边缘轨道控件，不引入非连续多选或公式计算 |
 | VII 轻量 | ✅ 零新增依赖，安装包体积影响可忽略 |
 
 ## 变更文件
 - `src/table-utils.js` —— 新增 `sliceSelection`、`pasteGrid`、`buildTableHtml` 纯函数（FR-2801..2804）。
 - `src/paste-table.js` —— 新增 `parseGrid(html, text)` 解析多格数据与 `data-inkmark="table"` 无损来源标记（FR-2803、FR-2804）。
-- `src/table.js` —— 接入连续行/列拖选轨道、整表选择、工具栏与右键“复制表格”、`Ctrl+C`/`⌘C` 复制选区、单元格内多格网格粘贴（FR-2801..2805）。
+- `src/table.js` —— 接入表内跨格矩形框选、工具栏与右键“复制表格”、`Ctrl+C`/`⌘C` 复制选区、单元格内多格网格粘贴（FR-2801..2805）。
 - `src/editor.js` —— 正文粘贴识别 `data-inkmark="table"` 时无损还原原 Markdown 表格源码（US1-2）。
-- `src/styles.css` —— 新增表格连续行/列选区高亮、边缘选择轨道与全选角标样式（浅色/深色主题一致）。
+- `src/styles.css` —— 新增表格矩形选区高亮与外框线样式（浅色/深色主题一致）。
 - `resources/samples/使用指南.md` —— 在表格一节补充表格复制与网格粘贴说明。
 - `test/table-utils.test.js`、`test/paste-table.test.js` —— 补充 `sliceSelection`、`pasteGrid`、`buildTableHtml`、`parseGrid` 单元测试。
 
 ## 设计要点
-- **与既有拖拽重排零冲突（US2-5）**：既有 `::` 手柄继续负责拖拽调整行/列顺序；紧贴表格左侧行边栏与顶部列边栏（以及左上角全选角标）提供鼠标左键连续拖选行/列，点击单元格打字或按 `Esc` 立即清除行/列选中态。
-- **多格式剪贴板（FR-2803）**：复用 `window.inkmark.writeRichClipboard(html, md)`，HTML 带浅色边框、表头底色、列对齐、行内排版和 `data-inkmark="table"`；纯文本为规范 GFM Markdown（Windows 自动 CRLF）。
+- **与既有拖拽重排及单格编辑零冲突（US2-2/4）**：既有 `::` 手柄继续负责拖拽调整行/列顺序；在单元格内按下鼠标左键拖动时，若未离开起点单元格保持原生文字选区，一旦移入同表其他单元格则清掉文字选区并进入类 Obsidian 矩形框选（`.im-cell-sel` + 四边外框 `.im-sel-top/bottom/left/right`）；点击单元格打字或按 `Esc` 立即清除选中态。
+- **多格式剪贴板（FR-2803）**：复用 `window.inkmark.clipboardWriteRich(html, md)`，HTML 带浅色边框、表头底色、列对齐、行内排版和 `data-inkmark="table"`（不硬编码 `font-size`，使 Excel/Word/WPS/飞书继承各自默认字号）；纯文本为规范 GFM Markdown（Windows 自动 CRLF）。
 - **网格粘贴一步撤销（FR-2804）**：单元格 `paste` 事件仅在解析出多行或多列网格（`rows.length > 1 || cols > 1`）时接管并通过 `applyEdit`（`isolateHistory`）一次性替换表格源码；单格或 `Ctrl+Shift+V` 保持原有行为。
 
 ## IPC 契约变更

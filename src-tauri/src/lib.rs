@@ -1097,7 +1097,8 @@ pub fn run() {
                     internal
                 })
                 .build()?;
-            // 恢复窗口位置与最大化状态，全部就位后再显示以防闪屏（specs/030 FR-3001、FR-3003、NFR-3001）
+            // 恢复窗口位置与最大化状态（specs/030 FR-3001、FR-3003、US2-2、NFR-3001）：
+            // 先就位非最大化尺寸与位置并显示，再 maximize()，确保 Windows 的 rcNormalPosition 保留非最大化尺寸
             if let Some(ws) = &saved_win {
                 let scale = win.scale_factor().unwrap_or(1.0);
                 let monitors: Vec<(i32, i32, u32, u32)> = win
@@ -1118,13 +1119,14 @@ pub fn run() {
                 if !placed {
                     let _ = win.center();
                 }
+                let _ = win.show();
                 if ws.maximized {
                     let _ = win.maximize();
                 }
             } else {
                 let _ = win.center();
+                let _ = win.show();
             }
-            let _ = win.show();
             // 监听窗口移动与缩放（400ms 防抖保存）以及关闭时立即落盘（specs/030 FR-3002、FR-3004）
             let win_ev = win.clone();
             let app_ev = app.handle().clone();
@@ -1159,32 +1161,49 @@ pub fn run() {
         .run(on_run_event);
 }
 
-/// 采集并持久化主窗口状态（specs/030 FR-3002、FR-3004）：忽略最小化与全屏；最大化时保留先前的非最大化尺寸
+/// 采集并持久化主窗口状态（specs/030 FR-3002、FR-3004、US2-2）：
+/// 忽略最小化与全屏；最大化时保留先前的非最大化尺寸；从最大化点“还原”时若系统还原尺寸异常接近全屏则主动恢复先前尺寸
 fn capture_window_state(app: &AppHandle, win: &tauri::WebviewWindow, immediate: bool) {
     if win.is_minimized().unwrap_or(false) || win.is_fullscreen().unwrap_or(false) {
         return;
     }
     let maximized = win.is_maximized().unwrap_or(false);
     let state = app.state::<AppState>();
+    let mut restore_to: Option<(f64, f64, Option<i32>, Option<i32>)> = None;
     let snapshot = {
         let mut ws = state.window_state.lock().unwrap();
+        let was_maximized = ws.maximized;
         ws.maximized = maximized;
         if !maximized {
             let scale = win.scale_factor().unwrap_or(1.0);
             if let Ok(size) = win.inner_size() {
                 let logical = size.to_logical::<f64>(scale);
-                if logical.width >= settings::MIN_WIN_W && logical.height >= settings::MIN_WIN_H {
+                // Windows 启动即最大化后点“还原”时，系统偶发把还原尺寸设为接近整屏：主动恢复先前记录的非最大化尺寸
+                let near_monitor = win.current_monitor().ok().flatten().is_some_and(|m| {
+                    let mw = m.size().width as f64 / scale;
+                    let mh = m.size().height as f64 / scale;
+                    logical.width >= mw - 40.0 && logical.height >= mh - 120.0
+                });
+                if was_maximized && near_monitor && ws.width < logical.width - 40.0 {
+                    restore_to = Some((ws.width, ws.height, ws.x, ws.y));
+                } else if logical.width >= settings::MIN_WIN_W && logical.height >= settings::MIN_WIN_H {
                     ws.width = logical.width.round();
                     ws.height = logical.height.round();
+                    if let Ok(pos) = win.outer_position() {
+                        ws.x = Some(pos.x);
+                        ws.y = Some(pos.y);
+                    }
                 }
-            }
-            if let Ok(pos) = win.outer_position() {
-                ws.x = Some(pos.x);
-                ws.y = Some(pos.y);
             }
         }
         ws.clone()
     };
+    if let Some((w, h, x, y)) = restore_to {
+        let _ = win.set_size(tauri::Size::Logical(tauri::LogicalSize::new(w, h)));
+        if let Some((px, py)) = x.zip(y) {
+            let _ = win.set_position(tauri::Position::Physical(tauri::PhysicalPosition::new(px, py)));
+        }
+    }
     let ticket = state.window_save_gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
     if immediate {
         let _ = state.settings.lock().unwrap().set_window_state(&snapshot);
