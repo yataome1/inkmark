@@ -291,6 +291,8 @@ pub fn window_placement_flags<R: tauri::Runtime>(_window: &tauri::WebviewWindow<
     None
 }
 
+pub fn apply_menu_theme<R: tauri::Runtime>(_window: &tauri::WebviewWindow<R>, _theme: &str) {}
+
 #[cfg(test)]
 mod tests {
     use super::*;

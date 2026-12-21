@@ -932,14 +932,19 @@ fn get_settings(state: State<AppState>) -> Value {
 
 #[tauri::command]
 fn set_settings(app: AppHandle, state: State<AppState>, patch: Map<String, Value>) -> CmdResult<Value> {
+    let theme_changed = patch.contains_key("theme");
     let refresh = ["theme", "recent", "restoreTabs"]
         .iter()
         .any(|k| patch.contains_key(*k));
-    let value = {
+    let (value, theme_name) = {
         let mut s = state.settings.lock().unwrap();
         s.update(patch).map_err(err)?;
-        s.value().clone()
+        (s.value().clone(), s.theme().to_string())
     };
+    if theme_changed && let Some(win) = app.get_webview_window("main") {
+        let _ = win.set_theme(theme_of(&theme_name));
+        sys::apply_menu_theme(&win, &theme_name);
+    }
     if refresh {
         refresh_menu(&app);
     }
@@ -1045,7 +1050,8 @@ pub fn run() {
         .setup(|app| {
             let config_dir = app.path().config_dir()?;
             let settings = settings::Settings::load(config_dir.join("Inkmark").join("settings.json"));
-            let theme = theme_of(settings.theme());
+            let theme_name = settings.theme().to_string();
+            let theme = theme_of(&theme_name);
             let allowed_roots = workspace::startup_roots(settings.value());
             let args: Vec<String> = std::env::args().collect();
             let cwd = std::env::current_dir().unwrap_or_default();
@@ -1099,8 +1105,10 @@ pub fn run() {
                 .build()?;
             #[cfg(windows)]
             webview::configure(&win);
-            // 先挂菜单再就位并显示窗口：避免菜单栏附着在 show/maximize 之后改变窗口几何尺寸（specs/030 US2-2）
+            // 先挂菜单再同步菜单栏下拉菜单主题并就位显示窗口：
+            // muda 挂载菜单后会把进程菜单主题重置为 AllowDark，须在其后立即应用 Inkmark 自身主题（浅色/深色/跟随系统）
             app.set_menu(menu::build(app.handle())?)?;
+            sys::apply_menu_theme(&win, &theme_name);
             if let Some(ws) = &saved_win {
                 let _ = win.set_size(tauri::Size::Logical(tauri::LogicalSize::new(ws.width, ws.height)));
                 let scale = win.scale_factor().unwrap_or(1.0);

@@ -14,6 +14,10 @@
 - 记住窗口大小、位置与最大化状态：自动持久化非最大化尺寸/位置与最大化状态（拖拽/缩放 400ms 防抖写盘，兼顾崩溃恢复），重启自动校验多屏可见区域并在最大化还原时回到最大化前的尺寸
 - 全站 UI 图标统一升级：将表格操作栏、文件树（新增严格对齐的文件夹/文档图标）、收藏夹、标签栏、查找栏、搜索页与起始页的全部界面图标统一替换为极简细线离线 SVG，保持浅色/深色主题与高 DPI 锐利一致
 
+### 修复
+
+- 修复 Windows 菜单栏下拉菜单未跟随 Inkmark 自身「浅色 / 深色 / 跟随系统」主题切换的问题（通过 `uxtheme` `SetPreferredAppMode` + `FlushMenuThemes` 与窗口主题严格同步）
+
 ## [1.0.0] - 2026-12-21
 
 实现规格 [022-recovery-history](specs/022-recovery-history/spec.md)、[023-markdown-compat](specs/023-markdown-compat/spec.md)、[024-workspace](specs/024-workspace/spec.md)、[025-perf-find](specs/025-perf-find/spec.md)、[026-rich-clipboard](specs/026-rich-clipboard/spec.md)、[027-shortcut-registry](specs/027-shortcut-registry/spec.md)。

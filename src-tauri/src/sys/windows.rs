@@ -24,6 +24,13 @@ unsafe extern "system" {
     fn SetWindowPlacement(hwnd: *mut c_void, placement: *const WindowPlacement) -> i32;
     fn MonitorFromWindow(hwnd: *mut c_void, flags: u32) -> *mut c_void;
     fn GetMonitorInfoW(monitor: *mut c_void, info: *mut MonitorInfo) -> i32;
+    fn DrawMenuBar(hwnd: *mut c_void) -> i32;
+}
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn LoadLibraryW(name: *const u16) -> *mut c_void;
+    fn GetProcAddress(module: *mut c_void, proc_name: *const u8) -> *mut c_void;
 }
 
 #[repr(C)]
@@ -147,6 +154,51 @@ pub fn window_placement_flags<R: tauri::Runtime>(window: &tauri::WebviewWindow<R
         return None;
     }
     Some((wp.show_cmd == WP_SHOW_MAXIMIZED, wp.show_cmd == WP_SHOW_MINIMIZED))
+}
+
+/// 同步 Windows 菜单栏下拉菜单（HMENU 弹出菜单）的浅色/深色主题：
+/// Win32 弹出菜单读取进程级 uxtheme.dll 的 PreferredAppMode（序号 135）并在 FlushMenuThemes（序号 136）后立即生效。
+/// - "light" -> ForceLight (3)
+/// - "dark"  -> ForceDark (2)
+/// - "system"（或其他）-> AllowDark (1)
+fn apply_preferred_app_mode(theme: &str) -> bool {
+    const ALLOW_DARK: i32 = 1;
+    const FORCE_DARK: i32 = 2;
+    const FORCE_LIGHT: i32 = 3;
+    let mode = match theme {
+        "light" => FORCE_LIGHT,
+        "dark" => FORCE_DARK,
+        _ => ALLOW_DARK,
+    };
+    let lib_name = wide_z("uxtheme.dll");
+    // SAFETY: lib_name 为 NUL 结尾 UTF-16；uxtheme.dll 常驻进程，无需卸载
+    let hmod = unsafe { LoadLibraryW(lib_name.as_ptr()) };
+    if hmod.is_null() {
+        return false;
+    }
+    // SAFETY: 序号 135 为 SetPreferredAppMode(i32) -> i32，序号 136 为 FlushMenuThemes()
+    let set_mode = unsafe { GetProcAddress(hmod, 135usize as *const u8) };
+    let flush = unsafe { GetProcAddress(hmod, 136usize as *const u8) };
+    if set_mode.is_null() || flush.is_null() {
+        return false;
+    }
+    // SAFETY: 函数签名与 Windows 10 1903+ / Windows 11 uxtheme.dll ABI 一致
+    unsafe {
+        let set_fn: unsafe extern "system" fn(i32) -> i32 = std::mem::transmute(set_mode);
+        let flush_fn: unsafe extern "system" fn() = std::mem::transmute(flush);
+        set_fn(mode);
+        flush_fn();
+    }
+    true
+}
+
+/// 同步窗口菜单栏与下拉菜单主题，并重绘菜单栏
+pub fn apply_menu_theme<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, theme: &str) {
+    apply_preferred_app_mode(theme);
+    if let Ok(hwnd) = window.hwnd() {
+        // SAFETY: hwnd 为有效窗口句柄
+        unsafe { DrawMenuBar(hwnd.0.cast()) };
+    }
 }
 
 #[link(name = "kernel32")]
@@ -795,5 +847,12 @@ mod tests {
             (180, 120, 900, 620),
             "还原后必须精确回到最大化前的尺寸与位置"
         );
+    }
+
+    #[test]
+    fn uxtheme_preferred_app_mode_resolves_and_switches() {
+        assert!(apply_preferred_app_mode("dark"));
+        assert!(apply_preferred_app_mode("light"));
+        assert!(apply_preferred_app_mode("system"));
     }
 }

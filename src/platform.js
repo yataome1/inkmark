@@ -175,9 +175,7 @@
     setTitle: (title) => win.setTitle(title),
     getSettings: () => invoke('get_settings'),
     async setSettings(patch) {
-      const settings = await invoke('set_settings', { patch });
-      if ('theme' in patch) await win.setTheme(patch.theme === 'system' ? null : patch.theme);
-      return settings;
+      return invoke('set_settings', { patch });
     },
     async exportHtml(html, defaultPath) {
       const path = await askExportPath(defaultPath, 'html', 'HTML');
