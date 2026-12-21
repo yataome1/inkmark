@@ -115,4 +115,4 @@
 - [x] 各 spec 的 `checklist.md` 已按 beta.2 + beta.3 真机结果与静态审计更新完成。
 - [x] beta.3 验收发现的 13 项缺陷与体验项已在 `fix/beta3-acceptance-issues` 分支全部修复，通过 `npm run lint`、`npm test`（281/281）、`cargo fmt/clippy/test`（68/68）及 Windows Edge 146 1MB 性能回归校验（按键 p95 `3.3ms`）。
 - [x] 安装包体积：`v1.0.0-beta.3` 实测并校验 SHA-256：Windows 安装版 **3.81 MB**（≤ 10MB）、Windows 免安装版 **6.34 MB**（≤ 15MB）、macOS 通用 `.dmg` **8.61 MB**（≤ 10MB）。
-- [ ] 待确认合并 `fix/beta3-acceptance-issues` 并决定是否发 `1.0.0-beta.4` 抽测或直接发布正式版：更新 `CHANGELOG.md`（把 `[Unreleased]` 移到 `1.0.0` 节）、将 `package.json` 与 `Cargo.toml` 改为 `1.0.0` 并打 `v1.0.0` 标签。
+- [x] 已完成 `1.0.0-beta.4` 复验及最后两项修复合并（折叠子目录自动展开、大文档崩溃恢复居中校准），`CHANGELOG.md` 已归档至 `1.0.0` 节，`package.json` 与 `Cargo.toml` 已改为 `1.0.0`，打 `v1.0.0` 标签正式发布。

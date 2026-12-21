@@ -4,7 +4,9 @@
 
 ## [Unreleased]
 
-实现规格 [022-recovery-history](specs/022-recovery-history/spec.md)、[023-markdown-compat](specs/023-markdown-compat/spec.md)、[024-workspace](specs/024-workspace/spec.md)、[025-perf-find](specs/025-perf-find/spec.md)、[026-rich-clipboard](specs/026-rich-clipboard/spec.md)。
+## [1.0.0] - 2026-12-21
+
+实现规格 [022-recovery-history](specs/022-recovery-history/spec.md)、[023-markdown-compat](specs/023-markdown-compat/spec.md)、[024-workspace](specs/024-workspace/spec.md)、[025-perf-find](specs/025-perf-find/spec.md)、[026-rich-clipboard](specs/026-rich-clipboard/spec.md)、[027-shortcut-registry](specs/027-shortcut-registry/spec.md)。
 
 ### 新增
 
@@ -33,7 +35,10 @@
 
 ### 变更
 
-- 长文档编辑更流畅：即时渲染只重新计算受修改和光标移动影响的块，1MB 基准文档上输入延迟 p95 由 8ms 降至 4–5ms（macOS），光标在块间移动由 9ms 降至 4–5ms
+- 长文档编辑更流畅：即时渲染只重新计算受修改和光标移动影响的块，1MB 基准文档上输入延迟 p95 在 Windows 上由 8.6–8.8ms 降至 3.3–3.4ms（−61%）、在 macOS 上由 8ms 降至 4–5ms，光标在块间移动由 8–9ms 降至 2.6–5ms
+- 侧边栏快捷键按界面从左到右顺序统一对齐：`Ctrl+Shift+1/2/3/4`（macOS `⌃⌘1/2/3/4`）依次对应「文件树 / 收藏 / 大纲 / 搜索」
+- 切换标签时自动联动左侧文件树：自动展开工作区内的父目录并滚入视口，文件树失焦时不残留无关文件的灰底选中态
+- 文件夹搜索框新增 `×` 清空按钮，支持非搜索中按 `Esc` 或删空输入框自动清空旧结果
 - 大纲与字数统计改在后台计算，长文档中输入不再被它们阻塞；大纲内容未变时不重建
 - 保存文件时先把临时文件落盘再替换原文件，断电时不会留下损坏的文件（1MB 文件保存耗时在本机约增加 3ms）
 - 导出 HTML / PDF 的标题 id 与 `[TOC]` 目录链接改为与 GitHub 相同的锚点（原为 `h-1`、`h-2` 编号）
