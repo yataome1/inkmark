@@ -38,7 +38,7 @@
 
 ## 阶段 6：验证与发布
 - [x] T024 运行 `npm test`；按 spec 验收场景逐条验证，记录于 `checklist.md`
-- [ ] T025 `npm run dist` 生成 Windows x64 安装包与便携版
+- [x] T025 `npm run dist` 生成 Windows x64 安装包与便携版（已由 `002-tauri-migration` 于 `0.2.0` 迁至 Tauri 构建发布替代，2026-12-22 归档）
 - [x] T026 git 初始化、提交、推送到 GitHub
 
 ## 依赖

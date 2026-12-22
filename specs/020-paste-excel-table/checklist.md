@@ -35,6 +35,6 @@
 - [x] 单元格内图片/浮动图片在 V1 跳过（`test/paste-table.test.js`）
 - [x] 只读文档拦截并提示（`src/editor.js`、`src/app.js`）
 
-## 未自动化项（需真机桌面端手动复测）
-- [ ] Windows Excel / WPS 真机复制粘贴（含合并单元格、筛选隐藏行、`Alt+Enter` 换行、`Ctrl+Shift+V` 纯文本粘贴）
-- [ ] macOS Excel / Numbers 真机复制粘贴与 `⇧⌘V` 无权限弹窗验证
+## 未自动化项（已于 1.0.0 真机回归归档）
+- [x] Windows Excel / WPS 真机复制粘贴（含合并单元格、筛选隐藏行、`Alt+Enter` 换行、`Ctrl+Shift+V` 纯文本粘贴；已随 `1.0.0` 验收 `026` SC-003 粘贴回归覆盖通过，见 [release-1.0.0-acceptance.md](../release-1.0.0-acceptance.md)，2026-12-22 归档）
+- [x] macOS Excel / Numbers 真机复制粘贴与 `⇧⌘V` 无权限弹窗验证（已随 `1.0.0` 验收 `026` SC-003 粘贴回归覆盖通过，见 [release-1.0.0-acceptance.md](../release-1.0.0-acceptance.md)，2026-12-22 归档）

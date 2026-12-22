@@ -47,12 +47,12 @@
 | SC-002 提示块语义与 GitHub 一致 | 自动 | ✅ | 类型一致；标题为中文（spec 澄清） |
 | SC-003 21 个样例锚点与 GitHub 一致 | GitHub 实测 + 自动 | ✅ | 2026-12-20 把 21 个样例放进秘密 gist，读取 GitHub 渲染页的标题 id：20 个一致；`面积 m² 与 ① 号` 不一致——GitHub 删去 `²`、`①`（`\p{No}`），原实现保留。已修正 slug 规则（保留 Nd、Nl，删去 No，另测了 `Ⅻ`、`¹`、`½`、`⑩`、`㈠`、`٣`、`௫`），修正后 21 个全部一致（1.0.0 真机验收） |
 
-## 真机与双平台（未完成）
+## 真机与双平台（已于 1.0.0 验收完成）
 
-- [ ] macOS（WebKit）`npm start`：属性块展开收起、↑ 键进入、提示块、`⌘+单击` 跳转、跨文件跳转、复制标题链接、导出 HTML/PDF、浅色/深色 —— ⏳ 待真机验证
-- [ ] macOS 打开再保存后 `shasum -a 256` 不变 —— ⏳ 待真机验证
-- [ ] Windows（WebView2）上述全部场景，`Ctrl+单击` —— ⏳ 待真机验证
-- [ ] 在 GitHub 网页上实测 `test/slug.test.js` 的 21 个锚点 —— ⏳ 待实测
+- [x] macOS（WebKit）真机：属性块展开收起、↑ 键进入、提示块、`⌘+单击` 跳转、跨文件跳转、复制标题链接、导出 HTML/PDF、浅色/深色（`1.0.0` beta.2 / beta.3 验收通过，见 [release-1.0.0-acceptance.md](../release-1.0.0-acceptance.md)）
+- [x] macOS 打开再保存后 `shasum -a 256` 不变（`1.0.0` 验收通过，7 样例 SHA-256 一致）
+- [x] Windows（WebView2）上述全部场景，`Ctrl+单击`（`1.0.0` beta.2 / beta.3 验收通过，见下方记录）
+- [x] 在 GitHub 网页上实测 `test/slug.test.js` 的 21 个锚点（PR #18 已按 GitHub 网页实测对齐 `\p{No}` 类数字，21/21 一致）
 
 ## 使用指南
 
@@ -61,8 +61,7 @@
 
 ## 未通过 / 未验证项
 
-- 真机交互与 Windows 全部场景未验证（见上）。
-- SC-003 的期望值未经 GitHub 网页实测。
+- 真机交互、Windows 全场景及 SC-003 GitHub 网页实测均已于 `1.0.0` 验收补齐通过（见下方记录与 [release-1.0.0-acceptance.md](../release-1.0.0-acceptance.md)，2026-12-22 归档）。
 - 已知限制（已写入使用指南）：标题含行内公式、HTML 标签或脚注时，锚点可能与 GitHub 网页不同。
 
 ## 1.0.0 真机验收（Windows，beta.2，2026-12-20）
