@@ -49,3 +49,31 @@
 - 022–025 合并后发布 `1.0.0-beta.1`；026、027 合并后发布 `1.0.0-beta.2`；022–027 全部验收通过后发布 `1.0.0`。
 - `1.0.0-beta.1` 已实测 NSIS 与 `.dmg` 均接受 `-beta.N` 版本号，不需要 `0.99.N` 方案。
 - 首次发布 beta 时须实测带 `-beta.N` 的版本号能被 Windows（NSIS）与 macOS（`.dmg`）打包并正常安装；若打包器不接受，1.0.0 的预览改用 `0.99.N`，并修订本文件。
+- **0.x 历史标签清理（2026-12-22）**：为精简早期密集发布的过渡标签，按“同 `x` 保留最大 `y`、同日保留最大 `x`”规则，将 `v0.x` 标签从 23 个精简为 6 个（`v0.2.1`、`v0.4.0`、`v0.8.0`、`v0.9.1`、`v0.10.0`、`v0.13.2`），被清理标签的更新内容已全部合并至 [CHANGELOG.md](../../CHANGELOG.md)。
+
+<details>
+<summary>已清理的 17 个 0.x 历史标签归档（可供追溯或精确还原）</summary>
+
+| 原标签 | 类型 | 指向 Commit（40 位 SHA） | 原创建时间（+08:00） | 合并去向 | 原标签注释 / 提交摘要 |
+|---|---|---|---|---|---|
+| `v0.2.0` | annotated | `4b3f5a8ee05119d0635672b7a9e30d8667220383` | 2026-11-06 11:47:59 | `v0.2.1` | Inkmark 0.2.0：迁移到 Tauri 2，安装包 3.55MB |
+| `v0.3.0` | annotated | `9bec12ddb712a17f84e56cb9ae5669682e48064d` | 2026-11-09 10:42:39 | `v0.4.0` | v0.3.0 |
+| `v0.5.0` | lightweight | `0a49c33366abbd29e33c124bfc3e653dec57f86e` | 2026-11-09 18:05:36 | `v0.8.0` | Merge branch '009-about-dialog': “关于”对话框与第三方声明 (specs/009) |
+| `v0.5.1` | lightweight | `46d149f270da7d15207a45b68c0282aed4532dc9` | 2026-11-10 10:25:59 | `v0.8.0` | Merge branch '010-legal-hygiene': 开源合规与新图标 (specs/010) |
+| `v0.5.2` | lightweight | `f58cb69cdeebc9d961de03e0b0dd0bb4c627f275` | 2026-11-10 10:45:53 | `v0.8.0` | Merge branch 'fix/app-icon-flat': 纯色底加单色图案的新图标 |
+| `v0.6.0` | lightweight | `2e51c44106c3790bf6f67b715eda4260c673924e` | 2026-11-10 14:08:13 | `v0.8.0` | Merge branch '012-image-menu': 图片统一存放、缩放记忆与图片右键菜单 (specs/011, specs/012) |
+| `v0.7.0` | lightweight | `347d3403aa5a6b89b113769e3d1e644f8a8c3b01` | 2026-11-10 15:02:10 | `v0.8.0` | Merge branch '013-user-guide': 内置使用指南与免安装版示例文档 (specs/013) |
+| `v0.9.0` | lightweight | `362407e80763bec104c2da6f89f681e514614250` | 2026-11-15 18:52:01 | `v0.9.1` | chore(release): 0.9.0 |
+| `v0.11.0` | lightweight | `2d84bbd9e9e9370ec58854d287161d7359b84471` | 2026-11-30 07:14:05 | `v0.13.2` | chore(release): 0.11.0 |
+| `v0.11.1` | annotated | `9c6a96e7e51477b8af67247c447f00df7975d48d` | 2026-12-15 22:54:24 | `v0.13.2` | Release v0.11.1 |
+| `v0.11.2` | annotated | `96fb04ab4d470a99e824ba9c8fa19a0b469ba974` | 2026-12-16 14:45:00 | `v0.13.2` | Release v0.11.2 |
+| `v0.11.3` | annotated | `ce4e3f2f8f587b37c84b99c9c91faf0a59985dc0` | 2026-12-18 09:41:54 | `v0.13.2` | Release v0.11.3 |
+| `v0.12.0` | lightweight | `92e6c3da19a053adadc6deed1ce491e94232c586` | 2026-12-18 13:46:14 | `v0.13.2` | chore(release): 0.12.0 |
+| `v0.12.1` | lightweight | `1624cbae6805c446fd8b8e751fdee829b91f4217` | 2026-12-18 14:44:57 | `v0.13.2` | chore(release): 0.12.1 |
+| `v0.12.2` | lightweight | `afd78475a1f6aee8581d45defb4bdeae1747ea9d` | 2026-12-18 15:05:19 | `v0.13.2` | chore(release): 0.12.2 |
+| `v0.13.0` | lightweight | `0f7361a72e9d1e8248fda552ed242c74576c7d9b` | 2026-12-18 15:57:00 | `v0.13.2` | chore(release): 0.13.0 |
+| `v0.13.1` | lightweight | `cda77ebadff935a60d0cf30b5a08bca13fe1f08d` | 2026-12-18 16:19:13 | `v0.13.2` | chore(release): 0.13.1 |
+
+> 还原命令示例：`git tag <原标签> <40位SHA>`。
+
+</details>

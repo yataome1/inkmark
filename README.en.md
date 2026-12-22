@@ -52,7 +52,7 @@ macOS:
 
 ### Verifying downloads
 
-The installers are not code-signed. Before allowing one to run for the first time, you can verify the download (releases after 0.9.0):
+The installers are not code-signed. Before allowing one to run for the first time, you can verify the download (releases from 0.9.1 onwards):
 
 - **Checksum**: each installer has a matching `.sha256` file. Download both into the same folder, then:
   - macOS (Terminal): `shasum -a 256 -c Inkmark-x.y.z-universal.dmg.sha256` — `OK` means it matches
