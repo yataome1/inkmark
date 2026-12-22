@@ -10,7 +10,8 @@ rust-version = "1.90"
 
 [lib]
 name = "inkmark_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# 仅支持桌面端（Windows / macOS），不需要移动端用的 staticlib / cdylib
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2.7.4", features = [] }
@@ -33,6 +34,10 @@ objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSDictionary", "NSError", "NSFileManager", "NSGeometry", "NSObject", "NSString", "NSURL"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSPasteboard", "NSPasteboardItem", "NSPrintInfo", "NSPrintOperation", "NSResponder", "NSView", "NSWindow"] }
 objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "objc2-app-kit", "WKWebView"] }
+
+# 开发期关闭第三方依赖的调试符号，显著减少 target/debug 体积并加快链接（保留本项目代码的完整调试信息）
+[profile.dev.package."*"]
+debug = false
 
 # 体积优化（宪章 VII）
 [profile.release]
