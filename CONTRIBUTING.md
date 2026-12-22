@@ -43,8 +43,11 @@ npm start
 | `cd src-tauri && cargo fmt && cargo clippy --all-targets -- -D warnings` | Rust 格式化与检查 |
 | `npm run dist` | Windows 发布版：安装包在 `src-tauri/target/release/bundle/nsis/`，免安装版为 `src-tauri/target/release/inkmark.exe` |
 | `npm run dist:mac` | macOS 通用发布版：`src-tauri/target/universal-apple-darwin/release/bundle/dmg/` |
+| `cd src-tauri && cargo clean` | 清理 Rust 编译缓存目录 `src-tauri/target/`，释放磁盘空间 |
 
 调试前端：开发模式下在窗口中右键 → **检查**，打开 WebView2（Windows）或 Web 检查器（macOS）。
+
+磁盘空间提示：Rust 增量编译缓存不会自动回收，长期切换分支、运行测试或执行 `npm run dist:mac`（会同时生成 `aarch64`、`x86_64` 与 `universal` 目标目录）后，`src-tauri/target/` 可能累积至十余 GB。可随时执行 `cd src-tauri && cargo clean` 全量清理（下次构建会重新编译），或使用 `cargo-sweep`（`cargo sweep --time 7`）按时间清理旧产物。
 
 ## 提交新功能
 
