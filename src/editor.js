@@ -1,5 +1,5 @@
 // CodeMirror 6 编辑器（FR-601）：编辑状态即 Markdown 原文，换行统一为 LF（BOM、换行符由 doc-format.js 处理）。
-/* global CM, LivePreview, Finder, TableUtils, PasteTable, HtmlToMd, CellFormat, Scrollbar, TextUtils */
+/* global CM, LivePreview, Finder, TableUtils, PasteTable, HtmlToMd, CellFormat, Scrollbar, TextUtils, BlockEditor */
 'use strict';
 
 (function (root) {
@@ -256,10 +256,34 @@
       return has(tr.startState.doc) || !has(tr.newDoc) ? null : { effects: langConf.reconfigure(markdownLang()) };
     });
 
-  function create(parent, { onChange, onPasteImages, savePastedImage, imageUrl, onStatus, onReadOnly }) {
+  /** 手打 $$ 闭合块级公式时，lezer 会复用上方旧的未闭合 $$ 段落；检测到变更行含独立 $$ 时刷新解析（specs/031） */
+  const mathBlockReparse = (langConf) =>
+    EditorState.transactionExtender.of((tr) => {
+      if (!tr.docChanged) return null;
+      let hit = false;
+      tr.changes.iterChangedRanges((_fA, _tA, fB, tB) => {
+        if (hit) return;
+        const startLine = tr.newDoc.lineAt(fB).number;
+        const endLine = tr.newDoc.lineAt(tB).number;
+        for (let ln = startLine; ln <= endLine; ln++) {
+          if (/^\s*\$\$\s*$/.test(tr.newDoc.line(ln).text)) {
+            hit = true;
+            return;
+          }
+        }
+      });
+      return hit ? { effects: langConf.reconfigure(markdownLang()) } : null;
+    });
+
+  function create(
+    parent,
+    { onChange, onPasteImages, savePastedImage, imageUrl, onStatus, onReadOnly, onEditBlock, onCopyBlock, onCopyBlockImage },
+  ) {
     // 源代码模式移除即时渲染并显示行号与柔和当前行高亮，文本与选区不变（FR-607、FR-2901）
     const previewFor = (isSource) =>
-      isSource ? [lineNumbers(), highlightActiveLine(), highlightActiveLineGutter()] : LivePreview.extension({ imageUrl });
+      isSource
+        ? [lineNumbers(), highlightActiveLine(), highlightActiveLineGutter()]
+        : LivePreview.extension({ imageUrl, onEditBlock, onCopyBlock, onCopyBlockImage });
     const mode = new Compartment();
     const langConf = new Compartment();
     const focusConf = new Compartment();
@@ -359,6 +383,7 @@
           keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
           langConf.of(markdownLang()),
           frontMatterReparse(langConf),
+          mathBlockReparse(langConf),
           EditorView.lineWrapping,
           placeholder('开始写作…'),
           mode.of(previewFor(source)),
@@ -495,7 +520,18 @@
     return {
       dom: view.contentDOM,
       format: Object.fromEntries(
-        Object.entries(formatCommands(view)).map(([name, run]) => [name, (arg) => isolated(view, () => run(arg))]),
+        Object.entries(formatCommands(view)).map(([name, run]) => [
+          name,
+          (arg) => {
+            if (name === 'math-block' && !current.source && onEditBlock) {
+              const { from, to } = view.state.selection.main;
+              const selected = from < to ? view.state.sliceDoc(from, to) : undefined;
+              onEditBlock({ kind: 'math', source: selected, isNew: true, view });
+              return;
+            }
+            isolated(view, () => run(arg));
+          },
+        ]),
       ),
       setFocusMode(on) {
         focusOn = on;
@@ -625,6 +661,23 @@
       },
       insert(text) {
         isolated(view, () => view.dispatch(view.state.replaceSelection(text), { scrollIntoView: true }));
+      },
+      /** 提交分栏弹窗编辑结果：单步可撤销且保持背景正文滚动位置不变（specs/031 FR-3105） */
+      applyBlockEdit({ kind, source, isNew, from, to }) {
+        if (view.state.readOnly) return onReadOnly?.();
+        if (isNew) {
+          const res = BlockEditor.buildBlockReplacement({ kind, source, isNew: true, docText: '', from: 0, to: 0 });
+          if (res) insertTableBlock(view, res.insert);
+          return;
+        }
+        const docText = view.state.doc.toString();
+        const res = BlockEditor.buildBlockReplacement({ kind, source, isNew: false, docText, from, to });
+        if (!res) return;
+        const savedTop = view.scrollDOM.scrollTop;
+        isolated(view, () => view.dispatch({ changes: res, userEvent: 'input' }));
+        requestAnimationFrame(() => {
+          view.scrollDOM.scrollTop = savedTop;
+        });
       },
       /** line 为 0 起始行号 */
       scrollToLine(line) {

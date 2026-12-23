@@ -1,6 +1,6 @@
 // 右键菜单的统一入口（specs/014）：编辑区、输入框、其他区域选中的文字。
 // 标签、文件树、收藏、表格、图片有各自的菜单并已 preventDefault，这里跳过（FR-1405）。
-/* global ContextMenu, ImageMenu, Render, CellFormat, Registry */
+/* global ContextMenu, ImageMenu, Render, CellFormat, Registry, LivePreview, RichCopy */
 'use strict';
 
 (function (root) {
@@ -14,6 +14,28 @@
     ['warning', '警告'],
     ['caution', '当心'],
   ];
+
+  /** Mermaid 图表与块级公式的对象专属右键菜单（specs/031 FR-3111）；纯函数，便于测试 */
+  function blockItems({ kind, readOnly }) {
+    if (kind === 'mermaid') {
+      return [
+        { label: '编辑图表', command: 'edit-block', disabled: readOnly },
+        sep,
+        { label: '复制图表源码', command: 'copy-block-source' },
+        { label: '复制为图片', command: 'copy-block-image' },
+        sep,
+        { label: '删除图表', command: 'delete-block', disabled: readOnly },
+      ];
+    }
+    return [
+      { label: '编辑公式', command: 'edit-block', disabled: readOnly },
+      sep,
+      { label: '复制公式源码', command: 'copy-block-source' },
+      { label: '复制为图片', command: 'copy-block-image' },
+      sep,
+      { label: '删除公式', command: 'delete-block', disabled: readOnly },
+    ];
+  }
 
   /** 编辑区菜单（FR-1402、FR-1403、FR-2109）；纯函数，便于测试 */
   function editorItems({ hasSelection, canUndo, canRedo, readOnly, link, math, mermaid, activeFormats = {} }) {
@@ -96,12 +118,34 @@
   // 图表中的文字默认用 HTML 排版，画到画布会被视为跨源；复制为图片时另行渲染为纯 SVG 文字（plan）
   const PLAIN_LABELS = '%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false}}}%%\n';
 
+  /** 先同步调用 clipboard.write，图片以 Promise 交给剪贴板（WebKit 要求，供右键菜单与悬停操作栏共用） */
+  function copyMermaidImage(el, host) {
+    const theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default';
+    const { width, height } = (el.querySelector('svg') || el).getBoundingClientRect();
+    const size = { clientWidth: Math.round(width * 2), clientHeight: Math.round(height * 2) };
+    const background = getComputedStyle(host).backgroundColor;
+    const png = Render.renderMermaid(PLAIN_LABELS + el.dataset.source, theme).then((svg) =>
+      ImageMenu.toPng(new TextEncoder().encode(svg), 'svg', size, background),
+    );
+    return navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+  }
+
+  function copyMathImage(el) {
+    const png = RichCopy.formulaToPngBlob(el.querySelector('.katex'));
+    return navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+  }
+
+  function copyBlockImage(el, host) {
+    return el.classList.contains('im-mermaid') ? copyMermaidImage(el, host) : copyMathImage(el);
+  }
+
   /**
    * @param {{ host: HTMLElement, editor: () => object, readOnly: () => boolean, openLink: (url: string) => void,
-   *   onInsertTable?: () => void, onStatus: (text: string) => void, onCopyRich?: () => void, nativePaste?: () => Promise<void> }} o
+   *   onInsertTable?: () => void, onStatus: (text: string) => void, onCopyRich?: () => void,
+   *   onEditBlock?: (info: object) => void, onDeleteBlock?: (info: object) => void, nativePaste?: () => Promise<void> }} o
    *   nativePaste：macOS 上“粘贴”交给系统（与 ⌘V 相同），避免 WebKit 读剪贴板时弹出确认按钮（specs/015）
    */
-  function attach({ host, editor, readOnly, openLink, onInsertTable, onStatus, onCopyRich, nativePaste }) {
+  function attach({ host, editor, readOnly, openLink, onInsertTable, onStatus, onCopyRich, onEditBlock, onDeleteBlock, nativePaste }) {
     const bind = (list, run) =>
       list.map((i) => (i === sep ? i : i.children ? { ...i, children: bind(i.children, run) } : { ...i, action: () => run(i.command) }));
     const show = (x, y, items, run) => ContextMenu.show(x, y, bind(items, run));
@@ -131,19 +175,24 @@
       editor().pasteClipboard({ html, text, files });
     }
 
-    /** 先同步调用 clipboard.write，图片以 Promise 交给剪贴板（WebKit 要求，见 guarded） */
-    function copyMermaidImage(el) {
-      const theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default';
-      const { width, height } = (el.querySelector('svg') || el).getBoundingClientRect();
-      const size = { clientWidth: Math.round(width * 2), clientHeight: Math.round(height * 2) };
-      const background = getComputedStyle(host).backgroundColor;
-      const png = Render.renderMermaid(PLAIN_LABELS + el.dataset.source, theme).then((svg) =>
-        ImageMenu.toPng(new TextEncoder().encode(svg), 'svg', size, background),
-      );
-      return navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+    function blockMenu(x, y, blockEl) {
+      const ed = editor();
+      const info = LivePreview.blockInfoAt?.(ed.view, blockEl);
+      if (!info) return;
+      show(x, y, blockItems({ kind: info.kind, readOnly: readOnly() }), (cmd) => {
+        const run = {
+          'edit-block': () => onEditBlock?.(info),
+          'copy-block-source': () => writeText(info.source, info.kind === 'mermaid' ? '已复制图表源码' : '已复制公式源码'),
+          'copy-block-image': () => guarded(() => copyBlockImage(blockEl, host), '已复制图片'),
+          'delete-block': () => onDeleteBlock?.(info),
+        };
+        run[cmd]?.();
+      });
     }
 
     function editorMenu(x, y, target) {
+      const blockEl = target?.closest('.im-block.im-mermaid, .im-block.im-math');
+      if (blockEl) return blockMenu(x, y, blockEl);
       const ed = editor();
       const { state } = ed.view;
       const { from, to } = state.selection.main;
@@ -179,7 +228,7 @@
           'copy-link': () => writeText(link, '已复制链接地址'),
           'copy-math': () => writeText(math, '已复制公式'),
           'copy-mermaid': () => writeText(mermaid.dataset.source, '已复制图表源码'),
-          'copy-mermaid-image': () => guarded(() => copyMermaidImage(mermaid), '已复制图片'),
+          'copy-mermaid-image': () => guarded(() => copyMermaidImage(mermaid, host), '已复制图片'),
           undo: () => ed.undo(),
           redo: () => ed.redo(),
           cut: () => document.execCommand('cut'), // 由编辑器自己的剪贴板处理，与 Ctrl+X 相同
@@ -242,7 +291,7 @@
     });
   }
 
-  const api = { attach, editorItems, inputItems };
+  const api = { attach, blockItems, editorItems, inputItems, copyMermaidImage, copyBlockImage };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.EditMenu = api;
 })(this);

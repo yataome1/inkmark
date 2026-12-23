@@ -15,9 +15,16 @@
     moreHorizontal:
       '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg>',
 
-    // 通用控件（关闭、新建、箭头、折叠、星标）
+    // 通用控件（关闭、新建、缩放、窗口展开/恢复、编辑、箭头、折叠、星标）
     close: `<svg ${S} stroke-width="1.6"><line x1="4" y1="4" x2="12" y2="12"/><line x1="12" y1="4" x2="4" y2="12"/></svg>`,
     plus: `<svg ${S} stroke-width="1.6"><line x1="8" y1="3" x2="8" y2="13"/><line x1="3" y1="8" x2="13" y2="8"/></svg>`,
+    minus: `<svg ${S} stroke-width="1.6"><line x1="3" y1="8" x2="13" y2="8"/></svg>`,
+    edit: `<svg ${S} stroke-width="1.45"><path d="M11.2 2.6a1.45 1.45 0 0 1 2.05 2.05L5.6 12.3 2.5 13.5l1.2-3.1 7.5-7.8z"/></svg>`,
+    maximize: `<svg ${S} stroke-width="1.5"><polyline points="9.5 2.5 13.5 2.5 13.5 6.5"/><line x1="9" y1="7" x2="13.5" y2="2.5"/><polyline points="6.5 13.5 2.5 13.5 2.5 9.5"/><line x1="7" y1="9" x2="2.5" y2="13.5"/></svg>`,
+    restore: `<svg ${S} stroke-width="1.5"><polyline points="13.5 6.5 9.5 6.5 9.5 2.5"/><line x1="13.5" y1="2.5" x2="9.5" y2="6.5"/><polyline points="2.5 9.5 6.5 9.5 6.5 13.5"/><line x1="2.5" y1="13.5" x2="6.5" y2="9.5"/></svg>`,
+    wordWrap: `<svg ${S} stroke-width="1.5"><line x1="2.5" y1="4" x2="13.5" y2="4"/><path d="M2.5 8h8a2 2 0 1 1 0 4H8.5"/><polyline points="10 10.5 8.5 12 10 13.5"/><line x1="2.5" y1="12" x2="5.5" y2="12"/></svg>`,
+    image: `<svg ${S} stroke-width="1.45"><rect x="2.25" y="2.75" width="11.5" height="10.5" rx="1.6"/><circle cx="5.75" cy="6.25" r="1"/><path d="M13.75 10.5l-2.75-2.75-3.25 3.25-1.75-1.75-3.75 3.75"/></svg>`,
+    lock: `<svg ${S} stroke-width="1.45"><rect x="3.5" y="7.25" width="9" height="6.25" rx="1.5"/><path d="M5.5 7.25V5.25a2.5 2.5 0 0 1 5 0v2"/></svg>`,
     arrowUp: `<svg ${S} stroke-width="1.5"><line x1="8" y1="12.5" x2="8" y2="3.5"/><polyline points="4.25 7.25 8 3.5 11.75 7.25"/></svg>`,
     arrowDown: `<svg ${S} stroke-width="1.5"><line x1="8" y1="3.5" x2="8" y2="12.5"/><polyline points="4.25 8.75 8 12.5 11.75 8.75"/></svg>`,
     chevronRight: `<svg ${S} stroke-width="1.6"><polyline points="6 3.5 10.5 8 6 12.5"/></svg>`,

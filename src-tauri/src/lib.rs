@@ -46,6 +46,8 @@ struct AppState {
 struct Doc {
     path: String,
     content: String,
+    #[serde(rename = "readOnly")]
+    read_only: bool,
 }
 
 type CmdResult<T> = Result<T, String>;
@@ -197,9 +199,14 @@ fn quit_app(app: AppHandle) {
 fn read_file(app: AppHandle, state: State<AppState>, path: String) -> CmdResult<Doc> {
     let p = PathBuf::from(&path);
     let content = fileops::read_text(&p).map_err(err)?;
+    let read_only = fileops::is_readonly(&p);
     state.watcher.record_snapshot(&path, content.as_bytes());
     remember(&app, &state, &p);
-    Ok(Doc { path, content })
+    Ok(Doc {
+        path,
+        content,
+        read_only,
+    })
 }
 
 /// 保存之间串行化：写盘与记入历史成对完成，历史中最新的版本总是磁盘上最新的内容
@@ -576,6 +583,7 @@ fn open_bundled(app: AppHandle, name: String) -> CmdResult<Doc> {
     Ok(Doc {
         path: path.to_string_lossy().into_owned(),
         content,
+        read_only: false,
     })
 }
 

@@ -330,7 +330,23 @@
     return { html: `<div data-inkmark="1" style="${BODY}">${body.innerHTML}</div>`, oversized };
   }
 
-  const api = { IMAGE_MAX, IMAGES_TOTAL, styleFor, planImages, build };
+  /** 单个 KaTeX 公式元素转为白底高清 PNG Blob（specs/031 块级公式复制为图片） */
+  async function formulaToPngBlob(katexEl) {
+    if (!katexEl) throw new Error('无可复制的公式');
+    const css = await ExportHtml.katexCss();
+    const host = document.createElement('div');
+    host.style.cssText = `position:fixed;left:-100000px;top:0;font-size:16px;color:${C.fg};pointer-events:none`;
+    document.body.append(host);
+    try {
+      const { src } = await formulaImage(katexEl, css, host);
+      const bytes = Uint8Array.from(atob(src.slice(src.indexOf(',') + 1)), (c) => c.charCodeAt(0));
+      return new Blob([bytes], { type: 'image/png' });
+    } finally {
+      host.remove();
+    }
+  }
+
+  const api = { IMAGE_MAX, IMAGES_TOTAL, styleFor, planImages, build, formulaToPngBlob };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RichCopy = api;
 })(this);

@@ -25,6 +25,8 @@ pub struct FileChange {
     pub kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,
+    #[serde(rename = "readOnly", skip_serializing_if = "Option::is_none")]
+    pub read_only: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -319,6 +321,7 @@ impl Watcher {
                     path: dir.path.clone(),
                     kind: "dir-changed",
                     content: None,
+                    read_only: None,
                 });
             } else {
                 dir.pending = Some(sig);
@@ -419,6 +422,7 @@ impl Watcher {
                                     path: entry.path.clone(),
                                     kind: "deleted",
                                     content: None,
+                                    read_only: None,
                                 });
                             }
                             _ => {
@@ -464,6 +468,7 @@ impl Watcher {
                     path: entry.path.clone(),
                     kind: "modified",
                     content: Some(content),
+                    read_only: Some(crate::fileops::is_readonly(&path_buf)),
                 });
             }
         }
@@ -544,10 +549,60 @@ mod tests {
                 path,
                 kind: "modified",
                 content: Some("hello world!".into()),
+                read_only: Some(false),
             }]
         );
         // 后续无变化不再重复发出
         assert!(w.poll_once(t0 + Duration::from_millis(1050)).is_empty());
+    }
+
+    #[test]
+    fn detects_readonly_change_on_external_modify() {
+        let d = tmpdir("readonly_modify");
+        let f = d.join("doc.md");
+        fs::write(&f, "v1").unwrap();
+        let path = f.to_string_lossy().into_owned();
+
+        let w = Watcher::new();
+        w.set_paths(vec![path.clone()]);
+        let t0 = Instant::now();
+
+        // 方向 A：外部修改内容并将文件设为只读 → 推送 read_only: Some(true)
+        fs::write(&f, "v2 readonly").unwrap();
+        let mut perms = fs::metadata(&f).unwrap().permissions();
+        perms.set_readonly(true);
+        fs::set_permissions(&f, perms).unwrap();
+        assert!(w.poll_once(t0 + Duration::from_millis(350)).is_empty());
+        let evs = w.poll_once(t0 + Duration::from_millis(700));
+        assert_eq!(
+            evs,
+            vec![FileChange {
+                path: path.clone(),
+                kind: "modified",
+                content: Some("v2 readonly".into()),
+                read_only: Some(true),
+            }]
+        );
+
+        // 方向 B：外部取消只读并修改内容 → 推送 read_only: Some(false)
+        let mut writable = fs::metadata(&f).unwrap().permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
+        writable.set_readonly(false);
+        fs::set_permissions(&f, writable).unwrap();
+        fs::write(&f, "v3 writable again").unwrap();
+        assert!(w.poll_once(t0 + Duration::from_millis(1050)).is_empty());
+        let evs2 = w.poll_once(t0 + Duration::from_millis(1400));
+        assert_eq!(
+            evs2,
+            vec![FileChange {
+                path,
+                kind: "modified",
+                content: Some("v3 writable again".into()),
+                read_only: Some(false),
+            }]
+        );
+
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]
@@ -627,6 +682,7 @@ mod tests {
                 path: path.clone(),
                 kind: "deleted",
                 content: None,
+                read_only: None,
             }]
         );
         // 持续不存在时不重复通知

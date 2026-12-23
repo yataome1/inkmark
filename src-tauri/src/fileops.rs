@@ -28,6 +28,11 @@ pub fn read_text(p: &Path) -> io::Result<String> {
     Ok(String::from_utf8_lossy(&fs::read(p)?).into_owned())
 }
 
+/// 检测文件在当前操作系统下是否为只读属性（specs/032 FR-3201）。
+pub fn is_readonly(p: &Path) -> bool {
+    fs::metadata(p).map(|m| m.permissions().readonly()).unwrap_or(false)
+}
+
 /// 先写临时文件、落盘后再替换，避免写一半时崩溃或断电导致原文件损坏（specs/022 NFR-2202）。
 pub fn write_atomic(p: &Path, content: &[u8]) -> io::Result<()> {
     if let Some(dir) = p.parent() {
@@ -378,6 +383,25 @@ mod tests {
         let f = d.join("bad.md");
         fs::write(&f, [b'a', 0xFF, b'b']).unwrap();
         assert_eq!(read_text(&f).unwrap(), "a\u{FFFD}b");
+    }
+
+    #[test]
+    fn is_readonly_reflects_file_permissions() {
+        let d = tmpdir("readonly");
+        let f = d.join("ro.md");
+        fs::write(&f, "hello").unwrap();
+        assert!(!is_readonly(&f));
+        let mut perms = fs::metadata(&f).unwrap().permissions();
+        perms.set_readonly(true);
+        fs::set_permissions(&f, perms).unwrap();
+        assert!(is_readonly(&f));
+        // 清理前恢复写权限，避免 Windows 无法删除只读临时文件
+        let mut writable = fs::metadata(&f).unwrap().permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
+        writable.set_readonly(false);
+        fs::set_permissions(&f, writable).unwrap();
+        assert!(!is_readonly(&f));
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

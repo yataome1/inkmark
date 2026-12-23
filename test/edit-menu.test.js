@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 require('./helpers/registry');
-const { editorItems, inputItems } = require('../src/edit-menu');
+const { blockItems, editorItems, inputItems } = require('../src/edit-menu');
 
 const labels = (items) => items.map((i) => (i === '-' ? '-' : `${i.label}${i.disabled ? '(x)' : ''}`)).join(',');
 const base = { hasSelection: false, canUndo: false, canRedo: false, readOnly: false };
@@ -26,6 +26,13 @@ test('只读：只有复制、复制为富文本、全选可用（specs/026 边�
     items.filter((i) => i !== '-' && !i.disabled).map((i) => i.label),
     ['复制', '复制为富文本', '全选'],
   );
+});
+
+test('Mermaid 与块级公式右键菜单为纯净对象专属菜单，不混入文本命令（specs/031 FR-3111）', () => {
+  assert.equal(labels(blockItems({ kind: 'mermaid', readOnly: false })), '编辑图表,-,复制图表源码,复制为图片,-,删除图表');
+  assert.equal(labels(blockItems({ kind: 'mermaid', readOnly: true })), '编辑图表(x),-,复制图表源码,复制为图片,-,删除图表(x)');
+  assert.equal(labels(blockItems({ kind: 'math', readOnly: false })), '编辑公式,-,复制公式源码,复制为图片,-,删除公式');
+  assert.equal(labels(blockItems({ kind: 'math', readOnly: true })), '编辑公式(x),-,复制公式源码,复制为图片,-,删除公式(x)');
 });
 
 test('链接、公式、图表的命令在顶部', () => {

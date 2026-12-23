@@ -1,4 +1,4 @@
-/* global Icons, RichCopy, Registry, FileTreeOps, Palette, WorkspaceSearch, PlatformKeys, FindUtils, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, DefaultEditor, ImageMenu, EditMenu, StatusMessage, ExternalChange, Recovery, HistoryDialog */
+/* global Icons, RichCopy, Registry, FileTreeOps, Palette, WorkspaceSearch, PlatformKeys, FindUtils, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, DefaultEditor, ImageMenu, EditMenu, StatusMessage, ExternalChange, Recovery, HistoryDialog, BlockEditor */
 'use strict';
 
 const api = window.inkmark;
@@ -34,8 +34,7 @@ const isTextInput = (el) => el instanceof HTMLInputElement || el instanceof HTML
 const basename = (p) => TextUtils.basename(p, OS);
 const dirname = (p) => TextUtils.dirname(p, OS);
 const joinPath = (dir, name) => TextUtils.joinPath(dir, name, OS);
-const tabTitle = (tab) =>
-  tab.kind === 'start' ? '开始' : tab.path ? `${basename(tab.path)}${tab.readOnly ? ' · 只读' : ''}` : `未命名-${tab.untitledNo}`;
+const tabTitle = (tab) => (tab.kind === 'start' ? '开始' : tab.path ? basename(tab.path) : `未命名-${tab.untitledNo}`);
 const docName = () => tabTitle(tabs.current);
 const isMarkdownPath = (p) => /\.(md|markdown|mdown|txt)$/i.test(p);
 
@@ -257,7 +256,7 @@ const bannerState = (tab) => tab.externalState || (tab.largeNotice ? 'large-file
 /** bundled 为内置的使用指南（'guide'，只读）或示例文档（'demo'）（specs/013） */
 function docFields(doc, bundled = null) {
   const { body, bom, eol } = DocFormat.split(doc ? doc.content : '');
-  const readOnly = bundled === 'guide';
+  const readOnly = bundled === 'guide' || !!doc?.readOnly;
   const large = !!doc && isLargeText(body);
   return {
     kind: 'doc',
@@ -342,8 +341,8 @@ async function saveTab(tab, as = false) {
   if (path !== tab.path) {
     tab.path = TabUtils.normalizePath(path);
     if (tab.readOnly) {
-      // 另存出的副本可以编辑（规格边界情况）
-      const copy = editor.createDoc(editor.docText(tab.doc));
+      // 另存出的副本可以编辑（规格边界情况、specs/032 FR-3204）
+      const copy = editor.createDoc(editor.docText(tab.doc), false, tab.doc.source);
       copy.scroll = editor.view.scrollSnapshot();
       tab.doc = copy;
       tab.readOnly = false;
@@ -670,7 +669,7 @@ function syncWatchFiles() {
   api.watchFiles(paths);
 }
 
-function applyExternalReload(tab, content, statusText) {
+function applyExternalReload(tab, content, statusText, readOnly) {
   const { body, bom, eol } = DocFormat.split(content);
   tab.format = { bom, eol };
   tab.externalState = null;
@@ -678,7 +677,18 @@ function applyExternalReload(tab, content, statusText) {
     tab.doc.source = true; // 重载后超过 5MB：同样改用源代码模式（FR-2502）
     tab.largeNotice = true;
   }
-  editor.reloadDoc(tab.doc, body);
+  const nextReadOnly = typeof readOnly === 'boolean' ? tab.bundled === 'guide' || readOnly : tab.readOnly;
+  if (nextReadOnly !== tab.readOnly) {
+    // 磁盘只读属性发生变化时重建 EditorState 以同步只读保护（specs/032 FR-3205）
+    const nextDoc = editor.createDoc(body, nextReadOnly, tab.doc.source);
+    if (tab === tabs.current) nextDoc.scroll = editor.view.scrollSnapshot();
+    tab.doc = nextDoc;
+    tab.readOnly = nextReadOnly;
+    if (tab === tabs.current) editor.activate(nextDoc);
+    tabs.render();
+  } else {
+    editor.reloadDoc(tab.doc, body);
+  }
   syncDirty(tab);
   if (tab === tabs.current) {
     externalBar.show(bannerState(tab));
@@ -696,7 +706,7 @@ async function reloadCurrentFromDisk() {
   try {
     const doc = await api.readFile(tab.path);
     recordHistory(tab, 'discarded'); // 被放弃的编辑记入版本历史（specs/022 US3-5）
-    applyExternalReload(tab, doc.content, '已重新加载最新内容');
+    applyExternalReload(tab, doc.content, '已重新加载最新内容', doc.readOnly);
   } catch (e) {
     alert(`无法重新加载文件：\n${tab.path}\n${e}`);
   }
@@ -728,7 +738,7 @@ const externalBar = ExternalChange.createBanner({
   saveShortcut: () => keyLabel('Mod+S'), // 显示时再取（specs/027）
 });
 
-function handleFileChanged({ path, kind, content }) {
+function handleFileChanged({ path, kind, content, readOnly }) {
   if (kind === 'dir-changed') return refreshDir(path); // specs/024 FR-2406
   if (!editor) return;
   const tab = tabs.find(TabUtils.pathKey(path));
@@ -740,7 +750,7 @@ function handleFileChanged({ path, kind, content }) {
   });
   if (decision.action === 'reload' && typeof content === 'string') {
     recordHistory(tab, 'external'); // 干净标签的文本即重载前的磁盘内容（specs/022 US3-4）
-    applyExternalReload(tab, content, decision.status);
+    applyExternalReload(tab, content, decision.status, readOnly);
   } else if (decision.action === 'prompt') {
     tab.externalState = decision.externalState;
     if (tab === tabs.current) externalBar.show(bannerState(tab));
@@ -1761,12 +1771,16 @@ const READ_ONLY_BLOCKED = new Set([
 ]);
 
 function readOnlyHint() {
-  showStatus('使用指南为只读，可用“另存为”保存副本');
+  showStatus(tabs.current?.bundled === 'guide' ? '使用指南为只读，可用“另存为”保存副本' : '当前文件为只读，可用“另存为”保存副本');
 }
 
 const about = About.create({ dialog: $('#about'), appInfo: api.appInfo, openLink: api.openLink });
 const imageFolder = ImageFolder.create({ dialog: $('#image-folder'), api, onStatus: showStatus });
 const defaultEditor = DefaultEditor.create({ dialog: $('#default-editor'), api, onStatus: showStatus });
+const blockEditor = BlockEditor.create({
+  dialog: $('#block-editor'),
+  onApply: (payload) => editor.applyBlockEdit(payload),
+});
 const dialogOpen = () => !!document.querySelector('dialog[open]');
 ImageMenu.attach({
   host: editorEl,
@@ -2169,6 +2183,17 @@ async function quitApp() {
     imageUrl,
     onStatus: showStatus,
     onReadOnly: readOnlyHint,
+    onEditBlock: (info) => blockEditor.open(info),
+    onCopyBlock: (source, kind) =>
+      navigator.clipboard
+        .writeText(source)
+        .then(() => showStatus(kind === 'mermaid' ? '已复制图表源码' : '已复制公式源码'))
+        .catch((e) => showStatus(`操作失败：${errorText(e)}`)),
+    onCopyBlockImage: (el) =>
+      new Promise((resolve) => resolve(EditMenu.copyBlockImage(el, editorEl))).then(
+        () => showStatus('已复制图片'),
+        (e) => showStatus(`操作失败：${errorText(e)}`),
+      ),
   });
   EditMenu.attach({
     host: editorEl,
@@ -2178,6 +2203,8 @@ async function quitApp() {
     onInsertTable: insertTable,
     onStatus: showStatus,
     onCopyRich: copyRich,
+    onEditBlock: (info) => blockEditor.open(info),
+    onDeleteBlock: (info) => editor.applyBlockEdit({ ...info, source: '', isNew: false }),
     nativePaste: OS === 'macos' ? api.pasteNative : undefined,
   });
   // 先应用侧边栏宽度与显隐，再恢复会话，避免恢复定位后编辑区宽度变化导致滚动偏移

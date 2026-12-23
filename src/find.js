@@ -194,6 +194,7 @@
       spec.effects.push(EditorView.scrollIntoView(m.from, { y: 'center' }));
     }
     view.dispatch(spec);
+    if (rendered && active >= 0) LivePreview.scrollToMatch?.(view, matches[active].from);
   }
 
   function clear(view) {
@@ -205,6 +206,7 @@
     active = -1;
     overflow = false;
     visibleMap = null;
+    LivePreview.clearJump?.();
     view.dispatch({ effects: setMarks.of(NONE) });
   }
 

@@ -1,7 +1,7 @@
 // 即时渲染（FR-604、FR-605）：只用装饰改变显示，文档文本不变。
 // 行内元素由 ViewPlugin 按可视区域计算；块级小部件必须由 StateField 提供，按块增量更新（FR-2501）。
 // 性能基准见下方“块级装饰”处的注释与 specs/025-perf-find/checklist.md（NFR-2502）。
-/* global CM, Render, Anchor, Finder, TableUi, TextUtils, MarkdownHtml, BlockCache */
+/* global CM, Render, Anchor, Finder, TableUi, TextUtils, MarkdownHtml, BlockCache, Icons */
 'use strict';
 
 (function (root) {
@@ -26,6 +26,58 @@
   let jump = null; // 最近一次大纲/目录跳转：其上方的图表异步渲染完成后要重新定位
 
   const JUMP_MARGIN = 16; // 标题行上方留白，避免行首的内边距被裁掉
+
+  /** 将即时渲染模式下当前查找命中（含长表格单元格内）居中滚动到视口，并在上方异步块渲染后修正 */
+  function centerMatchInDOM(view) {
+    const hit = view.contentDOM?.querySelector('.im-find-current, .im-find-empty-current');
+    if (!hit) return false;
+    const box = view.scrollDOM.getBoundingClientRect();
+    const rect = hit.getBoundingClientRect();
+    if (!box.height || (!rect.width && !rect.height)) return false;
+    const delta = rect.top + rect.height / 2 - (box.top + box.height / 2);
+    if (Math.abs(delta) > 4) view.scrollDOM.scrollTop += delta;
+    const wrap = hit.closest('.im-table-wrap');
+    if (wrap && wrap.scrollWidth > wrap.clientWidth) {
+      const wbox = wrap.getBoundingClientRect();
+      if (rect.left < wbox.left + 8 || rect.right > wbox.right - 8) {
+        wrap.scrollLeft += rect.left + rect.width / 2 - (wbox.left + wbox.width / 2);
+      }
+    }
+    return true;
+  }
+
+  function scrollToMatch(view, pos) {
+    if (typeof requestAnimationFrame !== 'function' || !view.contentDOM || !view.scrollDOM) return;
+    const current = { pos, until: Date.now() + 3000, match: true };
+    jump = current;
+    const cancel = () => {
+      if (jump === current) jump = null;
+    };
+    view.scrollDOM.addEventListener('wheel', cancel, { once: true, passive: true });
+    view.scrollDOM.addEventListener('pointerdown', cancel, { once: true, passive: true });
+    let tries = 0;
+    const check = () => {
+      if (jump !== current) return;
+      if (centerMatchInDOM(view)) {
+        if (++tries < 8) requestAnimationFrame(check);
+        return;
+      }
+      // 命中尚未进入视口（长距离跳转时上方块高度估算偏差所致）：按实际块位置拉回视口中心
+      view.requestMeasure({
+        read(v) {
+          const b = v.lineBlockAt(pos);
+          const box = v.scrollDOM.getBoundingClientRect();
+          return v.documentTop + b.top + b.height / 2 - (box.top + box.height / 2);
+        },
+        write(delta, v) {
+          if (jump !== current) return;
+          if (Math.abs(delta) > 4) v.scrollDOM.scrollTop += delta;
+          if (++tries < 12) requestAnimationFrame(check);
+        },
+      });
+    };
+    requestAnimationFrame(check);
+  }
 
   function jumpTo(view, pos) {
     const current = { pos, until: Date.now() + 3000 };
@@ -125,6 +177,12 @@
             cx.addElement(cx.elt('MathBlock', from, cx.lineStart + line.pos + 2 + single + 2));
             cx.nextLine();
             return true;
+          }
+          // 预检后续是否存在闭合 $$，避免用户刚敲下 $$ 时吞掉整篇下半文档
+          if (typeof cx.input?.read === 'function') {
+            const after = cx.lineStart + line.text.length;
+            const tail = cx.input.read(after, Math.min(cx.input.length, after + FRONT_MATTER_READ));
+            if (!/\n[ \t]*\$\$[ \t]*(?:\n|$)/.test(tail)) return false;
           }
           let end = cx.lineStart + line.text.length;
           while (cx.nextLine()) {
@@ -319,18 +377,37 @@
 
   const svgDone = new Map(); // 已渲染的 SVG 与高度：激活/未激活切换时同步显示，不闪烁
 
-  /** 块公式与 Mermaid；caretOffset 为单击时光标相对块首的位置（放进源码） */
+  /** 获取块级可视化元素（Mermaid / 块级公式）对应的文档范围与源码（specs/031） */
+  function blockInfoAt(view, el) {
+    if (!el) return null;
+    const kind = el.classList.contains('im-mermaid') ? 'mermaid' : el.classList.contains('im-math') ? 'math' : null;
+    if (!kind) return null;
+    const pos = view.posAtDOM(el);
+    let from = pos;
+    let to = pos;
+    view.state.field(blocks).deco.between(pos, pos, (f, t, d) => {
+      if (d.spec.widget instanceof BlockWidget) {
+        from = f;
+        to = t;
+      }
+    });
+    return { kind, from, to, source: el.dataset.source || '', view };
+  }
+
+  /** 块公式与 Mermaid：浏览态防误触（specs/031 FR-3101/FR-3102），仅通过悬停编辑按钮、双击或右键打开分栏弹窗 */
   class BlockWidget extends WidgetType {
-    constructor(kind, source, theme, caretOffset, active = false) {
+    constructor(kind, source, theme, onEditBlock = null, onCopyBlock = null, readOnly = false, onCopyBlockImage = null) {
       super();
       this.kind = kind;
       this.source = source;
       this.theme = theme;
-      this.caretOffset = caretOffset;
-      this.active = active;
+      this.onEditBlock = onEditBlock;
+      this.onCopyBlock = onCopyBlock;
+      this.readOnly = readOnly;
+      this.onCopyBlockImage = onCopyBlockImage;
     }
     eq(o) {
-      return o.kind === this.kind && o.source === this.source && o.theme === this.theme && o.active === this.active;
+      return o.kind === this.kind && o.source === this.source && o.theme === this.theme && o.readOnly === this.readOnly;
     }
     get key() {
       return `${this.theme}\n${this.source}`;
@@ -338,57 +415,140 @@
     get estimatedHeight() {
       return this.kind === 'mermaid' ? svgDone.get(this.key)?.height || 240 : 72;
     }
-    paint(el, view) {
+    paint(el, body, view) {
       if (this.kind === 'math') {
-        Render.renderMath(el, this.source, true);
+        Render.renderMath(body, this.source, true);
         return;
       }
       const done = svgDone.get(this.key);
       if (done) {
-        el.innerHTML = done.svg;
+        body.innerHTML = done.svg;
         return;
       }
       Render.renderMermaid(this.source, this.theme).then(
         (svg) => {
           if (el.dataset.source !== this.source) return;
-          el.innerHTML = svg;
-          el.classList.remove('im-error');
+          body.innerHTML = svg;
+          body.classList.remove('im-error');
           svgDone.set(this.key, { svg, height: el.offsetHeight });
           view.requestMeasure();
-          if (jump && Date.now() < jump.until) view.dispatch({ effects: EditorView.scrollIntoView(jump.pos, { y: 'start' }) });
+          if (jump && Date.now() < jump.until) {
+            if (jump.match) scrollToMatch(view, jump.pos);
+            else view.dispatch({ effects: EditorView.scrollIntoView(jump.pos, { y: 'start' }) });
+          }
         },
         (err) => {
           if (el.dataset.source !== this.source) return;
-          el.classList.add('im-error');
-          el.textContent = `图表错误：${err.message || err}`;
+          body.classList.add('im-error');
+          body.textContent = `图表错误：${err.message || err}`;
           view.requestMeasure();
         },
       );
     }
+    triggerEdit(el, view) {
+      if (view.state.readOnly || !this.onEditBlock) return;
+      const info = blockInfoAt(view, el);
+      if (info) this.onEditBlock(info);
+    }
     toDOM(view) {
       const el = document.createElement('div');
-      el.className = `im-block im-${this.kind}${this.active ? ' im-block-active' : ''}`;
+      el.className = `im-block im-${this.kind}`;
       el.dataset.source = this.source;
+      const body = document.createElement('div');
+      body.className = 'im-block-body';
+      const toolbar = document.createElement('div');
+      toolbar.className = 'im-block-toolbar';
+      const svgIcon = (name) => (typeof Icons !== 'undefined' ? Icons.svg(name) : '');
+
+      if (!view.state.readOnly && this.onEditBlock) {
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'im-block-btn im-block-edit';
+        const editLabel = this.kind === 'mermaid' ? '编辑图表' : '编辑公式';
+        editBtn.title = editLabel;
+        editBtn.setAttribute('aria-label', editLabel);
+        editBtn.innerHTML = svgIcon('edit');
+        editBtn.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        });
+        editBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          this.triggerEdit(el, view);
+        });
+        toolbar.append(editBtn);
+      }
+
+      if (this.onCopyBlock) {
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'im-block-btn im-block-copy';
+        copyBtn.title = '复制源码';
+        copyBtn.setAttribute('aria-label', '复制源码');
+        copyBtn.innerHTML = svgIcon('copy');
+        copyBtn.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        });
+        copyBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          this.onCopyBlock(el.dataset.source, this.kind);
+        });
+        toolbar.append(copyBtn);
+      }
+
+      if (this.onCopyBlockImage) {
+        const imgBtn = document.createElement('button');
+        imgBtn.type = 'button';
+        imgBtn.className = 'im-block-btn im-block-copy-image';
+        imgBtn.title = '复制为图片';
+        imgBtn.setAttribute('aria-label', '复制为图片');
+        imgBtn.innerHTML = svgIcon('image');
+        imgBtn.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        });
+        imgBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          this.onCopyBlockImage(el);
+        });
+        toolbar.append(imgBtn);
+      }
+
+      if (toolbar.childElementCount) {
+        const anchor = document.createElement('div');
+        anchor.className = 'im-block-toolbar-anchor';
+        anchor.append(toolbar);
+        el.append(anchor);
+      }
+      el.append(body);
+
       const done = this.kind === 'mermaid' && svgDone.get(this.key);
       if (done) el.style.minHeight = `${done.height}px`;
-      this.paint(el, view);
+      this.paint(el, body, view);
+
       el.addEventListener('mousedown', (e) => {
-        if (e.button !== 0) return;
+        if (e.button !== 0 || e.target.closest('.im-block-toolbar')) return;
         e.preventDefault();
-        view.dispatch({ selection: { anchor: view.posAtDOM(el) + el.widgetCaret } });
-        view.focus();
       });
-      el.widgetCaret = this.caretOffset;
+      el.addEventListener('dblclick', (e) => {
+        if (e.target.closest('.im-block-toolbar')) return;
+        e.preventDefault();
+        this.triggerEdit(el, view);
+      });
       return el;
     }
     updateDOM(el, view) {
       if (!el.classList.contains(`im-${this.kind}`)) return false;
-      el.classList.toggle('im-block-active', this.active);
+      const body = el.querySelector('.im-block-body');
+      if (!body) return false;
       el.dataset.source = this.source;
-      el.widgetCaret = this.caretOffset;
       clearTimeout(el.paintTimer);
-      if (this.kind === 'math') this.paint(el, view);
-      else el.paintTimer = setTimeout(() => this.paint(el, view), 300);
+      if (this.kind === 'math') this.paint(el, body, view);
+      else el.paintTimer = setTimeout(() => this.paint(el, body, view), 300);
       return true;
     }
     ignoreEvent() {
@@ -772,13 +932,14 @@
     }
   }
 
-  function blockContext(state, tree) {
+  function blockContext(state, tree, typing = null) {
     const ctx = {
       state,
       doc: state.doc,
       selection: state.selection,
       matches: Finder.ranges(state),
       theme: mermaidTheme(),
+      typing,
       _headings: null,
       get headings() {
         return (this._headings ??= headingsOf(state, tree));
@@ -787,16 +948,42 @@
     return ctx;
   }
 
+  /** 查找选区光标所在的可视化源码块（MathBlock 或已闭合 mermaid），用于手打时不立即收起（specs/031） */
+  function visualBlockAt(state, tree, pos) {
+    const { doc } = state;
+    let hit = null;
+    eachBlock(state, tree, pos, pos, (n) => {
+      if (n.name === 'MathBlock') {
+        hit = { from: doc.lineAt(n.from).from, to: doc.lineAt(n.to).to };
+      } else if (n.name === 'FencedCode') {
+        const info = n.node.getChild('CodeInfo');
+        const lang = info ? doc.sliceString(info.from, info.to).trim().toLowerCase() : '';
+        if (lang === 'mermaid') hit = { from: doc.lineAt(n.from).from, to: doc.lineAt(n.to).to };
+      }
+    });
+    return hit;
+  }
+
+  let blockCallbacks = { onEditBlock: null, onCopyBlock: null, onCopyBlockImage: null };
+
   /** 一个块的装饰（规则与 0.13.2 的整篇重建相同），追加到 out */
   function blockDeco(n, ctx, out) {
-    const { state, doc, selection, matches } = ctx;
-    const showBlock = (kind, source, caretOffset) => {
+    const { state, doc, selection, matches, typing } = ctx;
+    const isTyping = (from, to) => !!typing && from <= typing.to && to >= typing.from;
+    const showBlock = (kind, source) => {
       const from = doc.lineAt(n.from).from;
       const to = doc.lineAt(n.to).to;
-      const active = touches(selection, from, to);
-      const widget = new BlockWidget(kind, source, ctx.theme, caretOffset, active);
-      if (active) out.push(Decoration.widget({ widget, block: true, side: 1 }).range(to));
-      else out.push(Decoration.replace({ widget, block: true }).range(from, to));
+      if (isTyping(from, to)) return;
+      const widget = new BlockWidget(
+        kind,
+        source,
+        ctx.theme,
+        blockCallbacks.onEditBlock,
+        blockCallbacks.onCopyBlock,
+        !!state.readOnly,
+        blockCallbacks.onCopyBlockImage,
+      );
+      out.push(Decoration.replace({ widget, block: true }).range(from, to));
     };
     if (n.name === 'FrontMatter') {
       // 光标、选区或查找的当前匹配在区段内时展开，否则收起（US1-2、spec 边界情况）
@@ -808,20 +995,23 @@
       }
     } else if (n.name === 'MathBlock') {
       const text = doc.sliceString(n.from, n.to);
-      const source = text.replace(/^\$\$\s*/, '').replace(/\s*\$\$\s*$/, '');
-      showBlock('math', source, text.startsWith('$$\n') ? 3 : 2);
+      if (text.length >= 4 && text.trimEnd().endsWith('$$')) {
+        const source = text.replace(/^\$\$\s*/, '').replace(/\s*\$\$\s*$/, '');
+        showBlock('math', source);
+      }
     } else if (n.name === 'FencedCode') {
       const node = n.node;
       const first = doc.lineAt(n.from);
       const info = node.getChild('CodeInfo');
       const code = node.getChild('CodeText');
       const lang = info ? doc.sliceString(info.from, info.to).trim().toLowerCase() : '';
-      if (lang === 'mermaid' && code) {
-        showBlock('mermaid', doc.sliceString(code.from, code.to), first.length + 1);
+      const closing = node.lastChild;
+      const closed = closing && closing.name === 'CodeMark' && closing.from !== node.firstChild.from;
+      if (lang === 'mermaid' && code && closed) {
+        showBlock('mermaid', doc.sliceString(code.from, code.to));
       } else if (code && !touches(selection, n.from, n.to)) {
         out.push(HIDDEN_LINE.range(first.from));
-        const closing = node.lastChild;
-        if (closing.name === 'CodeMark' && closing.from !== node.firstChild.from) {
+        if (closed) {
           out.push(HIDDEN_LINE.range(doc.lineAt(closing.from).from));
         }
       }
@@ -884,16 +1074,16 @@
   const entryOf = (doc, n) => ({ from: n.from, to: n.to, name: n.name === 'Paragraph' ? 'Toc' : n.name });
 
   /** 整篇重建：初始、refresh 与对拍用 */
-  function rebuildAll(state) {
+  function rebuildAll(state, typing = null) {
     const tree = syntaxTree(state);
-    const ctx = blockContext(state, tree);
+    const ctx = blockContext(state, tree, typing);
     const out = [];
     const entries = [];
     eachBlock(state, tree, 0, state.doc.length, (n) => {
       entries.push(entryOf(state.doc, n));
       blockDeco(n, ctx, out);
     });
-    return { deco: Decoration.set(out, true), entries, stale: [] };
+    return { deco: Decoration.set(out, true), entries, stale: [], typing };
   }
 
   /** 只映射不重算（输入法组合、拖选中）：涉及的区间记为待重算，下一次正常更新时补上 */
@@ -903,7 +1093,8 @@
     changes.iterChangedRanges((_fA, _tA, fB, tB) => stale.push({ from: fB, to: tB }));
     for (const r of tr.startState.selection.ranges) stale.push({ from: changes.mapPos(r.from, -1), to: changes.mapPos(r.to, 1) });
     for (const r of tr.state.selection.ranges) stale.push({ from: r.from, to: r.to });
-    return { deco: value.deco.map(changes), entries: BlockCache.mapEntries(value.entries, (p, a) => changes.mapPos(p, a)), stale };
+    const typing = value.typing ? { from: changes.mapPos(value.typing.from, -1), to: changes.mapPos(value.typing.to, 1) } : null;
+    return { deco: value.deco.map(changes), entries: BlockCache.mapEntries(value.entries, (p, a) => changes.mapPos(p, a)), stale, typing };
   }
 
   function incremental(value, tr, treeChanged, findChanged) {
@@ -951,7 +1142,27 @@
       const before = Finder.ranges(tr.startState).map((m) => ({ ...m, from: changes.mapPos(m.from, 1), to: changes.mapPos(m.to, -1) }));
       for (const r of BlockCache.diffMatches(before, Finder.ranges(state))) dirty.push(lines(r.from, r.to));
     }
-    if (!dirty.length) return { deco, entries: next, stale: [] };
+    const prevTyping = value.typing ? { from: changes.mapPos(value.typing.from, -1), to: changes.mapPos(value.typing.to, 1) } : null;
+    let typing = prevTyping;
+    if (tr.docChanged && (tr.isUserEvent('input.type') || tr.isUserEvent('delete'))) {
+      const hit = visualBlockAt(state, tree, state.selection.main.head);
+      if (hit) typing = hit;
+    }
+    if (typing && !touches(state.selection, typing.from, typing.to)) {
+      dirty.push(lines(typing.from, typing.to));
+      typing = null;
+    } else if (typing && tr.docChanged) {
+      // 块范围可能随输入扩展，同步最新边界
+      const hit = visualBlockAt(state, tree, state.selection.main.head);
+      typing = hit || null;
+    }
+    if (prevTyping && (!typing || prevTyping.from !== typing.from || prevTyping.to !== typing.to)) {
+      dirty.push(lines(prevTyping.from, prevTyping.to));
+    }
+    if (typing && (!prevTyping || prevTyping.from !== typing.from || prevTyping.to !== typing.to)) {
+      dirty.push(lines(typing.from, typing.to));
+    }
+    if (!dirty.length) return { deco, entries: next, stale: [], typing };
 
     const ranges = BlockCache.closeRanges(dirty, (r) => {
       const ext = [];
@@ -961,7 +1172,7 @@
       });
       return ext;
     });
-    const ctx = blockContext(state, tree);
+    const ctx = blockContext(state, tree, typing);
     const add = [];
     const seen = new Set();
     for (const r of ranges) {
@@ -973,7 +1184,7 @@
       deco = deco.update({ filter: (f, t) => !(f <= r.to && t >= r.from), filterFrom: r.from, filterTo: r.to });
     }
     if (add.length) deco = deco.update({ add, sort: true });
-    return { deco, entries: next, stale: [] };
+    return { deco, entries: next, stale: [], typing };
   }
 
   // ---- 对拍（开发用，默认关闭）：控制台执行 LivePreview.verifyIncremental = true 后，每次增量更新再整篇重建并比较
@@ -1014,7 +1225,10 @@
   const blocks = StateField.define({
     create: rebuildAll,
     update(value, tr) {
-      if (tr.effects.some((e) => e.is(refresh))) return rebuildAll(tr.state);
+      if (tr.effects.some((e) => e.is(refresh))) {
+        const typing = value.typing && touches(tr.state.selection, value.typing.from, value.typing.to) ? value.typing : null;
+        return rebuildAll(tr.state, typing);
+      }
       if (tr.isUserEvent('input.type.compose') || (dragging && !tr.docChanged)) return mapOnly(value, tr);
       const treeChanged = syntaxTree(tr.state) !== syntaxTree(tr.startState);
       const findBefore = Finder.ranges(tr.startState);
@@ -1024,7 +1238,7 @@
       const next = incremental(value, tr, treeChanged, findChanged);
       if (verify.enabled) {
         verify.checks++;
-        const full = rebuildAll(tr.state);
+        const full = rebuildAll(tr.state, next.typing);
         const diff = sameEntries(next.entries, full.entries) || sameDecorations(next.deco, full.deco);
         if (diff) {
           verify.mismatches++;
@@ -1285,7 +1499,7 @@
     return Decoration.set(out, true);
   }
 
-  /** 上下方向键进入被整块替换的图表/公式：垂直移动本会跨过它们（US4-3） */
+  /** 上下方向键进入被整块替换的 Front Matter（图表/块级公式由分栏弹窗编辑，方向键平滑跨过，specs/031 FR-3101） */
   function moveIntoBlock(forward) {
     return (view) => {
       const range = view.state.selection.main;
@@ -1294,13 +1508,7 @@
       let target = null;
       view.state.field(blocks).deco.between(Math.min(range.head, dest), Math.max(range.head, dest), (from, to, deco) => {
         const widget = deco.spec.widget;
-        if (
-          from === to ||
-          !(widget instanceof BlockWidget || widget instanceof FrontMatterWidget) ||
-          range.head === from ||
-          range.head === to
-        )
-          return;
+        if (from === to || !(widget instanceof FrontMatterWidget) || range.head === from || range.head === to) return;
         if (target === null || forward) target ??= forward ? from : to;
         if (!forward) target = to;
       });
@@ -1310,8 +1518,9 @@
     };
   }
 
-  /** @param {{ imageUrl: (src: string) => Promise<string|null> }} options */
-  function extension({ imageUrl }) {
+  /** @param {{ imageUrl: (src: string) => Promise<string|null>, onEditBlock?: Function, onCopyBlock?: Function, onCopyBlockImage?: Function }} options */
+  function extension({ imageUrl, onEditBlock = null, onCopyBlock = null, onCopyBlockImage = null }) {
+    blockCallbacks = { onEditBlock, onCopyBlock, onCopyBlockImage };
     const inline = ViewPlugin.fromClass(
       class {
         constructor(view) {
@@ -1573,6 +1782,8 @@
     refresh,
     visibleText,
     jumpTo,
+    scrollToMatch,
+    blockInfoAt,
     revealInTable,
     isHidden,
     clearJump: () => (jump = null),

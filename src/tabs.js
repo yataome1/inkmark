@@ -130,6 +130,11 @@
       name.className = 'tab-name';
       const hint = document.createElement('span');
       hint.className = 'tab-hint';
+      const lock = document.createElement('span');
+      lock.className = 'tab-lock';
+      lock.innerHTML = root.Icons?.svg('lock') || '';
+      lock.title = '只读';
+      lock.setAttribute('aria-label', '只读');
       const close = document.createElement('button');
       close.className = 'tab-close';
       close.tabIndex = -1;
@@ -140,7 +145,7 @@
         e.stopPropagation();
         closeWithMouse(tab);
       });
-      el.append(name, hint, close);
+      el.append(name, hint, lock, close);
       el.addEventListener('click', () => onSelect(tab));
       el.addEventListener('pointerdown', (e) => startDrag(e, tab, el));
       el.addEventListener('mousedown', (e) => e.button === 1 && e.preventDefault());
@@ -157,6 +162,7 @@
     function refresh(tab) {
       const el = element(tab);
       el.classList.toggle('dirty', tab.dirty);
+      el.classList.toggle('readonly', !!tab.readOnly);
       el.classList.toggle('start', tab.kind === 'start');
       el.classList.toggle('active', tab === current);
       el.setAttribute('aria-selected', tab === current ? 'true' : 'false');
