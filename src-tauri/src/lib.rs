@@ -89,7 +89,7 @@ fn now_ms() -> u64 {
 }
 
 fn sha_hex(bytes: &[u8]) -> Option<String> {
-    sys::sha256(bytes).ok().map(|h| fileops::hex(&h))
+    fileops::sha256_hex(bytes).ok()
 }
 
 fn refresh_menu(app: &AppHandle) {
@@ -994,7 +994,6 @@ fn on_menu(app: &AppHandle, id: &str) {
     let _ = app.emit_to("main", "command", json!({ "cmd": cmd, "arg": arg }));
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
@@ -1104,7 +1103,6 @@ pub fn run() {
             let handle = app.handle().clone();
             let init_w = saved_win.as_ref().map_or(settings::DEFAULT_WIN_W, |w| w.width);
             let init_h = saved_win.as_ref().map_or(settings::DEFAULT_WIN_H, |w| w.height);
-            #[cfg_attr(not(windows), allow(unused_variables))]
             let win = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Inkmark")
                 .inner_size(init_w, init_h)

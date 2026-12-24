@@ -1,4 +1,5 @@
 // 设为默认 Markdown 编辑器引导对话框（specs/019 FR-1901–FR-1904）。浏览器中挂到 window.DefaultEditor，Node 中供测试 require。
+/* global DialogUi */
 'use strict';
 
 (function (root) {
@@ -25,31 +26,83 @@
     };
   }
 
-  function el(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  }
-
-  /** @param {{ dialog: HTMLDialogElement, api: object, onStatus: (text: string) => void }} options */
-  function create({ dialog, api, onStatus }) {
-    dialog.append(el('div', 'about-frame'));
-    dialog.setAttribute('aria-labelledby', 'default-editor-title');
-    dialog.addEventListener('click', (e) => e.target === dialog && dialog.close());
+  /** @param {{ dialog: HTMLDialogElement, api: object }} options */
+  function create({ dialog, api }) {
+    const { el, button, closeButton, mount } = DialogUi;
+    mount(dialog, 'default-editor-title');
 
     let checking = false;
-    async function recheck(silent = false) {
+    let currentPlatform = 'windows';
+    let statusEl = null;
+
+    function buildHeader() {
+      const header = el('header', 'about-header');
+      const heading = el('h2', 'about-heading', '设为默认 Markdown 编辑器');
+      heading.id = 'default-editor-title';
+      header.append(
+        heading,
+        closeButton(() => dialog.close()),
+      );
+      return header;
+    }
+
+    function renderConnected() {
+      statusEl = null;
+      window.removeEventListener('focus', onWindowFocus);
+      const body = el('div', 'about-body');
+      const status = el('div', 'default-editor-status ok', 'Inkmark 已设为默认 Markdown 编辑器');
+      status.setAttribute('role', 'status');
+      const tip = el(
+        'p',
+        'default-editor-summary',
+        currentPlatform === 'macos'
+          ? '现在可以直接在访达中双击 .md 文件，使用 Inkmark 打开并编辑。'
+          : '现在可以直接双击 .md 文件，使用 Inkmark 打开并编辑。',
+      );
+      body.append(status, tip);
+      dialog.firstElementChild.replaceChildren(buildHeader(), body);
+    }
+
+    function renderGuide(platform) {
+      currentPlatform = platform;
+      const { summary, steps, hasSettingsButton } = guideSteps(platform);
+      const body = el('div', 'about-body');
+      statusEl = el('div', 'default-editor-status warn', '当前尚未将 Inkmark 设为默认 Markdown 编辑器');
+      statusEl.setAttribute('role', 'status');
+      statusEl.setAttribute('aria-live', 'polite');
+      body.append(statusEl, el('p', 'default-editor-summary', summary));
+      const ol = el('ol', 'default-editor-steps');
+      for (const s of steps) ol.append(el('li', '', s));
+      body.append(ol);
+
+      if (hasSettingsButton) {
+        const actions = el('div', 'image-folder-actions');
+        actions.append(
+          button(
+            '打开系统默认应用设置',
+            async () => {
+              try {
+                await api.openDefaultAppsSettings();
+              } catch (e) {
+                alert(`无法打开系统默认应用设置：\n${e}`);
+              }
+            },
+            'about-button primary',
+          ),
+        );
+        body.append(actions);
+      }
+
+      dialog.firstElementChild.replaceChildren(buildHeader(), body);
+      window.addEventListener('focus', onWindowFocus);
+    }
+
+    async function recheck() {
       if (checking || !dialog.open) return;
       checking = true;
       try {
         const res = await api.defaultEditorStatus();
-        if (res?.isDefault) {
-          dialog.close();
-          onStatus('已将 Inkmark 设为默认 Markdown 编辑器');
-        } else if (!silent) {
-          onStatus('尚未检测到 .md 默认关联到 Inkmark，请在系统设置中完成选择');
-        }
+        if (res?.isDefault) renderConnected();
       } catch {
         // 忽略后台复检异常
       } finally {
@@ -57,52 +110,8 @@
       }
     }
 
-    const onWindowFocus = () => recheck(true);
+    const onWindowFocus = () => recheck();
     dialog.addEventListener('close', () => window.removeEventListener('focus', onWindowFocus));
-
-    function showGuide(platform) {
-      const { summary, steps, hasSettingsButton } = guideSteps(platform);
-      const header = el('header', 'about-header');
-      const heading = el('h2', 'about-heading', '设为默认 Markdown 编辑器');
-      heading.id = 'default-editor-title';
-      const closeBtn = el('button', 'dialog-close');
-      closeBtn.type = 'button';
-      closeBtn.title = '关闭 (Esc)';
-      closeBtn.setAttribute('aria-label', '关闭');
-      closeBtn.innerHTML =
-        '<svg viewBox="0 0 16 16" aria-hidden="true"><line x1="3.5" y1="3.5" x2="12.5" y2="12.5"/><line x1="12.5" y1="3.5" x2="3.5" y2="12.5"/></svg>';
-      closeBtn.addEventListener('click', () => dialog.close());
-      header.append(heading, closeBtn);
-
-      const body = el('div', 'about-body');
-      body.append(el('p', 'default-editor-summary', summary));
-      const ol = el('ol', 'default-editor-steps');
-      for (const s of steps) ol.append(el('li', '', s));
-      body.append(ol);
-
-      const actions = el('div', 'image-folder-actions');
-      if (hasSettingsButton) {
-        const openBtn = el('button', 'about-button primary', '打开系统默认应用设置');
-        openBtn.type = 'button';
-        openBtn.addEventListener('click', async () => {
-          try {
-            await api.openDefaultAppsSettings();
-          } catch (e) {
-            alert(`无法打开系统默认应用设置：\n${e}`);
-          }
-        });
-        actions.append(openBtn);
-      }
-      const checkBtn = el('button', 'about-button', '重新检测');
-      checkBtn.type = 'button';
-      checkBtn.addEventListener('click', () => recheck(false));
-      actions.append(checkBtn);
-      body.append(actions);
-
-      dialog.firstElementChild.replaceChildren(header, body);
-      window.addEventListener('focus', onWindowFocus);
-      dialog.showModal();
-    }
 
     async function run() {
       if (dialog.open) return;
@@ -113,11 +122,10 @@
         alert(`无法注册默认 Markdown 编辑器：\n${e}`);
         return;
       }
-      if (res?.isDefault) {
-        onStatus('Inkmark 已是默认的 Markdown 编辑器');
-        return;
-      }
-      showGuide(res?.platform || 'windows');
+      currentPlatform = res?.platform || 'windows';
+      if (res?.isDefault) renderConnected();
+      else renderGuide(currentPlatform);
+      dialog.showModal();
     }
 
     return { run };

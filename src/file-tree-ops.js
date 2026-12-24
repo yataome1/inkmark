@@ -321,13 +321,10 @@
 
     return {
       attachRow,
-      select,
       selectPath,
       selectedPath: () => selected()?.dataset.path || null,
-      startCreate,
       cancelEdit,
       /** 正在改名的行已不存在（如被外部删除）时取消改名（边界情况） */
-      isEditing: () => !!editing,
       editingRowPath: () => editing?.li.querySelector(':scope > .row[data-path]')?.dataset.path || null,
     };
   }

@@ -1,5 +1,5 @@
 // “关于”对话框（specs/009）：同一个 <dialog> 内切换关于、许可证、第三方声明、快捷键。
-/* global Registry */
+/* global Registry, DialogUi */
 'use strict';
 
 (function (root) {
@@ -22,36 +22,11 @@
     ].join('\n');
   }
 
-  function el(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  }
-
-  function button(text, action, className = 'about-button') {
-    const b = el('button', className, text);
-    b.type = 'button';
-    b.addEventListener('click', action);
-    return b;
-  }
-
-  /** 对话框右上角标准 X 图标关闭按钮（.specify/memory/design-system.md） */
-  function closeButton(action) {
-    const b = el('button', 'dialog-close');
-    b.type = 'button';
-    b.title = '关闭 (Esc)';
-    b.setAttribute('aria-label', '关闭');
-    b.innerHTML =
-      '<svg viewBox="0 0 16 16" aria-hidden="true"><line x1="3.5" y1="3.5" x2="12.5" y2="12.5"/><line x1="12.5" y1="3.5" x2="3.5" y2="12.5"/></svg>';
-    b.addEventListener('click', action);
-    return b;
-  }
-
   const fetchText = (url) => fetch(url).then((r) => r.text());
 
   /** @param {{ dialog: HTMLDialogElement, appInfo: () => Promise<object>, openLink: (kind: string) => void }} o */
   function create({ dialog, appInfo, openLink }) {
+    const { el, button, closeButton, mount } = DialogUi;
     let token = 0; // 切换视图后，较早的异步结果不再显示
     let thirdParty;
 
@@ -189,9 +164,7 @@
       body.append(columns);
     }
 
-    dialog.append(el('div', 'about-frame'));
-    dialog.setAttribute('aria-labelledby', 'about-title');
-    dialog.addEventListener('click', (e) => e.target === dialog && dialog.close());
+    mount(dialog, 'about-title');
 
     function open(show, ...args) {
       if (dialog.open) return;
@@ -200,7 +173,6 @@
     }
 
     return {
-      isOpen: () => dialog.open,
       about: () => open(showAbout),
       thirdParty: () => open(showThirdParty, false),
       shortcuts: () => open(showShortcuts),

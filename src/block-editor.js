@@ -1,6 +1,6 @@
 // Mermaid 图表与块级公式（$$...$$）分栏模态编辑对话框（specs/031 FR-3103–FR-3109）。
 // 纯原生实现：复用随包 Render.renderMermaid / Render.renderMath，零新增依赖；同时导出纯函数供单元测试。
-/* global Icons, Render */
+/* global Icons, Render, PlatformKeys */
 'use strict';
 
 (function (root) {
@@ -52,18 +52,19 @@
   }
 
   function create({ dialog, onApply }) {
-    const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || navigator.userAgent || '');
+    const isMac = typeof PlatformKeys !== 'undefined' && PlatformKeys.currentOs() === 'macos';
     const modHint = isMac ? '⌘Enter' : 'Ctrl+Enter';
 
+    dialog.setAttribute('aria-labelledby', 'block-editor-title');
     dialog.innerHTML = `
       <div class="block-editor-frame">
-        <div class="about-header">
+        <header class="about-header">
           <h2 class="about-heading" id="block-editor-title"></h2>
           <div class="block-editor-header-actions">
             <button type="button" class="dialog-icon-btn block-editor-expand" aria-label="展开" title="展开"></button>
             <button type="button" class="dialog-close" aria-label="关闭" title="关闭 (Esc)">${Icons.svg('close')}</button>
           </div>
-        </div>
+        </header>
         <div class="block-editor-split">
           <div class="block-editor-pane block-editor-source-pane">
             <div class="block-editor-pane-bar">
@@ -270,6 +271,24 @@
         return;
       }
 
+      function applyInitialFit() {
+        if (!session.userZoomed && baseSize) {
+          const cw = previewScroll.clientWidth - 40;
+          const ch = previewScroll.clientHeight - 40;
+          const initial = cw > 0 && ch > 0 ? Math.min(1, cw / baseSize.width, ch / baseSize.height) : 1;
+          applyZoom(Math.max(0.4, initial));
+        } else {
+          applyZoom(zoom);
+        }
+        setStatus('渲染正常', false);
+      }
+
+      function showStaleError(prefix, raw) {
+        previewContent.classList.add('stale');
+        showErrorBanner(`${prefix}：${firstLineOf(raw)}`, raw);
+        setStatus('语法有误（已保留上一版预览）', true);
+      }
+
       if (session.kind === 'math') {
         const probe = document.createElement('div');
         Render.renderMath(probe, trimmed, true);
@@ -284,20 +303,9 @@
           const katexNode = previewContent.querySelector('.katex') || previewContent;
           const r = katexNode.getBoundingClientRect();
           baseSize = r.width > 0 && r.height > 0 ? { width: r.width, height: r.height } : null;
-          if (!session.userZoomed && baseSize) {
-            const cw = previewScroll.clientWidth - 40;
-            const ch = previewScroll.clientHeight - 40;
-            const initial = cw > 0 && ch > 0 ? Math.min(1, cw / baseSize.width, ch / baseSize.height) : 1;
-            applyZoom(Math.max(0.4, initial));
-          } else {
-            applyZoom(zoom);
-          }
-          setStatus('渲染正常', false);
+          applyInitialFit();
         } else if (session.hasValidPreview) {
-          previewContent.classList.add('stale');
-          const msg = errNode.getAttribute('title') || errNode.textContent || '公式语法有误';
-          showErrorBanner(`公式语法未完成：${firstLineOf(msg)}`, msg);
-          setStatus('语法有误（已保留上一版预览）', true);
+          showStaleError('公式语法未完成', errNode.getAttribute('title') || errNode.textContent || '公式语法有误');
         } else {
           hideErrorBanner();
           previewContent.classList.remove('stale');
@@ -317,26 +325,12 @@
           session.hasValidPreview = true;
           const svgEl = previewContent.querySelector('svg');
           baseSize = svgEl ? readSvgBaseSize(svgEl) : null;
-          if (!session.userZoomed && baseSize) {
-            const cw = previewScroll.clientWidth - 40;
-            const ch = previewScroll.clientHeight - 40;
-            // 默认以不超出预览区宽度的清晰比例呈现（小图保持 100% 原始尺寸，超宽图自动适配宽度）
-            const initial = cw > 0 && ch > 0 ? Math.min(1, cw / baseSize.width, ch / baseSize.height) : 1;
-            applyZoom(Math.max(0.4, initial));
-          } else {
-            applyZoom(zoom);
-          }
-          setStatus('渲染正常', false);
+          applyInitialFit();
         },
         (err) => {
           if (seq !== renderSeq || !session) return;
           const raw = err?.message || String(err || '语法有误');
-          if (session.hasValidPreview) {
-            previewContent.classList.add('stale');
-            showErrorBanner(`图表语法未完成：${firstLineOf(raw)}`, raw);
-            setStatus('语法有误（已保留上一版预览）', true);
-            return;
-          }
+          if (session.hasValidPreview) return showStaleError('图表语法未完成', raw);
           baseSize = null;
           hideErrorBanner();
           previewContent.classList.remove('stale');

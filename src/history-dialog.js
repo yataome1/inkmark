@@ -1,34 +1,10 @@
 // 版本历史对话框与“与磁盘版本比较”视图（specs/022 FR-2206）。浏览器中挂到 window.HistoryDialog。
-/* global LineDiff, DocFormat */
+/* global LineDiff, DocFormat, DialogUi */
 'use strict';
 
 (function (root) {
   const SOURCE_LABELS = { save: '保存', external: '外部修改前', discarded: '放弃的编辑', 'before-restore': '恢复版本前' };
-
-  function el(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  }
-
-  function button(text, action, className = 'about-button') {
-    const b = el('button', className, text);
-    b.type = 'button';
-    b.addEventListener('click', action);
-    return b;
-  }
-
-  function closeButton(action) {
-    const b = el('button', 'dialog-close');
-    b.type = 'button';
-    b.title = '关闭 (Esc)';
-    b.setAttribute('aria-label', '关闭');
-    b.innerHTML =
-      '<svg viewBox="0 0 16 16" aria-hidden="true"><line x1="3.5" y1="3.5" x2="12.5" y2="12.5"/><line x1="12.5" y1="3.5" x2="3.5" y2="12.5"/></svg>';
-    b.addEventListener('click', action);
-    return b;
-  }
+  const el = (...args) => DialogUi.el(...args);
 
   const pad = (n) => String(n).padStart(2, '0');
   function formatTime(ms) {
@@ -67,9 +43,8 @@
    *   currentText: () => string, onRestore: (raw: string) => void, confirmClear: (name: string) => Promise<boolean> }} o
    */
   function create({ dialog, api, onStatus, currentText, onRestore, confirmClear }) {
-    dialog.append(el('div', 'about-frame'));
-    dialog.setAttribute('aria-labelledby', 'history-title');
-    dialog.addEventListener('click', (e) => e.target === dialog && dialog.close());
+    const { button, closeButton, mount } = DialogUi;
+    mount(dialog, 'history-title');
 
     function frame(title, ...body) {
       const header = el('header', 'about-header');

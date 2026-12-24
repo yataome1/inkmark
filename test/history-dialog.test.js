@@ -52,6 +52,8 @@ class Node_ {
 }
 
 global.document = { createElement: (tag) => new Node_(tag) };
+global.Icons = require('../src/icons');
+global.DialogUi = require('../src/dialog-ui');
 global.LineDiff = require('../src/line-diff');
 global.DocFormat = require('../src/doc-format');
 global.alert = () => {};

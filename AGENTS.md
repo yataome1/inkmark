@@ -45,9 +45,10 @@ specs/<NNN>-<kebab-name>/
 - 只实现 spec 中要求的内容：不预留扩展点、不加未被要求的配置项、不为一次性代码做抽象。
 - 设计系统（强制）：所有 UI 改动必须遵循 [Inkmark 设计系统](.specify/memory/design-system.md)（统一使用设计变量、按钮层级、模态对话框右上角 `×` 图标关闭按钮、浅色/深色主题一致性），不得引入散落硬编码色值或偏离规范的控件样式。
 - 修改范围限于需求所需；沿用现有风格；发现无关问题只记录（Issue），不顺手修改。
-- 安全（宪章 V）：CSP 只在 `tauri.conf.json` 中设置；asset 协议只按需授权已打开文档的目录；窗口禁止导航（`lib.rs` 的 `on_navigation`）；外部链接只经 opener 插件且仅限 http(s)。
+- 安全（宪章 V）：CSP 只在 `tauri.conf.json` 中设置；asset 协议只按需授权已打开文档的目录；窗口禁止导航（`lib.rs` 的 `on_navigation`）；外部链接只经 opener 插件且仅限 http(s)；新增 Rust IPC 命令须在 `plan.md` 写明路径/权限边界，不得向前端敞开任意路径读写。
 - 离线（宪章 II）：禁止在运行时从网络加载脚本、样式、字体；新增渲染能力必须随包分发。
-- 不丢数据（宪章 IV）：写文件统一走 `fileops::write_atomic`；任何替换当前文档或关闭窗口的操作先调用 `confirmLeave()`。
+- 不丢数据（宪章 IV）：写文件统一走 `fileops::write_atomic`（由 Rust 测试守卫）；任何替换当前文档或关闭窗口的操作先调用 `confirmLeave()`；异步保存与关窗流程须防重入，并按操作发起时的文档版本记脏。
+- 并发与资源：高频事件（如窗口 `Resized`/`Moved`）禁止直接 `thread::spawn`，须复用常驻防抖线程或异步调度。
 - 轻量（宪章 VII）：安装包 ≤ 10MB、免安装版 ≤ 15MB（CI 检查）；新增依赖须在 plan 中说明体积影响。
 - 快捷键：快捷键与菜单命令只在 `src/commands.json` 登记（specs/027）：文字、逻辑快捷键、macOS 例外、作用范围、快捷键列表分组都写在一条记录中，按所属菜单的位置插入，不追加在末尾。`menu.rs` 只编排菜单结构并按 id 引用；前端的按键处理、快捷键列表、命令面板由登记表派生。WebView2 有焦点时菜单快捷键不触发，所有全局快捷键仍由前端处理。`npm test` 检查重复按键、冲突的 macOS 例外、未实现的命令和缺少列表显示的快捷键；`cargo test` 按平台检查菜单项与登记表一一对应（菜单引用未登记的 id、登记了 `menu` 却不在该平台菜单中）。
 - CodeMirror、markdown-it、KaTeX、Mermaid、highlight.js 版本锁定为精确版本；升级须重新执行 `checklist.md` 全部场景。

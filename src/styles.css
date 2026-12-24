@@ -21,6 +21,10 @@
   --alert-warning: #9a6516;
   --alert-caution: #d1453b;
   --danger: #d1453b; /* 错误提示文字（specs/024 命名框） */
+  --find-bg: rgba(255, 196, 61, 0.45);
+  --find-empty: rgba(255, 196, 61, 0.9);
+  --find-current-bg: #ff9632;
+  --find-current-fg: #000000;
   color-scheme: light;
 }
 
@@ -43,8 +47,16 @@
     --alert-warning: #d29a3a;
     --alert-caution: #f06a5f;
     --danger: #f06a5f;
+    --find-bg: rgba(255, 196, 61, 0.28);
+    --find-empty: rgba(255, 196, 61, 0.85);
+    --find-current-bg: #e0862b;
+    --find-current-fg: #111111;
     color-scheme: dark;
   }
+}
+
+[hidden] {
+  display: none !important;
 }
 
 * {
@@ -495,9 +507,6 @@ body.resizing {
   align-items: center;
   gap: 6px;
 }
-.folder-name[hidden] {
-  display: none;
-}
 .folder-name .name {
   min-width: 0;
   overflow: hidden;
@@ -554,9 +563,6 @@ body.resizing {
   right: 0;
   bottom: 0;
   z-index: 5;
-}
-.im-scroll-grip[hidden] {
-  display: none;
 }
 /* ---------- 关于（specs/009） ---------- */
 #about,
@@ -631,7 +637,13 @@ body.resizing {
 }
 .about-body {
   overflow-y: auto;
-  padding: 20px;
+  padding: 16px 20px 20px;
+}
+.about-body > p:first-child {
+  margin-top: 0;
+}
+.about-body > p:last-child {
+  margin-bottom: 0;
 }
 .about-hero {
   display: flex;
@@ -781,9 +793,7 @@ body.resizing {
 :is(#about, #image-folder, #default-editor, #history, #block-editor) :is(button, summary, a, [tabindex]):focus,
 :is(#about, #image-folder, #default-editor, #history, #block-editor) :is(button, summary, a, [tabindex]):focus-visible,
 #start-page :is(button, a, [tabindex]):focus,
-#start-page :is(button, a, [tabindex]):focus-visible,
-button:focus,
-button:focus-visible {
+#start-page :is(button, a, [tabindex]):focus-visible {
   outline: none;
   box-shadow: none;
 }
@@ -799,6 +809,22 @@ button:focus-visible {
   padding-left: 20px;
   line-height: 1.8;
   color: var(--fg);
+}
+.default-editor-status {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-weight: 500;
+}
+.default-editor-status.ok {
+  border: 1px solid color-mix(in srgb, var(--alert-tip) 35%, transparent);
+  background: color-mix(in srgb, var(--alert-tip) 10%, transparent);
+  color: var(--alert-tip);
+}
+.default-editor-status.warn {
+  border: 1px solid color-mix(in srgb, var(--alert-warning) 35%, transparent);
+  background: color-mix(in srgb, var(--alert-warning) 10%, transparent);
+  color: var(--alert-warning);
 }
 .about-button.primary {
   border-color: var(--accent);
@@ -909,9 +935,6 @@ button:focus-visible {
   min-height: 0;
   overflow-y: auto;
   padding: 48px 32px;
-}
-#start-page[hidden] {
-  display: none;
 }
 .start-inner {
   max-width: 760px;
@@ -1096,18 +1119,12 @@ button:focus-visible {
   padding: 0 10px 0 12px;
   line-height: 1.75;
 }
-#editor .cm-activeLine {
-  background: rgba(74, 125, 255, 0.05);
+#editor .cm-activeLine,
+#editor .cm-activeLineGutter {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
 }
 #editor .cm-activeLineGutter {
-  background: rgba(74, 125, 255, 0.05);
   color: var(--fg);
-}
-@media (prefers-color-scheme: dark) {
-  #editor .cm-activeLine,
-  #editor .cm-activeLineGutter {
-    background: rgba(107, 149, 255, 0.08);
-  }
 }
 
 /* ---------- 即时渲染（FR-604） ---------- */
@@ -1540,9 +1557,6 @@ button:focus-visible {
   font-size: 12px;
   line-height: 1.5;
 }
-.block-editor-error-banner[hidden] {
-  display: none;
-}
 .block-editor-error-banner summary {
   cursor: pointer;
   white-space: nowrap;
@@ -1591,9 +1605,6 @@ button:focus-visible {
   border-radius: 6px;
   background: var(--sidebar-bg);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-}
-.block-editor-zoom[hidden] {
-  display: none;
 }
 .block-editor-zoom button {
   display: inline-flex;
@@ -1654,9 +1665,6 @@ button:focus-visible {
   background: var(--sidebar-bg);
   font-size: 13px;
 }
-.block-editor-confirm[hidden] {
-  display: none;
-}
 @media (max-width: 720px) {
   .block-editor-split {
     grid-template-columns: 1fr;
@@ -1669,14 +1677,8 @@ button:focus-visible {
     border-bottom: 1px solid var(--border);
   }
 }
-.im-block-active {
-  margin-top: 6px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-}
 .im-error {
-  color: #d9534f;
+  color: var(--danger);
   font-size: 13px;
   text-align: left;
 }
@@ -1743,12 +1745,7 @@ button:focus-visible {
 }
 .im-table-toolbar button.danger:hover {
   color: var(--danger);
-  background: rgba(209, 69, 59, 0.08);
-}
-@media (prefers-color-scheme: dark) {
-  .im-table-toolbar button.danger:hover {
-    background: rgba(240, 106, 95, 0.12);
-  }
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
 .im-table-sep {
   width: 1px;
@@ -1769,17 +1766,13 @@ button:focus-visible {
   user-select: none;
   touch-action: none;
 }
-.im-handle[hidden],
-.im-drop-line[hidden] {
-  display: none;
-}
 .im-handle:hover {
   color: var(--accent);
 }
 /* Obsidian 风格表格单元格连续框选高亮与柔和外框（specs/028 FR-2802） */
 .im-table td.im-cell-sel,
 .im-table th.im-cell-sel {
-  background: rgba(74, 125, 255, 0.12);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
 }
 .im-table .im-sel-top {
   border-top-color: var(--accent);
@@ -1792,12 +1785,6 @@ button:focus-visible {
 }
 .im-table .im-sel-right {
   border-right-color: var(--accent);
-}
-@media (prefers-color-scheme: dark) {
-  .im-table td.im-cell-sel,
-  .im-table th.im-cell-sel {
-    background: rgba(107, 149, 255, 0.18);
-  }
 }
 .im-handle-row {
   left: -20px;
@@ -1911,9 +1898,6 @@ button:focus-visible {
   border-radius: 6px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
 }
-#findbar[hidden] {
-  display: none;
-}
 /* ---------- 外部文件修改提示条（specs/018） ---------- */
 #external-bar {
   display: flex;
@@ -1925,9 +1909,6 @@ button:focus-visible {
   background: var(--sidebar-bg);
   border-bottom: 1px solid var(--border);
   font-size: 13px;
-}
-#external-bar[hidden] {
-  display: none;
 }
 .external-bar-msg {
   min-width: 0;
@@ -2036,27 +2017,27 @@ button:focus-visible {
   color: var(--danger);
 }
 .im-find-empty {
-  border-left: 2px solid rgba(255, 196, 61, 0.9);
+  border-left: 2px solid var(--find-empty);
   margin-right: -2px;
 }
 .im-find-empty-current {
-  border-left-color: #ff9632;
+  border-left-color: var(--find-current-bg);
 }
 .im-find {
-  background-color: rgba(255, 196, 61, 0.45) !important;
+  background-color: var(--find-bg) !important;
   border-radius: 2px;
 }
 .im-find * {
   background-color: transparent !important;
 }
 .im-find-current {
-  background-color: #ff9632 !important;
-  color: #000 !important;
+  background-color: var(--find-current-bg) !important;
+  color: var(--find-current-fg) !important;
   border-radius: 2px;
 }
 .im-find-current * {
   background-color: transparent !important;
-  color: #000 !important;
+  color: var(--find-current-fg) !important;
 }
 #find-count {
   flex: none;
@@ -2158,9 +2139,6 @@ button:focus-visible {
   border-radius: 6px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
 }
-#palette[hidden] {
-  display: none;
-}
 .palette-input {
   padding: 6px 10px;
   border: 1px solid var(--border);
@@ -2231,9 +2209,6 @@ button:focus-visible {
 }
 
 /* ---------- 侧边栏“搜索”页（specs/024 FR-2402） ---------- */
-#pane-search {
-  padding-top: 8px;
-}
 .search-box {
   display: flex;
   align-items: center;
@@ -2276,9 +2251,6 @@ button:focus-visible {
   width: 13px;
   height: 13px;
   display: block;
-}
-.search-clear[hidden] {
-  display: none;
 }
 .search-clear:hover {
   background: var(--hover);
@@ -2371,9 +2343,4 @@ button:focus-visible {
 }
 .search-no-folder .link-button {
   margin: 0;
-}
-.search-body[hidden],
-.search-no-folder[hidden],
-.search-error[hidden] {
-  display: none;
 }

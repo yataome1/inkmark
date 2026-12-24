@@ -1992,14 +1992,15 @@ function openPalette(prefix) {
 
 // ---------------------------------------------------------------- 在文件夹中搜索（specs/024 FR-2402）
 
-/** 打开的文件可能尚未成为当前文档：最多等 5 秒，成为当前文档后执行 fn */
-async function whenCurrent(path, fn) {
+/** 打开的文件可能尚未成为当前文档：最多等 5 秒，成为当前文档后执行 fn；超时调用 onTimeout */
+async function whenCurrent(path, fn, onTimeout) {
   for (let i = 0; i < 100; i++) {
     if (!tabs.find(TabUtils.pathKey(path))) return;
     const tab = tabs.current;
     if (tab?.doc && tab.path && TabUtils.pathKey(tab.path) === TabUtils.pathKey(path)) return fn();
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
+  onTimeout?.();
 }
 
 const workspaceSearch = WorkspaceSearch.create({
@@ -2045,17 +2046,6 @@ function jumpToAnchor(raw) {
   else showStatus(`找不到标题：#${anchor}`);
 }
 
-/** 打开的文件可能是尚未载入的标签：最多等 5 秒让它成为当前文档再跳转，超时也给出一次性提示 */
-async function jumpInFile(path, anchor) {
-  for (let i = 0; i < 100; i++) {
-    if (!tabs.find(TabUtils.pathKey(path))) return; // 打不开时已弹出提示
-    const tab = tabs.current;
-    if (tab?.doc && tab.path && TabUtils.pathKey(tab.path) === TabUtils.pathKey(path)) return jumpToAnchor(anchor);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  showStatus(`找不到标题：#${decodeAnchor(anchor)}`);
-}
-
 /** Ctrl+单击（macOS 为 ⌘+单击，specs/015）与右键“打开链接”（specs/014）共用 */
 function openLink(url) {
   if (/^https?:/i.test(url)) return api.openExternal(url);
@@ -2063,8 +2053,17 @@ function openLink(url) {
   const hash = url.indexOf('#');
   const file = hash === -1 ? url : url.slice(0, hash);
   if (state.path && isMarkdownPath(file)) {
-    const path = resolvePath(dirname(state.path), decodeURI(file));
-    openPath(path).then(() => hash !== -1 && url.length > hash + 1 && jumpInFile(path, url.slice(hash + 1))); // US3-5
+    const path = resolvePath(dirname(state.path), decodeAnchor(file));
+    openPath(path).then(
+      () =>
+        hash !== -1 &&
+        url.length > hash + 1 &&
+        whenCurrent(
+          path,
+          () => jumpToAnchor(url.slice(hash + 1)),
+          () => showStatus(`找不到标题：#${decodeAnchor(url.slice(hash + 1))}`),
+        ),
+    ); // US3-5
   }
 }
 

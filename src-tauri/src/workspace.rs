@@ -34,9 +34,9 @@ fn msg(e: io::Error) -> String {
     }
 }
 
-/// 只列出 Markdown 文件与文件夹，跳过隐藏项与 node_modules（与 `fileops::list_dir` 相同）
+/// 只列出 Markdown 文件与文件夹，跳过隐藏项与 node_modules（复用 `fileops::is_visible`）
 pub fn visible(name: &str, is_dir: bool) -> bool {
-    !name.starts_with('.') && name != "node_modules" && (is_dir || crate::fileops::is_markdown(Path::new(name)))
+    crate::fileops::is_visible(name, is_dir)
 }
 
 impl Root {

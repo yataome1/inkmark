@@ -460,63 +460,33 @@
       const toolbar = document.createElement('div');
       toolbar.className = 'im-block-toolbar';
       const svgIcon = (name) => (typeof Icons !== 'undefined' ? Icons.svg(name) : '');
+      const addToolbarBtn = (cls, label, icon, onClick) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `im-block-btn ${cls}`;
+        btn.title = label;
+        btn.setAttribute('aria-label', label);
+        btn.innerHTML = svgIcon(icon);
+        btn.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        });
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onClick();
+        });
+        toolbar.append(btn);
+      };
 
       if (!view.state.readOnly && this.onEditBlock) {
-        const editBtn = document.createElement('button');
-        editBtn.type = 'button';
-        editBtn.className = 'im-block-btn im-block-edit';
-        const editLabel = this.kind === 'mermaid' ? '编辑图表' : '编辑公式';
-        editBtn.title = editLabel;
-        editBtn.setAttribute('aria-label', editLabel);
-        editBtn.innerHTML = svgIcon('edit');
-        editBtn.addEventListener('mousedown', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-        });
-        editBtn.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          this.triggerEdit(el, view);
-        });
-        toolbar.append(editBtn);
+        addToolbarBtn('im-block-edit', this.kind === 'mermaid' ? '编辑图表' : '编辑公式', 'edit', () => this.triggerEdit(el, view));
       }
-
       if (this.onCopyBlock) {
-        const copyBtn = document.createElement('button');
-        copyBtn.type = 'button';
-        copyBtn.className = 'im-block-btn im-block-copy';
-        copyBtn.title = '复制源码';
-        copyBtn.setAttribute('aria-label', '复制源码');
-        copyBtn.innerHTML = svgIcon('copy');
-        copyBtn.addEventListener('mousedown', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-        });
-        copyBtn.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          this.onCopyBlock(el.dataset.source, this.kind);
-        });
-        toolbar.append(copyBtn);
+        addToolbarBtn('im-block-copy', '复制源码', 'copy', () => this.onCopyBlock(el.dataset.source, this.kind));
       }
-
       if (this.onCopyBlockImage) {
-        const imgBtn = document.createElement('button');
-        imgBtn.type = 'button';
-        imgBtn.className = 'im-block-btn im-block-copy-image';
-        imgBtn.title = '复制为图片';
-        imgBtn.setAttribute('aria-label', '复制为图片');
-        imgBtn.innerHTML = svgIcon('image');
-        imgBtn.addEventListener('mousedown', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-        });
-        imgBtn.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          this.onCopyBlockImage(el);
-        });
-        toolbar.append(imgBtn);
+        addToolbarBtn('im-block-copy-image', '复制为图片', 'image', () => this.onCopyBlockImage(el));
       }
 
       if (toolbar.childElementCount) {
@@ -1797,7 +1767,6 @@
     },
     verifyStats: () => ({ checks: verify.checks, mismatches: verify.mismatches, last: verify.last }),
     blocks, // 块级装饰的 StateField，供 test/live-preview-incremental.test.js 不经视图对拍
-    isDragging: () => dragging,
     setDragging(value) {
       dragging = value;
     },

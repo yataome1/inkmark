@@ -1,37 +1,12 @@
 // 图片文件夹对话框（specs/011 FR-1105）：查看、更改、打开、恢复默认。
+/* global DialogUi */
 'use strict';
 
 (function (root) {
-  function el(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  }
-
-  function button(text, action, className = 'about-button') {
-    const b = el('button', className, text);
-    b.type = 'button';
-    b.addEventListener('click', action);
-    return b;
-  }
-
-  function closeButton(action) {
-    const b = el('button', 'dialog-close');
-    b.type = 'button';
-    b.title = '关闭 (Esc)';
-    b.setAttribute('aria-label', '关闭');
-    b.innerHTML =
-      '<svg viewBox="0 0 16 16" aria-hidden="true"><line x1="3.5" y1="3.5" x2="12.5" y2="12.5"/><line x1="12.5" y1="3.5" x2="3.5" y2="12.5"/></svg>';
-    b.addEventListener('click', action);
-    return b;
-  }
-
   /** @param {{ dialog: HTMLDialogElement, api: object, onStatus: (text: string) => void }} o */
   function create({ dialog, api, onStatus }) {
-    dialog.append(el('div', 'about-frame'));
-    dialog.setAttribute('aria-labelledby', 'image-folder-title');
-    dialog.addEventListener('click', (e) => e.target === dialog && dialog.close());
+    const { el, button, closeButton, mount } = DialogUi;
+    mount(dialog, 'image-folder-title');
 
     async function change(path) {
       const info = await api.imageFolder();

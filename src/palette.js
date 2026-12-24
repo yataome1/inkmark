@@ -217,7 +217,6 @@
         input.focus();
         document.addEventListener('pointerdown', outside, true);
       },
-      close,
       isOpen: () => !o.el.hidden,
       /** 后台重新遍历完成后刷新列表，保留输入（stale-while-revalidate） */
       refresh: () => !o.el.hidden && render(),

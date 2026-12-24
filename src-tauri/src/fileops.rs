@@ -111,6 +111,11 @@ pub fn path_info(paths: &[String]) -> Vec<PathInfo> {
         .collect()
 }
 
+/// 只列出 Markdown 文件与文件夹，跳过隐藏项与 node_modules（与 `workspace::visible` 共用）
+pub fn is_visible(name: &str, is_dir: bool) -> bool {
+    !name.starts_with('.') && name != "node_modules" && (is_dir || is_markdown(Path::new(name)))
+}
+
 /// 一层目录：文件夹在前，其次 Markdown 文件；忽略隐藏项与 node_modules。
 pub fn list_dir(dir: &Path) -> io::Result<Vec<Entry>> {
     let mut out: Vec<Entry> = fs::read_dir(dir)?
@@ -118,8 +123,7 @@ pub fn list_dir(dir: &Path) -> io::Result<Vec<Entry>> {
         .filter_map(|e| {
             let name = e.file_name().to_string_lossy().into_owned();
             let is_dir = e.file_type().ok()?.is_dir();
-            let keep = !name.starts_with('.') && name != "node_modules" && (is_dir || is_markdown(&e.path()));
-            keep.then(|| Entry {
+            is_visible(&name, is_dir).then(|| Entry {
                 path: e.path().to_string_lossy().into_owned(),
                 name,
                 dir: is_dir,
@@ -137,6 +141,11 @@ pub fn list_dir(dir: &Path) -> io::Result<Vec<Entry>> {
 /// 小写十六进制
 pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// SHA-256 小写十六进制摘要
+pub fn sha256_hex(bytes: &[u8]) -> io::Result<String> {
+    crate::sys::sha256(bytes).map(|h| hex(&h))
 }
 
 /// 内容哈希名：SHA-256 前 128 位的十六进制 + 小写扩展名（FR-1102）
@@ -524,19 +533,10 @@ mod tests {
         let saved = save_image(&lib, "p.png", b"pic").unwrap();
         let name = saved.file_name().unwrap();
         assert_eq!(resolve_image(&saved, &lib), Some(saved.clone()));
-        let moved = Path::new(r"C:Userssomeone-elseAppDataLocalinkmark-images").join(name);
+        let moved = Path::new(r"C:\Users\someone-else\AppData\Local\inkmark-images").join(name);
         assert_eq!(resolve_image(&moved, &lib), Some(lib.join(name)));
         fs::write(lib.join("cat.png"), b"c").unwrap();
-        assert_eq!(
-            resolve_image(
-                Path::new(
-                    r"C:
-owherecat.png"
-                ),
-                &lib
-            ),
-            None
-        );
+        assert_eq!(resolve_image(Path::new(r"C:\nowhere\cat.png"), &lib), None);
         assert_eq!(resolve_image(&lib.join("a.md"), &lib), None);
     }
 

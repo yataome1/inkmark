@@ -375,9 +375,10 @@
         step();
       };
       setStatus('正在搜索…', true);
-      for (const f of o.unsaved()) queue.push(f);
+      const unsaved = o.unsaved();
+      for (const f of unsaved) queue.push(f);
       pump();
-      const skip = o.unsaved().map((f) => f.path);
+      const skip = unsaved.map((f) => f.path);
       try {
         const id = await o.api.workspaceSearch({ text, ...options }, skip, (e) => {
           if (mine !== run) return;

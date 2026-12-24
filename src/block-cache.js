@@ -15,8 +15,6 @@
     return out;
   }
 
-  const overlaps = (a, from, to) => a.from <= to && a.to >= from;
-
   /** 条目（{ from, to, name }）按修改映射到新文档；mapPos(pos, assoc) 同 ChangeSet.mapPos */
   function mapEntries(entries, mapPos) {
     return entries.map((e) => {
@@ -121,7 +119,7 @@
     return current;
   }
 
-  const api = { mergeRanges, overlaps, mapEntries, diffEntries, rescan, diffMatches, closeRanges };
+  const api = { mergeRanges, mapEntries, diffEntries, rescan, diffMatches, closeRanges };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BlockCache = api;
 })(this);

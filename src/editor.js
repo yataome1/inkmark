@@ -558,7 +558,6 @@
       activate,
       docText: (doc) => docOf(doc).toString(),
       isDocDirty: (doc) => !!doc && (!doc.saved || !doc.saved.eq(docOf(doc))), // 懒加载前 doc 为 null
-      isDirty: () => !current.saved || !current.saved.eq(view.state.doc),
       markSaved(doc = current, saved = docOf(doc)) {
         doc.saved = saved;
       },
@@ -614,7 +613,6 @@
         });
       },
       isSource: () => current.source,
-      isReadOnly: () => view.state.readOnly,
       toggleSource() {
         current.source = !current.source;
         view.dispatch({ effects: mode.reconfigure(previewFor(current.source)) });
