@@ -7,11 +7,6 @@
   const invoke = T.core.invoke;
   const win = T.window.getCurrentWindow();
   const webview = T.webview.getCurrentWebview();
-  const MD_FILTERS = [
-    { name: 'Markdown', extensions: ['md', 'markdown', 'mdown'] },
-    { name: '文本文件', extensions: ['txt'] },
-    { name: '所有文件', extensions: ['*'] },
-  ];
 
   /** 三个按钮的对话框，返回 'yes' | 'no' | 'cancel' */
   async function askThree(message, title, yes, no, cancel) {
@@ -22,7 +17,7 @@
   }
 
   async function askExportPath(defaultPath, ext, label) {
-    return T.dialog.save({ defaultPath, filters: [{ name: label, extensions: [ext] }] });
+    return invoke('pick_export_file', { defaultPath, ext, label });
   }
 
   window.inkmark = {
@@ -35,7 +30,7 @@
     },
     readFile: (path) => invoke('read_file', { path }),
     async openDialog() {
-      const path = await T.dialog.open({ multiple: false, directory: false, filters: MD_FILTERS });
+      const path = await invoke('pick_open_file');
       return path ? invoke('read_file', { path }) : null;
     },
     // 对话框在 Rust 端显示：选择的文件夹才能作为工作区根目录（specs/024 NFR-2402），同时写入设置的 folder
@@ -76,7 +71,7 @@
       });
       return r === '删除' || r === 'Ok';
     },
-    askSavePath: (defaultPath) => T.dialog.save({ defaultPath, filters: MD_FILTERS }),
+    askSavePath: (defaultPath) => invoke('pick_save_file', { defaultPath }),
     listDir: (dir) => invoke('list_dir', { dir }),
     pathInfo: (paths) => invoke('path_info', { paths }),
     setFavoriteMenu: (favorited, enabled) => invoke('set_favorite_menu', { favorited, enabled }),
@@ -91,14 +86,14 @@
     clipboardWriteRich: (html, text) => invoke('clipboard_write_rich', { html, text }),
     saveImageAs: (src, dest) => invoke('save_image_as', { src, dest }),
     openImage: (path) => invoke('open_image', { path }),
-    askSaveImagePath: (defaultPath, ext) => T.dialog.save({ defaultPath, filters: [{ name: '图片', extensions: [ext] }] }),
+    askSaveImagePath: (defaultPath, ext) => invoke('pick_save_image', { defaultPath, ext }),
     imageFolder: () => invoke('image_folder'),
     setImageFolder: (path, copy) => invoke('set_image_folder', { path, copy }),
     openImageFolder: () => invoke('open_image_folder'),
     copyShareImages: (target, paths) => invoke('copy_share_images', { target, paths }),
     importImages: (paths) => invoke('import_images', { paths }),
     writeExport: (path, content) => invoke('export_html', { path, html: content }),
-    pickFolder: () => T.dialog.open({ directory: true }),
+    pickFolder: () => invoke('pick_image_folder'),
     /** @returns {Promise<'copy'|'skip'|'cancel'>} */
     async confirmCopyImages(count) {
       const r = await askThree(
@@ -202,7 +197,7 @@
     onFileChanged: (cb) => T.event.listen('file-changed', (e) => cb(e.payload)),
     /** cb(event)：调用 event.preventDefault() 取消关闭 */
     onCloseRequested: (cb) => win.onCloseRequested(cb),
-    /** cb({ type, paths })：Tauri 接管了文件拖放，网页的 drop 事件拿不到文件路径 */
-    onDragDrop: (cb) => webview.onDragDropEvent((e) => cb(e.payload)),
+    /** cb({ type, paths })：由 Rust 端先登记 PathScope 白名单后再派发，消除拖放时序竞态 */
+    onDragDrop: (cb) => T.event.listen('file-drop', (e) => cb({ type: 'drop', paths: e.payload })),
   };
 })();

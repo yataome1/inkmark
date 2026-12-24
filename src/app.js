@@ -1007,11 +1007,15 @@ async function fillDir(ul, dir) {
   } catch {
     entries = [];
   }
+  const depth = Number(ul.dataset.depth || 0);
   if (!entries.length) {
-    ul.innerHTML = '<li class="row empty">（空）</li>';
+    const li = document.createElement('li');
+    li.className = 'row empty';
+    li.style.paddingLeft = `${14 + depth * 14 + 18}px`;
+    li.textContent = '（空）';
+    ul.replaceChildren(li);
     return;
   }
-  const depth = Number(ul.dataset.depth || 0);
   ul.replaceChildren(
     ...entries.map((e) => {
       const li = document.createElement('li');

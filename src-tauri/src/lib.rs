@@ -4,6 +4,7 @@ mod bundled;
 mod fileops;
 mod history;
 mod menu;
+mod path_scope;
 mod pdf;
 mod recovery;
 mod registry;
@@ -40,6 +41,8 @@ struct AppState {
     workspace: Mutex<Option<workspace::Root>>,
     /// 可以作为工作区根目录的文件夹（规范化后）：启动时设置中的工作区与收藏的文件夹，加上本次在对话框中选择的
     allowed_roots: Mutex<Vec<PathBuf>>,
+    /// 统一 IPC 路径白名单授权注册表（宪章 V）
+    path_scope: Mutex<path_scope::PathScope>,
     /// 进行中的全文搜索：id → 取消标志
     searches: Mutex<std::collections::HashMap<u32, std::sync::Arc<std::sync::atomic::AtomicBool>>>,
     /// 最近一次非最小化/非全屏的主窗口状态与常驻防抖落盘队列（specs/030）
@@ -157,6 +160,12 @@ fn open_files(app: &AppHandle, files: Vec<String>) {
         EARLY_FILES.lock().unwrap().extend(files);
         return;
     };
+    {
+        let mut scope = state.path_scope.lock().unwrap();
+        for f in &files {
+            scope.allow_file(Path::new(f));
+        }
+    }
     let mut pending = state.initial_files.lock().unwrap();
     if let Some(list) = pending.as_mut() {
         list.extend(files);
@@ -203,8 +212,12 @@ fn quit_app(app: AppHandle) {
 #[tauri::command]
 fn read_file(app: AppHandle, state: State<AppState>, path: String) -> CmdResult<Doc> {
     let p = PathBuf::from(&path);
+    if !state.path_scope.lock().unwrap().can_read_doc(&p) {
+        return Err("无权读取该文件".into());
+    }
     let content = fileops::read_text(&p).map_err(err)?;
     let read_only = fileops::is_readonly(&p);
+    state.path_scope.lock().unwrap().allow_file(&p);
     state.watcher.record_snapshot(&path, content.as_bytes());
     remember(&app, &state, &p);
     Ok(Doc {
@@ -234,9 +247,12 @@ fn write_and_record(p: &Path, bytes: &[u8], history: Option<&Path>) -> std::io::
 #[tauri::command]
 async fn save_file(app: AppHandle, path: String, content: String) -> CmdResult<String> {
     let p = PathBuf::from(&path);
+    let state = app.state::<AppState>();
+    if !state.path_scope.lock().unwrap().can_write_doc(&p) {
+        return Err("无权写入该文件".into());
+    }
     let history = history_allowed(&app, &p).then(|| history_dir(&app));
     write_and_record(&p, content.as_bytes(), history.as_deref()).map_err(err)?;
-    let state = app.state::<AppState>();
     state.watcher.record_snapshot(&path, content.as_bytes());
     remember(&app, &state, &p);
     Ok(path)
@@ -256,6 +272,16 @@ fn recovery_dir(app: &AppHandle) -> PathBuf {
 
 #[tauri::command]
 async fn recovery_write(app: AppHandle, id: String, snap: recovery::SnapIn) -> CmdResult<()> {
+    if let Some(p) = snap.path.as_deref()
+        && !app
+            .state::<AppState>()
+            .path_scope
+            .lock()
+            .unwrap()
+            .can_read_doc(Path::new(p))
+    {
+        return Err("无权为未授权路径写入恢复快照".into());
+    }
     let disk_hash = snap.path.as_deref().and_then(|p| {
         let known = app.state::<AppState>().watcher.known_hash(p);
         known
@@ -404,11 +430,124 @@ async fn pick_folder(app: AppHandle) -> CmdResult<Option<String>> {
     if let Ok(canon) = std::fs::canonicalize(&path) {
         state.allowed_roots.lock().unwrap().push(canon);
     }
+    state.path_scope.lock().unwrap().allow_dir(&path);
     let folder = path.to_string_lossy().into_owned();
     let mut patch = Map::new();
     patch.insert("folder".into(), json!(folder));
     state.settings.lock().unwrap().update(patch).map_err(err)?;
     Ok(Some(folder))
+}
+
+fn configure_save_dialog<R: tauri::Runtime>(
+    mut dialog: tauri_plugin_dialog::FileDialogBuilder<R>,
+    default_path: Option<&str>,
+) -> tauri_plugin_dialog::FileDialogBuilder<R> {
+    if let Some(raw) = default_path.filter(|s| !s.is_empty()) {
+        let p = Path::new(raw);
+        if let Some(dir) = p.parent().filter(|d| !d.as_os_str().is_empty() && d.is_dir()) {
+            dialog = dialog.set_directory(dir);
+        }
+        if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
+            dialog = dialog.set_file_name(name);
+        }
+    }
+    dialog
+}
+
+#[tauri::command]
+async fn pick_open_file(app: AppHandle) -> CmdResult<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let mut dialog = app
+        .dialog()
+        .file()
+        .add_filter("Markdown", &["md", "markdown", "mdown"])
+        .add_filter("文本文件", &["txt"])
+        .add_filter("所有文件", &["*"]);
+    if let Some(win) = app.get_webview_window("main") {
+        dialog = dialog.set_parent(&win);
+    }
+    let Some(picked) = dialog.blocking_pick_file() else {
+        return Ok(None);
+    };
+    let path = picked.into_path().map_err(err)?;
+    app.state::<AppState>().path_scope.lock().unwrap().allow_file(&path);
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+#[tauri::command]
+async fn pick_save_file(app: AppHandle, default_path: Option<String>) -> CmdResult<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let mut dialog = configure_save_dialog(
+        app.dialog()
+            .file()
+            .add_filter("Markdown", &["md", "markdown", "mdown"])
+            .add_filter("文本文件", &["txt"])
+            .add_filter("所有文件", &["*"]),
+        default_path.as_deref(),
+    );
+    if let Some(win) = app.get_webview_window("main") {
+        dialog = dialog.set_parent(&win);
+    }
+    let Some(picked) = dialog.blocking_save_file() else {
+        return Ok(None);
+    };
+    let path = picked.into_path().map_err(err)?;
+    let state = app.state::<AppState>();
+    let mut scope = state.path_scope.lock().unwrap();
+    scope.allow_file(&path);
+    scope.allow_export_target(&path);
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+#[tauri::command]
+async fn pick_export_file(
+    app: AppHandle,
+    default_path: Option<String>,
+    ext: String,
+    label: String,
+) -> CmdResult<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let mut dialog = configure_save_dialog(
+        app.dialog().file().add_filter(&label, &[ext.as_str()]),
+        default_path.as_deref(),
+    );
+    if let Some(win) = app.get_webview_window("main") {
+        dialog = dialog.set_parent(&win);
+    }
+    let Some(picked) = dialog.blocking_save_file() else {
+        return Ok(None);
+    };
+    let path = picked.into_path().map_err(err)?;
+    app.state::<AppState>()
+        .path_scope
+        .lock()
+        .unwrap()
+        .allow_export_target(&path);
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+#[tauri::command]
+async fn pick_save_image(app: AppHandle, default_path: Option<String>, ext: String) -> CmdResult<Option<String>> {
+    pick_export_file(app, default_path, ext, "图片".into()).await
+}
+
+#[tauri::command]
+async fn pick_image_folder(app: AppHandle) -> CmdResult<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let mut dialog = app.dialog().file();
+    if let Some(win) = app.get_webview_window("main") {
+        dialog = dialog.set_parent(&win);
+    }
+    let Some(picked) = dialog.blocking_pick_folder() else {
+        return Ok(None);
+    };
+    let path = picked.into_path().map_err(err)?;
+    app.state::<AppState>()
+        .path_scope
+        .lock()
+        .unwrap()
+        .allow_image_dir(&path);
+    Ok(Some(path.to_string_lossy().into_owned()))
 }
 
 #[derive(Serialize)]
@@ -592,10 +731,13 @@ fn open_bundled(app: AppHandle, name: String) -> CmdResult<Doc> {
     })
 }
 
-/// 只允许已存在的 Markdown 文件，不能借此打开任意路径（宪章 V）。
+/// 只允许已授权的 Markdown、图片文件或工作区文件夹，不能借此打开任意路径（宪章 V）。
 #[tauri::command]
-fn reveal_path(app: AppHandle, path: String) -> CmdResult<()> {
+fn reveal_path(app: AppHandle, state: State<AppState>, path: String) -> CmdResult<()> {
     let p = Path::new(&path);
+    if !state.path_scope.lock().unwrap().can_reveal(p) {
+        return Err("无权定位该路径".into());
+    }
     // 文件树中的文件夹也可在资源管理器 / 访达中显示（specs/024 US4-6）
     if !p.is_dir() && (!(fileops::is_markdown(p) || fileops::is_image(p)) || !p.is_file()) {
         return Err("不是 Markdown 或图片文件".into());
@@ -668,8 +810,12 @@ fn open_default_apps_settings() -> CmdResult<()> {
 }
 
 #[tauri::command]
-fn list_dir(dir: String) -> CmdResult<Vec<fileops::Entry>> {
-    fileops::list_dir(Path::new(&dir)).map_err(err)
+fn list_dir(state: State<AppState>, dir: String) -> CmdResult<Vec<fileops::Entry>> {
+    let p = Path::new(&dir);
+    if !state.path_scope.lock().unwrap().can_list_dir(p) {
+        return Err("无权访问该目录".into());
+    }
+    fileops::list_dir(p).map_err(err)
 }
 
 // ---------------------------------------------------------------- 图片文件夹（specs/011）
@@ -718,6 +864,9 @@ fn save_image_from_path(app: AppHandle, src_path: String) -> CmdResult<String> {
     if !fileops::is_image(src) {
         return Err("不是图片文件".into());
     }
+    if !app.state::<AppState>().path_scope.lock().unwrap().can_read_image(src) {
+        return Err("无权读取该图片".into());
+    }
     let name = src
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -736,10 +885,10 @@ async fn save_clip_image(app: AppHandle, path: String) -> CmdResult<String> {
     store_image(&app, &name, &std::fs::read(&src).map_err(err)?)
 }
 
-/// 文档中的本地图片：解析（含自动查找）后授权，返回实际路径。只接受图片扩展名。
+/// 文档中的本地图片：解析（含自动查找）后授权，返回实际路径。只接受已授权范围内的图片。
 #[tauri::command]
 fn allow_image(app: AppHandle, path: String) -> CmdResult<String> {
-    let found = fileops::resolve_image(Path::new(&path), &image_dir(&app).0).ok_or("找不到图片")?;
+    let found = found_image(&app, &path)?;
     app.asset_protocol_scope().allow_file(&found).map_err(err)?;
     Ok(found.to_string_lossy().into_owned())
 }
@@ -747,14 +896,24 @@ fn allow_image(app: AppHandle, path: String) -> CmdResult<String> {
 /// 只解析不授权：导出 HTML、PDF 时改写图片地址
 #[tauri::command]
 fn resolve_image(app: AppHandle, path: String) -> Option<String> {
-    fileops::resolve_image(Path::new(&path), &image_dir(&app).0).map(|p| p.to_string_lossy().into_owned())
+    found_image(&app, &path).ok().map(|p| p.to_string_lossy().into_owned())
 }
 
 // ---------------------------------------------------------------- 图片右键菜单（specs/012）
 
-/// 解析为实际存在的图片文件（含 011 的自动查找），否则报错（FR-1203）
+/// 解析为实际存在且在白名单范围内的图片文件（含 011 的自动查找），否则报错（FR-1203、宪章 V）
 fn found_image(app: &AppHandle, path: &str) -> CmdResult<PathBuf> {
-    fileops::resolve_image(Path::new(path), &image_dir(app).0).ok_or_else(|| "找不到图片".to_string())
+    let found = fileops::resolve_image(Path::new(path), &image_dir(app).0).ok_or_else(|| "找不到图片".to_string())?;
+    if !app
+        .state::<AppState>()
+        .path_scope
+        .lock()
+        .unwrap()
+        .can_read_image(&found)
+    {
+        return Err("无权读取该图片".into());
+    }
+    Ok(found)
 }
 
 /// 读取图片原始字节，前端转为 PNG 写入剪贴板或内嵌到富文本；max 为调用方的上限（复制为富文本为单张 10MB），
@@ -786,7 +945,7 @@ async fn clipboard_write_rich(window: tauri::WebviewWindow, html: String, text: 
     sys::put_rich(&window, &html, &text)
 }
 
-/// 图片另存为：只写入图片扩展名的目标；与原图相同时不操作
+/// 图片另存为：只写入经对话框授权的图片扩展名目标；与原图相同时不操作
 #[tauri::command]
 fn save_image_as(app: AppHandle, src: String, dest: String) -> CmdResult<()> {
     let from = found_image(&app, &src)?;
@@ -794,10 +953,14 @@ fn save_image_as(app: AppHandle, src: String, dest: String) -> CmdResult<()> {
     if !fileops::is_image(&to) {
         return Err("目标不是图片文件".into());
     }
+    if !app.state::<AppState>().path_scope.lock().unwrap().can_write_export(&to) {
+        return Err("无权写入该目标路径".into());
+    }
     if to.exists() && std::fs::canonicalize(&from).ok() == std::fs::canonicalize(&to).ok() {
         return Ok(());
     }
-    std::fs::copy(&from, &to).map(|_| ()).map_err(err)
+    let bytes = std::fs::read(&from).map_err(err)?;
+    fileops::write_atomic(&to, &bytes).map_err(err)
 }
 
 #[tauri::command]
@@ -832,7 +995,22 @@ fn image_folder(app: AppHandle) -> ImageFolderInfo {
 #[tauri::command]
 fn set_image_folder(app: AppHandle, path: Option<String>, copy: bool) -> CmdResult<(usize, usize)> {
     let (old, _) = image_dir(&app);
-    let target = path.clone().map_or_else(|| default_image_dir(&app), PathBuf::from);
+    let target = match &path {
+        Some(p) => {
+            let dir = PathBuf::from(p);
+            if !app
+                .state::<AppState>()
+                .path_scope
+                .lock()
+                .unwrap()
+                .can_use_image_dir(&dir)
+            {
+                return Err("只能选择在对话框中指定的图片文件夹".into());
+            }
+            dir
+        }
+        None => default_image_dir(&app),
+    };
     std::fs::create_dir_all(&target).map_err(err)?;
     let probe = target.join(format!(".inkmark-write-test-{}", std::process::id()));
     std::fs::write(&probe, b"").map_err(|e| format!("无法写入该文件夹：{e}"))?; // allow-bare-write: 可写性探针，随后立即删除
@@ -864,18 +1042,20 @@ fn open_image_folder(app: AppHandle) -> CmdResult<()> {
 #[tauri::command]
 fn copy_share_images(app: AppHandle, target: String, paths: Vec<String>) -> CmdResult<Vec<Option<String>>> {
     let target = Path::new(&target);
+    if !app.state::<AppState>().path_scope.lock().unwrap().can_write_doc(target) {
+        return Err("无权写入该导出路径".into());
+    }
     let stem = target
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
     let folder = format!("{stem}.assets");
     let dir = target.parent().ok_or("无效的路径")?.join(&folder);
-    let lib = image_dir(&app).0;
     let mut used = std::collections::HashMap::new();
     let mut created = false;
     let mut out = Vec::with_capacity(paths.len());
     for p in paths {
-        let Some(src) = fileops::resolve_image(Path::new(&p), &lib) else {
+        let Ok(src) = found_image(&app, &p) else {
             out.push(None);
             continue;
         };
@@ -907,7 +1087,7 @@ fn import_images(app: AppHandle, paths: Vec<String>) -> CmdResult<Vec<ImportResu
     let lib = usable_image_dir(&app)?;
     let mut out = Vec::with_capacity(paths.len());
     for p in paths {
-        let Some(src) = fileops::resolve_image(Path::new(&p), &lib) else {
+        let Ok(src) = found_image(&app, &p) else {
             out.push(ImportResult {
                 status: "missing",
                 url: None,
@@ -965,18 +1145,32 @@ fn set_settings(app: AppHandle, state: State<AppState>, patch: Map<String, Value
 }
 
 #[tauri::command]
-fn export_html(path: String, html: String) -> CmdResult<()> {
-    fileops::write_atomic(Path::new(&path), html.as_bytes()).map_err(err)
+fn export_html(app: AppHandle, path: String, html: String) -> CmdResult<()> {
+    let p = Path::new(&path);
+    if !app.state::<AppState>().path_scope.lock().unwrap().can_write_export(p) {
+        return Err("无权写入该导出路径".into());
+    }
+    fileops::write_atomic(p, html.as_bytes()).map_err(err)
 }
 
 #[tauri::command]
 async fn export_pdf(app: AppHandle, html: String, out: String) -> CmdResult<()> {
+    let out_path = Path::new(&out);
+    if !app
+        .state::<AppState>()
+        .path_scope
+        .lock()
+        .unwrap()
+        .can_write_export(out_path)
+    {
+        return Err("无权写入该导出路径".into());
+    }
     static PDF_TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let seq = PDF_TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let tmp = std::env::temp_dir().join(format!("inkmark-export-{}-{seq}.html", std::process::id()));
     fileops::write_atomic(&tmp, html.as_bytes()).map_err(err)?;
     let theme = theme_of(app.state::<AppState>().settings.lock().unwrap().theme());
-    let result = pdf::print_to_pdf(&app, &tmp, Path::new(&out), theme).await;
+    let result = pdf::print_to_pdf(&app, &tmp, out_path, theme).await;
     let _ = std::fs::remove_file(&tmp);
     result
 }
@@ -1009,6 +1203,11 @@ pub fn run() {
             save_file,
             watch_files,
             pick_folder,
+            pick_open_file,
+            pick_save_file,
+            pick_export_file,
+            pick_save_image,
+            pick_image_folder,
             workspace_open,
             workspace_files,
             workspace_search,
@@ -1082,19 +1281,35 @@ pub fn run() {
                 .name("inkmark-win-save".into())
                 .spawn(move || window_save_loop(saver_app, saver_shared));
 
+            let initial: Vec<String> = files_from_args(&args, &cwd)
+                .into_iter()
+                .chain(std::mem::take(&mut *EARLY_FILES.lock().unwrap()))
+                .collect();
+            let mut scope = path_scope::PathScope::new();
+            scope.set_help_dir(&help_dir(app.handle()));
+            scope.seed_from_settings(settings.value(), &allowed_roots);
+            scope.allow_image_dir(&default_image_dir(app.handle()));
+            if let Some(custom_img) = settings.image_folder() {
+                scope.allow_image_dir(Path::new(&custom_img));
+            }
+            for f in &initial {
+                scope.allow_file(Path::new(f));
+            }
+            for rec in recovery::list(&recovery_dir(app.handle()), |_| None) {
+                if let Some(p) = rec.snap.path {
+                    scope.allow_file(Path::new(&p));
+                }
+            }
+
             app.manage(AppState {
                 settings: Mutex::new(settings),
-                initial_files: Mutex::new(Some(
-                    files_from_args(&args, &cwd)
-                        .into_iter()
-                        .chain(std::mem::take(&mut *EARLY_FILES.lock().unwrap()))
-                        .collect(),
-                )),
+                initial_files: Mutex::new(Some(initial)),
                 favorite_menu: Mutex::new((false, false)),
                 tab_menu: Mutex::new(menu::TabMenu::default()),
                 watcher,
                 workspace: Mutex::new(None),
                 allowed_roots: Mutex::new(allowed_roots),
+                path_scope: Mutex::new(scope),
                 searches: Mutex::new(std::collections::HashMap::new()),
                 window_state: Mutex::new(saved_win.clone().unwrap_or_default()),
                 window_save,
@@ -1166,6 +1381,16 @@ pub fn run() {
                 }
                 tauri::WindowEvent::CloseRequested { .. } => {
                     capture_window_state(&app_ev, &win_ev, true);
+                }
+                tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
+                    app_ev
+                        .state::<AppState>()
+                        .path_scope
+                        .lock()
+                        .unwrap()
+                        .allow_dropped(paths);
+                    let list: Vec<String> = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+                    let _ = app_ev.emit_to("main", "file-drop", list);
                 }
                 _ => {}
             });
