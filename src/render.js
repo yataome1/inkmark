@@ -25,7 +25,7 @@
       } else if (cls !== undefined) {
         stack.push({ from: pos, cls });
       } else {
-        pos += entity ? ENTITIES[entity].length : tok.length;
+        pos += entity ? (ENTITIES[entity]?.length ?? 1) : tok.length;
       }
     }
     return out.sort((a, b) => a.from - b.from || b.to - a.to);
@@ -62,13 +62,26 @@
   /** 文档标题与锚点，与导出一致（specs/023 FR-2305、FR-2306）：[{ level, text, slug, line }] */
   const headings = (markdown) => renderer().headings(markdown);
 
+  const SAFE_DATA_IMAGE = /^data:image\/(?:png|jpe?g|gif|webp|avif);/i;
+
+  /** 导出 HTML 属性安全校验：拦截事件属性与危险协议（含控制字符混淆及非安全图片 data URL） */
+  function isUnsafeAttr(name, value) {
+    if (/^on/i.test(name)) return true;
+    const normalized = [...String(value)].filter((c) => c.charCodeAt(0) > 0x20).join('');
+    if (/^(?:javascript|vbscript):/i.test(normalized)) return true;
+    if (/^data:/i.test(normalized) && !SAFE_DATA_IMAGE.test(normalized)) return true;
+    return false;
+  }
+
   /** 导出：完整文档 → 安全的 HTML（FR-609）；图表按浅色主题渲染，失败时保留源码。mermaidSources 按顺序收集图表源码（specs/026） */
   async function renderDocument(markdown, mermaidSources = []) {
     const doc = new DOMParser().parseFromString(renderer()(markdown), 'text/html'); // 惰性解析，不加载、不执行
-    doc.querySelectorAll('script,iframe,object,embed,link,meta,base').forEach((el) => el.remove());
+    doc
+      .querySelectorAll('script,iframe,object,embed,link,meta,base,style,svg animate,svg set,svg use,svg foreignObject,svg script')
+      .forEach((el) => el.remove());
     for (const el of doc.body.querySelectorAll('*')) {
       for (const { name, value } of [...el.attributes]) {
-        if (/^on/i.test(name) || /^\s*javascript:/i.test(value)) el.removeAttribute(name);
+        if (isUnsafeAttr(name, value)) el.removeAttribute(name);
       }
     }
     for (const el of doc.querySelectorAll('.language-mermaid')) {
@@ -182,13 +195,26 @@
       // 文件名中的 % 不是转义序列：按原样使用
     }
     for (const seg of rel.replace(/\\/g, '/').split('/')) {
-      if (seg === '..') out.pop();
-      else if (seg && seg !== '.') out.push(seg);
+      if (seg === '..') {
+        if (out.length > 1) out.pop();
+      } else if (seg && seg !== '.') {
+        out.push(seg);
+      }
     }
     return { path: out.join(mac ? '/' : '\\') };
   }
 
-  const api = { renderMath, renderInline, renderDocument, headings, highlightHtml, htmlToRanges, renderMermaid, resolveImage };
+  const api = {
+    renderMath,
+    renderInline,
+    renderDocument,
+    headings,
+    highlightHtml,
+    htmlToRanges,
+    renderMermaid,
+    resolveImage,
+    isUnsafeAttr,
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Render = api;
 })(this);

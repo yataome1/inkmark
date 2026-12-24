@@ -73,7 +73,7 @@
           this.press = null;
           const target = moved ? this.posAnchor(this.view.state.selection.main.head) : anchor;
           LivePreview.setDragging(false);
-          this.view.dispatch({ effects: LivePreview.refresh.of(null) });
+          this.view.dispatch({ effects: LivePreview.thaw.of(null) });
           if (target) this.compensate(target);
         }
 

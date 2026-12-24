@@ -41,7 +41,9 @@
       return { from: delFrom, to: delTo, insert: '' };
     }
     const body = normalized.replace(/^\n+|\n+$/g, '');
-    const fenced = kind === 'mermaid' ? `\`\`\`mermaid\n${body}\n\`\`\`` : `$$\n${body}\n$$`;
+    const maxTicks = Math.max(0, ...(body.match(/`+/g) || []).map((s) => s.length));
+    const fence = '`'.repeat(Math.max(3, maxTicks + 1));
+    const fenced = kind === 'mermaid' ? `${fence}mermaid\n${body}\n${fence}` : `$$\n${body}\n$$`;
     return { from, to, insert: fenced };
   }
 

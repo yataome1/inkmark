@@ -124,6 +124,34 @@ fn key_under(key: &str, prefix: &str) -> bool {
     key == prefix || (key.starts_with(prefix) && key[prefix.len()..].starts_with(sep))
 }
 
+/// 安全替换路径前缀：按字符边界匹配，避免非 ASCII 大小写折叠导致字节索引落在多字节字符中间（panic）
+fn replace_path_prefix(entry_path: &str, from: &str, to: &str) -> String {
+    let target = path_key(from);
+    let mut matched = String::new();
+    let mut cut = 0;
+    for (idx, ch) in entry_path.char_indices() {
+        if matched.len() >= target.len() {
+            break;
+        }
+        let piece = if cfg!(windows) {
+            if ch == '/' {
+                "\\".to_string()
+            } else {
+                ch.to_lowercase().to_string()
+            }
+        } else {
+            ch.to_string()
+        };
+        matched.push_str(&piece);
+        cut = idx + ch.len_utf8();
+    }
+    if matched == target {
+        format!("{to}{}", &entry_path[cut..])
+    } else {
+        entry_path.to_string()
+    }
+}
+
 /// 文件夹签名：文件树会显示的项（名称、是否目录）排序后的哈希；读不了时为 None
 fn dir_sig(path: &Path) -> Option<u64> {
     use std::hash::{Hash, Hasher};
@@ -268,7 +296,7 @@ impl Watcher {
             let Some(mut entry) = inner.entries.remove(&key) else {
                 continue;
             };
-            let new_path = format!("{to}{}", &entry.path[from.len().min(entry.path.len())..]);
+            let new_path = replace_path_prefix(&entry.path, from, to);
             entry.path_buf = PathBuf::from(&new_path);
             entry.path = new_path;
             entry.pending = None;
@@ -814,5 +842,23 @@ mod tests {
             &path_key(&format!("{}x", d.to_string_lossy())),
             &path_key(&d.to_string_lossy())
         ));
+    }
+
+    #[test]
+    fn replace_path_prefix_handles_non_ascii_and_mixed_separators() {
+        if cfg!(windows) {
+            // 土耳其大写 İ（2 字节）转小写后为 i + combining dot（3 字节），按字符边界匹配不 panic
+            let p = "C:/文档/İ目录/笔记.md";
+            assert_eq!(
+                replace_path_prefix(p, "c:\\文档\\İ目录", "D:\\新目录"),
+                "D:\\新目录/笔记.md"
+            );
+        } else {
+            let p = "/Users/文档/旧目录/笔记.md";
+            assert_eq!(
+                replace_path_prefix(p, "/Users/文档/旧目录", "/Users/新目录"),
+                "/Users/新目录/笔记.md"
+            );
+        }
     }
 }

@@ -25,8 +25,8 @@
     return cells;
   }
 
-  /** 单元格编辑框中的文字写回源码的形式：换行变空格，未转义的 | 加反斜杠 */
-  const cellSource = (text) => text.replace(/\r?\n/g, ' ').replace(/(^|[^\\])\|/g, '$1\\|');
+  /** 单元格编辑框中的文字写回源码的形式：换行变空格，未转义的 | 加反斜杠（按前导反斜杠奇偶性判断） */
+  const cellSource = (text) => text.replace(/\r?\n/g, ' ').replace(/(\\*)\|/g, (m, bs) => (bs.length % 2 === 0 ? `${bs}\\|` : m));
 
   /**
    * 编辑框中的文字与源码单元格是否一致。源码按 splitRow 去掉首尾空白，比较时同样忽略：
@@ -49,7 +49,8 @@
     const [head, delimiter, ...body] = lines.map(cut);
     const header = splitRow(head);
     const columns = header.length;
-    const align = Array.from({ length: columns }, (_, c) => alignOf(splitRow(delimiter)[c] || ''));
+    const delimCells = delimiter ? splitRow(delimiter) : [];
+    const align = Array.from({ length: columns }, (_, c) => alignOf(delimCells[c] || ''));
     const fit = (cells) => Array.from({ length: columns }, (_, c) => cells[c] || '');
     return { firstPrefix, prefix, align, rows: [header, ...body.map((l) => fit(splitRow(l)))] };
   }

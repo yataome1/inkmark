@@ -11,10 +11,20 @@ use macos::start;
 use windows::start;
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager, Runtime, Theme, Url, WebviewUrl, WebviewWindowBuilder};
+
+static EXPORTING: AtomicBool = AtomicBool::new(false);
+
+struct ExportGuard;
+impl Drop for ExportGuard {
+    fn drop(&mut self) {
+        EXPORTING.store(false, Ordering::Release);
+    }
+}
 
 /// `html_file` 为已写入磁盘的导出 HTML；输出到 `out`。`theme` 为当前主题设置（None 为跟随系统）。
 ///
@@ -27,11 +37,19 @@ pub async fn print_to_pdf<R: Runtime>(
     out: &Path,
     theme: Option<Theme>,
 ) -> Result<(), String> {
+    if EXPORTING
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return Err("正在导出 PDF，请稍候".to_string());
+    }
+    let _guard = ExportGuard;
     let url = Url::from_file_path(html_file).map_err(|_| "无效的导出路径".to_string())?;
     let (load_tx, load_rx) = mpsc::channel();
     let win = WebviewWindowBuilder::new(app, "pdf-export", WebviewUrl::External(url))
         .visible(false)
         .theme(theme)
+        .on_navigation(|nav_url| nav_url.scheme() == "file")
         .on_page_load(move |_, p| {
             if matches!(p.event(), PageLoadEvent::Finished) {
                 let _ = load_tx.send(());

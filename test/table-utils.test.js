@@ -192,3 +192,17 @@ test('buildTableHtml: 输出浅色内联样式 HTML 与 data-inkmark 标记（sp
   assert.match(noHead, /data-inkmark-header="0"/);
   assert.doesNotMatch(noHead, /<thead>/);
 });
+
+test('cellSource: 连续竖线与偶数前导反斜杠均正确转义，避免列劈裂', () => {
+  assert.equal(T.cellSource('a|b'), 'a\\|b');
+  assert.equal(T.cellSource('a\\|b'), 'a\\|b');
+  assert.equal(T.cellSource('a||b'), 'a\\|\\|b');
+  assert.equal(T.cellSource('a\\\\|b'), 'a\\\\\\|b');
+  assert.equal(T.cellSource('|'), '\\|');
+});
+
+test('parseTable: 缺少分隔行的单行输入不抛异常', () => {
+  const m = T.parseTable('| A | B |');
+  assert.deepEqual(m.rows, [['A', 'B']]);
+  assert.deepEqual(m.align, [null, null]);
+});

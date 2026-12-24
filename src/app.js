@@ -194,12 +194,12 @@ async function loadTab(tab) {
     doc = await api.readFile(tab.path);
   } catch {
     alert(`无法打开文件：\n${tab.path}`);
-    tabs.remove([tab]);
-    updateTabMenu();
+    if (tabs.list.includes(tab)) removeTabs([tab]);
     return;
   } finally {
     tab.loading = false;
   }
+  if (!tabs.list.includes(tab)) return;
   Object.assign(tab, docFields(doc));
   syncWatchFiles();
   if (wantedTab === tab) showTab(tab);
@@ -269,6 +269,9 @@ function docFields(doc, bundled = null) {
     readOnly,
     externalState: null,
     largeNotice: large,
+    recoveryId: null,
+    hasSnapshot: false,
+    snapshotRev: null,
   };
 }
 
@@ -295,6 +298,7 @@ function showDoc(doc, index, bundled = null) {
   }
   const only = tabs.list.length === 1 && tabs.list[0];
   if (only && (only.kind === 'start' || (!only.path && !editor.isDocDirty(only.doc)))) {
+    removeSnapshot(only);
     Object.assign(only, docFields(doc, bundled));
     tabs.render();
     showTab(only);
@@ -332,8 +336,9 @@ async function saveTab(tab, as = false) {
     path = await askSavePath(tab);
     if (!path) return false;
   }
+  const savedRev = editor.docRevision(tab.doc);
   try {
-    await api.saveFile(path, DocFormat.join(editor.docText(tab.doc), tab.format));
+    await api.saveFile(path, DocFormat.join(savedRev.toString(), tab.format));
   } catch (e) {
     alert(`无法保存文件：\n${path}\n${e}`);
     return false;
@@ -342,20 +347,22 @@ async function saveTab(tab, as = false) {
     tab.path = TabUtils.normalizePath(path);
     if (tab.readOnly) {
       // 另存出的副本可以编辑（规格边界情况、specs/032 FR-3204）
-      const copy = editor.createDoc(editor.docText(tab.doc), false, tab.doc.source);
-      copy.scroll = editor.view.scrollSnapshot();
+      const copy = editor.createDoc(savedRev.toString(), false, tab.doc.source);
+      if (tab === tabs.current) copy.scroll = editor.view.scrollSnapshot();
       tab.doc = copy;
       tab.readOnly = false;
-      editor.activate(copy);
-      updateStatus();
+      if (tab === tabs.current) {
+        editor.activate(copy);
+        updateStatus();
+      }
     }
     tab.bundled = null;
     tabs.render();
     if (tab === tabs.current) highlightTreeCurrent();
   }
-  editor.markSaved(tab.doc);
+  editor.markSaved(tab.doc, savedRev);
   syncDirty(tab);
-  removeSnapshot(tab); // specs/022 US2-2
+  if (!tab.dirty) removeSnapshot(tab); // specs/022 US2-2：写盘期间若有新编辑则保留快照与脏状态
   tab.externalState = null;
   if (tab === tabs.current) {
     externalBar.show(bannerState(tab));
@@ -601,7 +608,7 @@ ${e}`);
 // 打开请求排队，连续打开多个文件时顺序不交错
 let openQueue = Promise.resolve();
 function openPath(p, index) {
-  openQueue = openQueue.then(() => readAndShow(p, index));
+  openQueue = openQueue.catch(() => {}).then(() => readAndShow(p, index));
   return openQueue;
 }
 
@@ -2131,9 +2138,15 @@ api.onOpenFile((paths) => paths.forEach((p) => run('open-path', p)));
 api.onFileChanged(handleFileChanged);
 api.onCloseRequested(async (e) => {
   if (OS === 'macos') return closeWindowMac(e);
-  if (busy || !(await settleDirty(tabs.list))) return e.preventDefault();
-  await clearSnapshots();
-  await writeSession();
+  if (busy) return e.preventDefault();
+  busy = true;
+  try {
+    if (!(await settleDirty(tabs.list))) return e.preventDefault();
+    await clearSnapshots();
+    await writeSession();
+  } finally {
+    busy = false;
+  }
 });
 
 /** macOS 关闭窗口（FR-1508）：与关闭全部标签相同，之后隐藏窗口，程序留在程序坞；再次显示时为起始页 */

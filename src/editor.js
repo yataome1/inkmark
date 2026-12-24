@@ -559,8 +559,8 @@
       docText: (doc) => docOf(doc).toString(),
       isDocDirty: (doc) => !!doc && (!doc.saved || !doc.saved.eq(docOf(doc))), // 懒加载前 doc 为 null
       isDirty: () => !current.saved || !current.saved.eq(view.state.doc),
-      markSaved(doc = current) {
-        doc.saved = docOf(doc);
+      markSaved(doc = current, saved = docOf(doc)) {
+        doc.saved = saved;
       },
       /** 文档内容的版本：CodeMirror 的 Text 不可变，内容未变时为同一对象（specs/022 快照去重） */
       docRevision: (doc) => docOf(doc),

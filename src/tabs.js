@@ -215,15 +215,17 @@
       },
       remove(targets) {
         for (const tab of targets) {
-          list.splice(list.indexOf(tab), 1);
+          const i = list.indexOf(tab);
+          if (i !== -1) list.splice(i, 1);
           elements.delete(tab);
         }
         render();
       },
       /** 把 tab 移到 index，超出范围时不动（US3-9） */
       move(tab, index) {
-        if (index < 0 || index >= list.length) return;
-        list.splice(list.indexOf(tab), 1);
+        const from = list.indexOf(tab);
+        if (from === -1 || index < 0 || index >= list.length) return;
+        list.splice(from, 1);
         list.splice(index, 0, tab);
         render();
         reveal(tab);

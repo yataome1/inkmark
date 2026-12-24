@@ -73,13 +73,10 @@ impl Settings {
         &self.value
     }
 
-    /// 顶层字段整体替换后写盘。
+    /// 顶层字段整体替换后原子写盘（宪章 IV）。
     pub fn update(&mut self, patch: Map<String, Value>) -> io::Result<()> {
         merge(&mut self.value, patch);
-        if let Some(dir) = self.path.parent() {
-            fs::create_dir_all(dir)?;
-        }
-        fs::write(&self.path, serde_json::to_string_pretty(&self.value)?)
+        crate::fileops::write_atomic(&self.path, serde_json::to_string_pretty(&self.value)?.as_bytes())
     }
 
     pub fn recent(&self) -> Vec<String> {

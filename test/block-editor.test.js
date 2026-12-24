@@ -132,11 +132,23 @@ test('手打闭合 $$ 后光标仍在块内时保持原文，光标移出块外�
   }).state;
   assert.equal(g.LivePreview.isHidden(state, eqPos), false);
 
-  // 模拟鼠标点击块外：mousedown 置 dragging=true 移动选区，mouseup 置 dragging=false 并派发 refresh
+  // 模拟鼠标点击块外：mousedown 置 dragging=true 移动选区，mouseup 置 dragging=false 并派发 thaw（增量补算）
   const outside = state.doc.toString().indexOf('下文');
   g.LivePreview.setDragging(true);
   state = state.update({ selection: EditorSelection.cursor(outside) }).state;
   g.LivePreview.setDragging(false);
-  state = state.update({ effects: g.LivePreview.refresh.of(null) }).state;
+  state = state.update({ effects: g.LivePreview.thaw.of(null) }).state;
   assert.equal(g.LivePreview.isHidden(state, eqPos), true);
+});
+
+test('buildBlockReplacement: Mermaid 源码含反引号围栏时自动提升外层围栏长度', () => {
+  const res = BlockEditor.buildBlockReplacement({
+    kind: 'mermaid',
+    source: 'graph TD\n  A["```code```"] --> B',
+    isNew: false,
+    docText: '```mermaid\nA-->B\n```',
+    from: 0,
+    to: 19,
+  });
+  assert.equal(res.insert, '````mermaid\ngraph TD\n  A["```code```"] --> B\n````');
 });

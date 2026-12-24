@@ -23,6 +23,11 @@ use tauri_plugin_opener::OpenerExt;
 
 const REPO_URL: &str = "https://github.com/yataome1/inkmark";
 
+type WindowSaveQueue = std::sync::Arc<(
+    Mutex<Option<(std::time::Instant, settings::WindowState)>>,
+    std::sync::Condvar,
+)>;
+
 struct AppState {
     settings: Mutex<settings::Settings>,
     /// 前端就绪前收到的待打开文件；`app_ready` 取走后为 None，之后的文件直接发给前端
@@ -37,9 +42,9 @@ struct AppState {
     allowed_roots: Mutex<Vec<PathBuf>>,
     /// 进行中的全文搜索：id → 取消标志
     searches: Mutex<std::collections::HashMap<u32, std::sync::Arc<std::sync::atomic::AtomicBool>>>,
-    /// 最近一次非最小化/非全屏的主窗口状态与防抖代际号（specs/030）
+    /// 最近一次非最小化/非全屏的主窗口状态与常驻防抖落盘队列（specs/030）
     window_state: Mutex<settings::WindowState>,
-    window_save_gen: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    window_save: WindowSaveQueue,
 }
 
 #[derive(Serialize)]
@@ -830,7 +835,7 @@ fn set_image_folder(app: AppHandle, path: Option<String>, copy: bool) -> CmdResu
     let target = path.clone().map_or_else(|| default_image_dir(&app), PathBuf::from);
     std::fs::create_dir_all(&target).map_err(err)?;
     let probe = target.join(format!(".inkmark-write-test-{}", std::process::id()));
-    std::fs::write(&probe, b"").map_err(|e| format!("无法写入该文件夹：{e}"))?;
+    std::fs::write(&probe, b"").map_err(|e| format!("无法写入该文件夹：{e}"))?; // allow-bare-write: 可写性探针，随后立即删除
     let _ = std::fs::remove_file(&probe);
     let counts = if copy && old != target {
         fileops::copy_images(&old, &target).map_err(err)?
@@ -966,8 +971,10 @@ fn export_html(path: String, html: String) -> CmdResult<()> {
 
 #[tauri::command]
 async fn export_pdf(app: AppHandle, html: String, out: String) -> CmdResult<()> {
-    let tmp = std::env::temp_dir().join(format!("inkmark-export-{}.html", std::process::id()));
-    std::fs::write(&tmp, html).map_err(err)?;
+    static PDF_TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = PDF_TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = std::env::temp_dir().join(format!("inkmark-export-{}-{seq}.html", std::process::id()));
+    fileops::write_atomic(&tmp, html.as_bytes()).map_err(err)?;
     let theme = theme_of(app.state::<AppState>().settings.lock().unwrap().theme());
     let result = pdf::print_to_pdf(&app, &tmp, Path::new(&out), theme).await;
     let _ = std::fs::remove_file(&tmp);
@@ -1069,6 +1076,13 @@ pub fn run() {
                 let _ = watch_handle.emit_to("main", "file-changed", change);
             });
             let saved_win = settings.window_state();
+            let window_save = std::sync::Arc::new((Mutex::new(None), std::sync::Condvar::new()));
+            let saver_shared = window_save.clone();
+            let saver_app = app.handle().clone();
+            let _ = std::thread::Builder::new()
+                .name("inkmark-win-save".into())
+                .spawn(move || window_save_loop(saver_app, saver_shared));
+
             app.manage(AppState {
                 settings: Mutex::new(settings),
                 initial_files: Mutex::new(Some(
@@ -1084,7 +1098,7 @@ pub fn run() {
                 allowed_roots: Mutex::new(allowed_roots),
                 searches: Mutex::new(std::collections::HashMap::new()),
                 window_state: Mutex::new(saved_win.clone().unwrap_or_default()),
-                window_save_gen: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
+                window_save,
             });
 
             let handle = app.handle().clone();
@@ -1104,7 +1118,9 @@ pub fn run() {
                         && url.scheme() == "http"
                         && url.host_str() == Some("127.0.0.1")
                         && url.port() == Some(1430);
-                    let internal = url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost") || dev_server;
+                    let internal = url.scheme() == "tauri"
+                        || (matches!(url.scheme(), "http" | "https") && url.host_str() == Some("tauri.localhost"))
+                        || dev_server;
                     if !internal && matches!(url.scheme(), "http" | "https") {
                         let _ = handle.opener().open_url(url.as_str(), None::<&str>);
                     }
@@ -1202,22 +1218,42 @@ fn capture_window_state(app: &AppHandle, win: &tauri::WebviewWindow, immediate: 
         }
         ws.clone()
     };
-    let ticket = state.window_save_gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+    let (lock, cvar) = &*state.window_save;
     if immediate {
+        *lock.lock().unwrap_or_else(|e| e.into_inner()) = None;
         let _ = state.settings.lock().unwrap().set_window_state(&snapshot);
         return;
     }
-    let app_bg = app.clone();
-    let gen_ref = state.window_save_gen.clone();
-    let _ = std::thread::Builder::new()
-        .name("inkmark-win-save".into())
-        .spawn(move || {
-            std::thread::sleep(std::time::Duration::from_millis(400));
-            if gen_ref.load(std::sync::atomic::Ordering::SeqCst) == ticket {
-                let st = app_bg.state::<AppState>();
-                let _ = st.settings.lock().unwrap().set_window_state(&snapshot);
-            }
-        });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(400);
+    *lock.lock().unwrap_or_else(|e| e.into_inner()) = Some((deadline, snapshot));
+    cvar.notify_one();
+}
+
+/// 单常驻防抖线程：避免窗口连续拖拽缩放时反复 spawn OS 线程
+fn window_save_loop(app: AppHandle, shared: WindowSaveQueue) {
+    let (lock, cvar) = &*shared;
+    let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    loop {
+        let Some((deadline, _)) = *guard else {
+            guard = cvar.wait(guard).unwrap_or_else(|e| e.into_inner());
+            continue;
+        };
+        let now = std::time::Instant::now();
+        if now < deadline {
+            let (next, _) = cvar
+                .wait_timeout(guard, deadline - now)
+                .unwrap_or_else(|e| e.into_inner());
+            guard = next;
+            continue;
+        }
+        let snapshot = guard.take().map(|(_, s)| s);
+        drop(guard);
+        if let Some(ws) = snapshot {
+            let st = app.state::<AppState>();
+            let _ = st.settings.lock().unwrap().set_window_state(&ws);
+        }
+        guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    }
 }
 
 /// macOS：访达 / 程序坞打开文件、点击程序坞图标（FR-1503、FR-1508）
@@ -1289,5 +1325,37 @@ mod tests {
         let expected = ["a.md", "b.md"].map(|f| dir.join(f).to_string_lossy().into_owned());
         assert_eq!(files_from_args(&args, &dir), expected);
         assert!(files_from_args(&args[..3], &dir).is_empty());
+    }
+
+    /// 架构守卫（宪章 IV）：生产代码禁止裸调 fs::write，写盘统一走 fileops::write_atomic
+    #[test]
+    fn no_bare_fs_write_in_production_code() {
+        fn scan(dir: &Path, hits: &mut Vec<String>) {
+            for entry in std::fs::read_dir(dir).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    scan(&path, hits);
+                } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+                    let src = std::fs::read_to_string(&path).unwrap();
+                    let prod = src.split("#[cfg(test)]").next().unwrap_or(&src);
+                    for (idx, line) in prod.lines().enumerate() {
+                        let trimmed = line.trim();
+                        if trimmed.starts_with("//") || line.contains("allow-bare-write") {
+                            continue;
+                        }
+                        if line.contains("fs::write(") {
+                            hits.push(format!("{}:{}: {}", path.display(), idx + 1, trimmed));
+                        }
+                    }
+                }
+            }
+        }
+        let mut hits = Vec::new();
+        scan(Path::new(env!("CARGO_MANIFEST_DIR")).join("src").as_path(), &mut hits);
+        assert!(
+            hits.is_empty(),
+            "生产代码禁止裸调 fs::write（请改用 fileops::write_atomic）：\n{}",
+            hits.join("\n")
+        );
     }
 }

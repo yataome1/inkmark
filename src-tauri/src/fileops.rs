@@ -5,6 +5,9 @@ use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 const MD_EXT: [&str; 4] = ["md", "markdown", "mdown", "txt"];
 const IMAGE_EXT: [&str; 7] = ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp"];
@@ -38,16 +41,47 @@ pub fn write_atomic(p: &Path, content: &[u8]) -> io::Result<()> {
     if let Some(dir) = p.parent() {
         fs::create_dir_all(dir)?;
     }
+    #[cfg(unix)]
+    let prev_perms = fs::metadata(p).ok().map(|m| m.permissions());
+
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let mut tmp = p.as_os_str().to_owned();
-    tmp.push(format!(".{}.tmp", std::process::id()));
+    tmp.push(format!(".{}.{seq}.tmp", std::process::id()));
     let written = (|| {
         let mut file = fs::File::create(&tmp)?;
         io::Write::write_all(&mut file, content)?;
-        file.sync_all()
+        file.sync_all()?;
+        #[cfg(unix)]
+        if let Some(perms) = prev_perms {
+            let _ = fs::set_permissions(&tmp, perms);
+        }
+        Ok(())
     })();
-    written.and_then(|()| fs::rename(&tmp, p)).inspect_err(|_| {
-        let _ = fs::remove_file(&tmp);
-    })
+    written
+        .and_then(|()| rename_with_retry(Path::new(&tmp), p))
+        .inspect_err(|_| {
+            let _ = fs::remove_file(&tmp);
+        })
+}
+
+fn rename_with_retry(from: &Path, to: &Path) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        for attempt in 0..5 {
+            match fs::rename(from, to) {
+                Ok(()) => return Ok(()),
+                Err(e)
+                    if attempt < 4
+                        && (e.kind() == io::ErrorKind::PermissionDenied
+                            || matches!(e.raw_os_error(), Some(5) | Some(32))) =>
+                {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                Err(e) => return Err(e),
+            }
+        }
+    }
+    fs::rename(from, to)
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -536,5 +570,32 @@ owherecat.png"
             file_url(Path::new("/Users/a b/中.png")),
             "file:///Users/a%20b/%E4%B8%AD.png"
         );
+    }
+
+    #[test]
+    fn write_atomic_concurrent_same_target_has_no_temp_collision() {
+        let d = tmpdir("atomic-concurrent");
+        let target = d.join("shared.md");
+        let handles: Vec<_> = (0..8)
+            .map(|i| {
+                let p = target.clone();
+                std::thread::spawn(move || {
+                    for j in 0..10 {
+                        write_atomic(&p, format!("worker-{i}-iter-{j}").as_bytes()).unwrap();
+                    }
+                })
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+        let body = fs::read_to_string(&target).unwrap();
+        assert!(body.starts_with("worker-"));
+        let leftovers: Vec<_> = fs::read_dir(&d)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+            .collect();
+        assert!(leftovers.is_empty(), "并发写盘后不应残留临时文件");
     }
 }

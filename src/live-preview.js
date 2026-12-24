@@ -21,7 +21,8 @@
     redo,
   } = CM;
 
-  const refresh = StateEffect.define(); // 输入法组合结束、拖选结束、主题变化后强制重算
+  const refresh = StateEffect.define(); // 主题变化等需要整篇重建的场景
+  const thaw = StateEffect.define(); // 拖选或输入法组合结束：按 stale 增量补算，避免整篇重建
   let dragging = false;
   let jump = null; // 最近一次大纲/目录跳转：其上方的图表异步渲染完成后要重新定位
 
@@ -1527,7 +1528,7 @@
           this.decorations = buildInline(view, imageUrl);
         }
         update(u) {
-          const refreshed = u.transactions.some((t) => Finder.changed(t) || t.effects.some((e) => e.is(refresh)));
+          const refreshed = u.transactions.some((t) => Finder.changed(t) || t.effects.some((e) => e.is(refresh) || e.is(thaw)));
           if (u.view.composing || (dragging && !u.docChanged && !refreshed)) {
             this.decorations = this.decorations.map(u.changes);
             return;
@@ -1551,7 +1552,7 @@
       ),
       EditorView.domEventHandlers({
         compositionend(_e, view) {
-          setTimeout(() => view.dispatch({ effects: refresh.of(null) }));
+          setTimeout(() => view.dispatch({ effects: thaw.of(null) }));
           return false;
         },
       }),
@@ -1780,6 +1781,7 @@
     syntax,
     extension,
     refresh,
+    thaw,
     visibleText,
     jumpTo,
     scrollToMatch,

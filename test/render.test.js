@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { htmlToRanges, resolveImage } = require('../src/render');
+const { htmlToRanges, resolveImage, isUnsafeAttr } = require('../src/render');
 
 test('htmlToRanges: 区间对应源码位置，实体按一个字符计', () => {
   // 源码：a<b "c"
@@ -47,4 +47,24 @@ test('resolveImage: macOS 路径；Windows 盘符路径按找不到处理（spec
   assert.deepEqual(resolveImage('file:///Users/a%20b.png', null, 'macos'), { path: '/Users/a b.png' });
   assert.equal(resolveImage('C:\\a.png', '/Users/a', 'macos'), null);
   assert.equal(resolveImage('file:///C:/a.png', null, 'macos'), null);
+});
+
+test('htmlToRanges: 遇到未知 HTML 实体不抛错', () => {
+  assert.deepEqual(htmlToRanges('<span class="a">x&#39;y&nbsp;z</span>'), [{ from: 0, to: 5, cls: 'a' }]);
+});
+
+test('resolveImage: 过多 ../ 不弹出盘符或根目录', () => {
+  assert.deepEqual(resolveImage('../../../../a.png', 'D:\\doc'), { path: 'D:\\a.png' });
+  assert.deepEqual(resolveImage('../../../../a.png', '/Users/doc', 'macos'), { path: '/a.png' });
+});
+
+test('isUnsafeAttr: 拦截事件属性、控制字符混淆协议与非图片 data URL，放行安全图片', () => {
+  assert.equal(isUnsafeAttr('onclick', 'alert(1)'), true);
+  assert.equal(isUnsafeAttr('href', 'javascript:alert(1)'), true);
+  assert.equal(isUnsafeAttr('href', 'java\tscript:alert(1)'), true);
+  assert.equal(isUnsafeAttr('href', 'vbscript:msgbox(1)'), true);
+  assert.equal(isUnsafeAttr('src', 'data:text/html,<script>alert(1)</script>'), true);
+  assert.equal(isUnsafeAttr('src', 'data:image/svg+xml;base64,PHN2Zz4='), true);
+  assert.equal(isUnsafeAttr('src', 'data:image/png;base64,iVBORw0KGgo='), false);
+  assert.equal(isUnsafeAttr('href', 'https://example.com'), false);
 });
