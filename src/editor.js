@@ -1,5 +1,5 @@
 // CodeMirror 6 编辑器（FR-601）：编辑状态即 Markdown 原文，换行统一为 LF（BOM、换行符由 doc-format.js 处理）。
-/* global CM, LivePreview, Finder, TableUtils, PasteTable, HtmlToMd, CellFormat, Scrollbar, TextUtils, BlockEditor */
+/* global CM, LivePreview, Finder, EditorCommands, EditorPaste, Scrollbar, TextUtils, BlockEditor */
 'use strict';
 
 (function (root) {
@@ -20,7 +20,6 @@
     ViewPlugin,
     syntaxTree,
     ensureSyntaxTree,
-    isolateHistory,
     undo,
     redo,
     undoDepth,
@@ -31,147 +30,7 @@
     highlightActiveLineGutter,
   } = CM;
 
-  // ---------------------------------------------------------------- 排版命令（FR-012）：每个命令一个事务
-
-  function toggleWrap(view, open, close = open) {
-    const { state } = view;
-    view.dispatch(
-      state.changeByRange((r) => {
-        const before = state.sliceDoc(Math.max(0, r.from - open.length), r.from);
-        const after = state.sliceDoc(r.to, r.to + close.length);
-        const nested = open === '*' && state.sliceDoc(Math.max(0, r.from - 2), r.from) === '**' && state.sliceDoc(r.to, r.to + 2) === '**';
-        if (before === open && after === close && !nested) {
-          return {
-            changes: [
-              { from: r.from - open.length, to: r.from },
-              { from: r.to, to: r.to + close.length },
-            ],
-            range: EditorSelection.range(r.from - open.length, r.to - open.length),
-          };
-        }
-        return {
-          changes: [
-            { from: r.from, insert: open },
-            { from: r.to, insert: close },
-          ],
-          range: EditorSelection.range(r.from + open.length, r.to + open.length),
-        };
-      }),
-      { scrollIntoView: true },
-    );
-  }
-
-  const selectedLines = (state) => {
-    const { from, to } = state.selection.main;
-    const first = state.doc.lineAt(from).number;
-    const last = state.doc.lineAt(to).number;
-    return Array.from({ length: last - first + 1 }, (_, i) => state.doc.line(first + i));
-  };
-
-  const PREFIX = /^(\s*)(#{1,6}\s+|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+[.)]\s+)?/;
-
-  /** next(i) 为第 i 行的新前缀；所有选中行已是同类前缀（same）时去掉 */
-  function setLinePrefix(view, next, same) {
-    const { state } = view;
-    const lines = selectedLines(state);
-    const parsed = lines.map((l) => PREFIX.exec(l.text));
-    const remove = same && parsed.every((m) => same.test(m[2] || ''));
-    const changes = lines.map((l, i) => ({
-      from: l.from + parsed[i][1].length,
-      to: l.from + parsed[i][1].length + (parsed[i][2] || '').length,
-      insert: remove ? '' : next(i),
-    }));
-    view.dispatch({ changes, scrollIntoView: true });
-  }
-
-  function toggleQuote(view) {
-    const { state } = view;
-    const lines = selectedLines(state);
-    const all = lines.every((l) => /^\s*>/.test(l.text));
-    const changes = lines.map((l) => {
-      if (!all) return { from: l.from, insert: '> ' };
-      const m = /^\s*>\s?/.exec(l.text);
-      return { from: l.from, to: l.from + m[0].length };
-    });
-    view.dispatch({ changes, scrollIntoView: true });
-  }
-
-  /** 在独立的块中插入 before + 选中文字 + after，光标放在选中文字处 */
-  function insertBlock(view, before, after) {
-    const { state } = view;
-    const { from, to } = state.selection.main;
-    const head = state.doc.lineAt(from);
-    const tail = state.doc.lineAt(to);
-    const lead = from > head.from ? '\n\n' : '';
-    const trail = to < tail.to ? '\n\n' : '';
-    const text = state.sliceDoc(from, to);
-    const caret = from + lead.length + before.length;
-    view.dispatch({
-      changes: { from, to, insert: lead + before + text + after + trail },
-      selection: EditorSelection.range(caret, caret + text.length),
-      scrollIntoView: true,
-    });
-  }
-
-  function insertLink(view) {
-    const { state } = view;
-    view.dispatch(
-      state.changeByRange((r) => {
-        const text = state.sliceDoc(r.from, r.to);
-        return {
-          changes: { from: r.from, to: r.to, insert: `[${text}]()` },
-          range: EditorSelection.cursor(text ? r.from + text.length + 3 : r.from + 1),
-        };
-      }),
-      { scrollIntoView: true },
-    );
-  }
-
-  // 每个排版命令、插入都是独立的一步撤销（US1-4），即使间隔很短
-  const isolated = (view, run) => {
-    view.dispatch({ annotations: isolateHistory.of('full') });
-    run();
-    view.dispatch({ annotations: isolateHistory.of('full') });
-  };
-
-  function clearInlineFormat(view) {
-    const { state } = view;
-    const { from, to } = state.selection.main;
-    const targetFrom = from === to ? state.doc.lineAt(from).from : from;
-    const targetTo = from === to ? state.doc.lineAt(from).to : to;
-    const raw = state.sliceDoc(targetFrom, targetTo);
-    const clean = CellFormat.stripInline(raw);
-    if (clean === raw) return;
-    view.dispatch({
-      changes: { from: targetFrom, to: targetTo, insert: clean },
-      selection:
-        from === to ? EditorSelection.cursor(targetFrom + clean.length) : EditorSelection.range(targetFrom, targetFrom + clean.length),
-      scrollIntoView: true,
-    });
-  }
-
-  const formatCommands = (view) => ({
-    bold: () => toggleWrap(view, '**'),
-    italic: () => toggleWrap(view, '*'),
-    strike: () => toggleWrap(view, '~~'),
-    underline: () => toggleWrap(view, '<u>', '</u>'),
-    highlight: () => toggleWrap(view, '=='),
-    'inline-code': () => toggleWrap(view, '`'),
-    math: () => toggleWrap(view, '$'),
-    link: () => insertLink(view),
-    'clear-format': () => clearInlineFormat(view),
-    heading: (n) => setLinePrefix(view, () => `${'#'.repeat(n)} `, new RegExp(`^#{${n}}\\s`)),
-    paragraph: () => setLinePrefix(view, () => ''),
-    quote: () => toggleQuote(view),
-    list: () => setLinePrefix(view, () => '- ', /^[-*+]\s+(?!\[)/),
-    'ordered-list': () => setLinePrefix(view, (i) => `${i + 1}. `, /^\d/),
-    check: () => setLinePrefix(view, () => '- [ ] ', /\[[ xX]\]/),
-    'code-block': () => insertBlock(view, '```\n', '\n```'),
-    'math-block': () => insertBlock(view, '$$\n', '\n$$'),
-    table: ({ rows, cols } = { rows: 3, cols: 3 }) => insertBlock(view, TableUtils.formatTable(TableUtils.createTable(rows, cols)), ''),
-    line: () => insertBlock(view, '---', ''),
-    alert: (type) => insertBlock(view, `> [!${type.toUpperCase()}]\n> `, ''), // specs/023 FR-2304
-  });
+  const { isolated, formatCommands } = EditorCommands;
 
   // ---------------------------------------------------------------- 专注 / 打字机（FR-008）
 
@@ -202,41 +61,6 @@
   const typewriterMode = EditorState.transactionExtender.of((tr) =>
     tr.docChanged || tr.selection ? { effects: EditorView.scrollIntoView(tr.newSelection.main.head, { y: 'center' }) } : null,
   );
-
-  const PLAIN_PASTE_NODES = new Set(['FencedCode', 'CodeBlock', 'InlineCode', 'MathBlock', 'InlineMath', 'Table']);
-
-  /** 光标或选区端点位于代码块、行内代码、数学公式或已有表格内时，不触发自动转表格（FR-2008） */
-  function isPlainPasteContext(state) {
-    const tree = syntaxTree(state);
-    const { from, to } = state.selection.main;
-    const hitAt = (pos, side) => {
-      for (let n = tree.resolveInner(pos, side); n; n = n.parent) {
-        if (PLAIN_PASTE_NODES.has(n.name)) return true;
-      }
-      return false;
-    };
-    return hitAt(from, -1) || hitAt(from, 1) || (to !== from && (hitAt(to, -1) || hitAt(to, 1)));
-  }
-
-  /** 在正文合适空行边界内插入 Markdown 块（表格、富文本粘贴），光标落在其下方新段落行，作为单步撤销（FR-2001、FR-2011、FR-2604） */
-  function insertTableBlock(view, markdown, range = view.state.selection.main) {
-    const { state } = view;
-    const { from, to } = range;
-    const head = state.doc.lineAt(from);
-    const tail = state.doc.lineAt(to);
-    const lead = from > head.from ? '\n\n' : head.number > 1 && state.doc.line(head.number - 1).text.trim() ? '\n' : '';
-    const nextLine = tail.number < state.doc.lines ? state.doc.line(tail.number + 1) : null;
-    const trail = to < tail.to ? '\n\n' : nextLine && !nextLine.text.trim() ? '\n' : '\n\n';
-    const caret = from + lead.length + markdown.length + 2;
-    isolated(view, () =>
-      view.dispatch({
-        changes: { from, to, insert: lead + markdown + trail },
-        selection: EditorSelection.cursor(caret),
-        userEvent: 'input.paste',
-        scrollIntoView: true,
-      }),
-    );
-  }
 
   // ---------------------------------------------------------------- Front Matter 重新解析（specs/023 research.md）
 
@@ -290,81 +114,9 @@
     const typewriterConf = new Compartment();
     let focusOn = false;
     let typewriterOn = false;
-    let nextPastePlain = false;
     const isDark = () => matchMedia('(prefers-color-scheme: dark)').matches;
-
-    function pastePlainText(view, text) {
-      if (!text) return;
-      isolated(view, () => view.dispatch(view.state.replaceSelection(text), { userEvent: 'input.paste', scrollIntoView: true }));
-    }
-
-    // 富文本粘贴等待图片保存期间的插入位置：随文档修改映射；换入其他文档时取消（plan 设计要点 3）
-    const pendingPastes = new Set();
-
-    /** 带格式内容转为 Markdown 粘贴（specs/026 FR-2601..2604）；返回 true 表示已消费粘贴事件 */
-    function tryPasteRich(view, html, files = []) {
-      if (!html || !root.HtmlToMd || isPlainPasteContext(view.state)) return false;
-      const res = HtmlToMd.convert(html);
-      if (res.kind === 'table-only') return tryPasteHtmlTable(view, html); // specs/020，行为不变
-      if (res.kind === 'too-large') onStatus?.('内容过大，已按纯文本粘贴');
-      if (res.kind !== 'markdown' && res.kind !== 'image-only') return false;
-      // 浏览器“复制图片”：交给粘贴图片流程，保存到图片文件夹（specs/011）
-      if (res.kind === 'image-only' && files.some((f) => f.type.startsWith('image/'))) return false;
-      const { from, to } = view.state.selection.main;
-      const pos = { from, to, cancelled: false };
-      const finish = (urls) => {
-        pendingPastes.delete(pos);
-        if (pos.cancelled) return onStatus?.('粘贴已取消');
-        const md = res.images.length ? HtmlToMd.fillImages(res.markdown, res.images, urls) : res.markdown;
-        const len = view.state.doc.length;
-        const range = { from: Math.min(pos.from, len), to: Math.min(pos.to, len) };
-        if (md) insertMarkdown(view, md, res.inline, range);
-        const failed = urls.filter((u) => !u).length;
-        if (failed) onStatus?.(`${failed} 张图片无法读取，已跳过`);
-      };
-      if (!res.images.length) {
-        finish([]);
-        return true;
-      }
-      pendingPastes.add(pos);
-      Promise.allSettled(res.images.map((img) => (savePastedImage ? savePastedImage(img) : Promise.reject()))).then((list) =>
-        finish(list.map((r) => (r.status === 'fulfilled' ? r.value : null))),
-      );
-      return true;
-    }
-
-    /** 只有一个段落时插入行内，否则作为独立的块；一步撤销 */
-    function insertMarkdown(view, md, inline, range) {
-      if (!inline) return insertTableBlock(view, md, range);
-      isolated(view, () =>
-        view.dispatch({
-          changes: { from: range.from, to: range.to, insert: md },
-          selection: EditorSelection.cursor(range.from + md.length),
-          userEvent: 'input.paste',
-          scrollIntoView: true,
-        }),
-      );
-    }
-
-    const cancelPendingPastes = () => {
-      for (const p of pendingPastes) p.cancelled = true;
-      pendingPastes.clear();
-    };
-
-    /** 尝试将剪贴板 HTML 表格转换为 GFM 表格；返回 true 表示已消费粘贴事件 */
-    function tryPasteHtmlTable(view, html) {
-      if (!html || !root.PasteTable || isPlainPasteContext(view.state)) return false;
-      const res = PasteTable.fromHtml(html);
-      if (res.kind === 'table') {
-        insertTableBlock(view, res.markdown);
-        if (res.merged) onStatus?.('已粘贴为表格（合并单元格已自动拆分）');
-        return true;
-      }
-      if (res.kind === 'too-large') {
-        onStatus?.('表格过大，已按纯文本粘贴');
-      }
-      return false;
-    }
+    const paste = EditorPaste.create({ onPasteImages, savePastedImage, onStatus, onReadOnly });
+    const cancelPendingPastes = () => paste.cancelPending();
 
     // 打开时光标放在 Front Matter 之后，属性块默认收起（specs/023 US1-1）
     const initialCaret = (doc) => {
@@ -392,49 +144,10 @@
           Finder.extension,
           EditorView.updateListener.of((u) => {
             if (!u.docChanged) return;
-            for (const p of pendingPastes) Object.assign(p, TextUtils.mapPasteRange(p, u.changes));
+            paste.mapRanges(u.changes);
             onChange();
           }),
-          EditorView.domEventHandlers({
-            paste(e, v) {
-              if (e.target?.closest?.('.im-table')) {
-                nextPastePlain = false;
-                return false;
-              }
-              if (v.state.readOnly) {
-                nextPastePlain = false;
-                e.preventDefault();
-                onReadOnly?.();
-                return true;
-              }
-              const plainOnly = nextPastePlain;
-              nextPastePlain = false;
-              const html = e.clipboardData.getData('text/html');
-              const hasText = e.clipboardData.types.includes('text/plain');
-              const text = hasText ? e.clipboardData.getData('text/plain') : '';
-              if (plainOnly) {
-                e.preventDefault();
-                pastePlainText(v, text);
-                return true;
-              }
-              const images = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'));
-              // Inkmark 复制的表格（data-inkmark="table"）粘回正文时无损还原原 Markdown 表格（specs/028 US1-2）
-              if (html && /data-inkmark=["']table["']/i.test(html) && text.trim() && !isPlainPasteContext(v.state)) {
-                e.preventDefault();
-                insertTableBlock(v, text.replace(/\r\n/g, '\n').trim());
-                return true;
-              }
-              if (tryPasteRich(v, html, images)) {
-                e.preventDefault();
-                return true;
-              }
-              if (hasText) return false;
-              if (!images.length) return false;
-              e.preventDefault();
-              onPasteImages(images);
-              return true;
-            },
-          }),
+          EditorView.domEventHandlers({ paste: paste.pasteHandler }),
         ],
       });
 
@@ -643,19 +356,19 @@
       selectAll: () => selectAll(view),
       pasteText(text) {
         if (view.state.readOnly) return onReadOnly?.();
-        pastePlainText(view, text);
+        paste.pastePlainText(view, text);
       },
       /** 统一剪贴板粘贴入口（右键“粘贴”与 Ctrl+V 行为一致，FR-2010） */
       pasteClipboard({ html, text, files, plainOnly } = {}) {
         if (view.state.readOnly) return onReadOnly?.();
-        if (plainOnly) return pastePlainText(view, text || '');
-        if (tryPasteRich(view, html, files || [])) return;
-        if (text) return pastePlainText(view, text);
+        if (plainOnly) return paste.pastePlainText(view, text || '');
+        if (paste.tryPasteRich(view, html, files || [])) return;
+        if (text) return paste.pastePlainText(view, text);
         if (files?.length) onPasteImages(files);
       },
       /** 标记下一次原生粘贴仅粘贴纯文本（macOS ⌘⇧V / 右键纯文本粘贴，FR-2009） */
       preparePlainPaste() {
-        nextPastePlain = true;
+        paste.setPlainOnce();
       },
       insert(text) {
         isolated(view, () => view.dispatch(view.state.replaceSelection(text), { scrollIntoView: true }));
@@ -665,7 +378,7 @@
         if (view.state.readOnly) return onReadOnly?.();
         if (isNew) {
           const res = BlockEditor.buildBlockReplacement({ kind, source, isNew: true, docText: '', from: 0, to: 0 });
-          if (res) insertTableBlock(view, res.insert);
+          if (res) EditorPaste.insertTableBlock(view, res.insert);
           return;
         }
         const docText = view.state.doc.toString();

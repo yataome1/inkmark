@@ -146,22 +146,66 @@
 
     function showShortcuts() {
       const { body } = frame('键盘快捷键');
-      const columns = el('div', 'about-shortcuts');
+      const grid = el('div', 'about-shortcuts');
+      const leftCol = el('div', 'about-shortcut-col');
+      const rightCol = el('div', 'about-shortcut-col');
       const os = root.PlatformKeys ? root.PlatformKeys.currentOs() : 'windows';
-      for (const { group, items } of Registry.shortcutGroups(os)) {
+      const fmtKey = (k) => (root.PlatformKeys ? root.PlatformKeys.label(k, os) : k);
+
+      // 合并同分组内相同命令的多组备选快捷键（如“在文件夹中搜索”“下一个标签”），避免视觉上重复出现多行
+      const groups = Registry.shortcutGroups(os).map(({ group, items }) => {
+        const merged = [];
+        const byKey = new Map();
+        for (const item of items) {
+          const id = `${item.label}\0${item.where || ''}`;
+          const prev = byKey.get(id);
+          if (prev) {
+            prev.keys.push(item.keys);
+          } else {
+            const entry = { label: item.label, where: item.where, keys: [item.keys] };
+            byKey.set(id, entry);
+            merged.push(entry);
+          }
+        }
+        return { group, items: merged };
+      });
+
+      // 枚举最优两列划分（固定首组在左列，保持每列内分组顺序），让左右两列高度差最小
+      const weights = groups.map((g) => g.items.length + 2.5);
+      const total = weights.reduce((a, b) => a + b, 0);
+      let bestMask = 0;
+      let bestDiff = Infinity;
+      const limit = 1 << Math.max(0, groups.length - 1);
+      for (let mask = 0; mask < limit; mask++) {
+        let sum = weights[0] || 0;
+        for (let i = 1; i < groups.length; i++) if (mask & (1 << (i - 1))) sum += weights[i];
+        const diff = Math.abs(total - 2 * sum);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          bestMask = mask;
+        }
+      }
+      groups.forEach(({ group, items }, idx) => {
         const box = el('section', 'about-shortcut-group');
         box.append(el('h3', 'about-group', group));
         for (const { label, keys, where } of items) {
           const r = el('div', 'about-row');
-          r.append(
-            el('span', 'about-value', where ? `${label}（${where}）` : label),
-            el('kbd', 'about-key', root.PlatformKeys ? root.PlatformKeys.label(keys, os) : keys),
-          );
+          const name = el('span', 'about-value');
+          name.append(label);
+          if (where) name.append(el('span', 'about-where', ` · ${where}`));
+          const keyWrap = el('span', 'about-keys');
+          keys.forEach((k, i) => {
+            if (i > 0) keyWrap.append(el('span', 'about-key-sep', '/'));
+            keyWrap.append(el('kbd', 'about-key', fmtKey(k)));
+          });
+          r.append(name, keyWrap);
           box.append(r);
         }
-        columns.append(box);
-      }
-      body.append(columns);
+        const inLeft = idx === 0 || !!(bestMask & (1 << (idx - 1)));
+        (inLeft ? leftCol : rightCol).append(box);
+      });
+      grid.append(leftCol, rightCol);
+      body.append(grid);
     }
 
     mount(dialog, 'about-title');
