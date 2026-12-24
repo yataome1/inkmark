@@ -63,7 +63,7 @@ specs/<NNN>-<kebab-name>/
   - 次版本号对应一个**里程碑**（可含多个 spec），不再一个 spec 一个次版本号；spec 头部写明 **目标版本**。
   - 修订号只用于修复；一般修复每周最多发一次，数据丢失、无法打开或保存、启动崩溃、安全问题随时发布。
   - 里程碑开发期间可发 `X.Y.0-beta.N` 预发行版；里程碑内全部 `checklist.md`（含真机项）通过后才发正式版。
-  - 发布时同步更新 `package.json` 与 `src-tauri/Cargo.toml` 的版本和 `CHANGELOG.md`，打 `vX.Y.Z` 标签，CI 自动构建并发布安装包。
+  - 发布时同步更新 `package.json` 与 `src-tauri/Cargo.toml` 的版本和 `CHANGELOG.md`（须严格遵循 [版本规则](.specify/memory/versioning.md) 第 6 节的面向用户精简轻幽默风格），打 `vX.Y.Z` 标签，CI 自动构建并发布安装包。
 
 ## 5. 必须通过的检查
 
