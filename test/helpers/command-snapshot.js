@@ -21,9 +21,9 @@ function keymap(os) {
   return Object.fromEntries(Object.entries(Registry.keymap(os)).map(([combo, { command }]) => [combo, command]));
 }
 
-/** app.js 的查找选项提示文字：名称与快捷键取自登记表 */
+/** find-bar.js 的查找选项提示文字：名称与快捷键取自登记表 */
 function findOptions(os) {
-  const block = /const FIND_TOGGLES = \{([\s\S]*?)\n\};/.exec(read('src/app.js'))[1];
+  const block = /const FIND_TOGGLES = \{([\s\S]*?)\n\s*\};/.exec(read('src/find-bar.js'))[1];
   const table = plain(vm.runInNewContext(`({${block}})`));
   return Object.keys(table).map((id) => ({ id, title: `${Registry.get(id).label} (${K.label(Registry.keysOf(id)[0], os)})` }));
 }

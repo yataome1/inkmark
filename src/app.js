@@ -1,4 +1,4 @@
-/* global Icons, RichCopy, Registry, FileTreeOps, Palette, WorkspaceSearch, PlatformKeys, FindUtils, Editor, Render, TextUtils, DocFormat, Finder, ExportHtml, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, DefaultEditor, ImageMenu, EditMenu, StatusMessage, ExternalChange, Recovery, HistoryDialog, BlockEditor */
+/* global Icons, FindBar, ExportController, Registry, FileTreeOps, Palette, WorkspaceSearch, PlatformKeys, FindUtils, Editor, Render, TextUtils, DocFormat, Finder, TableUi, Resizer, Favorites, ContextMenu, TabUtils, Tabs, StartPage, About, ImageFolder, DefaultEditor, ImageMenu, EditMenu, StatusMessage, ExternalChange, Recovery, HistoryDialog, BlockEditor */
 'use strict';
 
 const api = window.inkmark;
@@ -100,7 +100,7 @@ function onChange() {
   refreshDirty();
   snapshots.schedule(tabs.current); // specs/022 FR-2201
   refreshPanels();
-  refreshFindSoon();
+  findBar.refreshSoon();
 }
 
 // 图片只在显示时转换为 asset 地址，不改动 Markdown 文本（FR-011）
@@ -215,8 +215,7 @@ function showTab(tab) {
   editorEl.hidden = start;
   $('#start-page').hidden = !start;
   if (start) {
-    findbar.hidden = true;
-    $('#find-count').textContent = '';
+    findBar.hideForStart();
   }
   // 先切换当前标签与提示条，再换入文档：提示条先占位且图片按新文档目录解析
   tabs.select(tab);
@@ -226,7 +225,7 @@ function showTab(tab) {
   updatePanels();
   highlightTreeCurrent();
   updateStatus();
-  if (!findbar.hidden) refreshFind();
+  if (!findBar.isHidden()) findBar.refresh();
   else if (Finder.ranges(editor.view.state).length) Finder.clear(editor.view);
   updateTabMenu();
   if (start) {
@@ -702,7 +701,7 @@ function applyExternalReload(tab, content, statusText, readOnly) {
     updateStatus();
     updateTitle();
     updatePanels();
-    if (!findbar.hidden) refreshFind();
+    if (!findBar.isHidden()) findBar.refresh();
     if (statusText) showStatus(statusText);
   }
 }
@@ -923,7 +922,7 @@ function toggleSourceMode() {
     externalBar.show(bannerState(tab));
   }
   editor.toggleSource();
-  refreshFind();
+  findBar.refresh();
   updateStatus();
   editor.focus();
 }
@@ -1356,244 +1355,29 @@ function highlightTreeCurrent() {
   }
 }
 
-// ---------------------------------------------------------------- 查找替换（FR-013、specs/025）
+// ---------------------------------------------------------------- 查找替换与导出控制器（FR-013/014、specs/025/026）
 
-const findbar = $('#findbar');
-const findInput = $('#find-input');
-const replaceInput = $('#replace-input');
-const findCount = $('#find-count');
-
-let keepFindNotice = false;
-const findRendered = () => !editor.isSource();
-
-// 三个选项（FR-2504）：状态保存在 settings.json 的 find 字段，关闭查找栏或重启后保持
-// 名称与快捷键取自命令登记表（specs/027）
-const FIND_TOGGLES = {
-  'find-case': { option: 'caseSensitive' },
-  'find-word': { option: 'wholeWord' },
-  'find-regex': { option: 'regex' },
-};
-let findOptions = { caseSensitive: false, wholeWord: false, regex: false };
-const findQuery = () => ({ text: findInput.value, ...findOptions });
-
-function showFindOptions() {
-  for (const [id, { option }] of Object.entries(FIND_TOGGLES)) {
-    const btn = $(`#${id}`);
-    btn.setAttribute('aria-pressed', String(findOptions[option]));
-    btn.title = `${Registry.get(id).label} (${keyLabel(Registry.keysOf(id)[0])})`;
-  }
-}
-
-function toggleFindOption(id) {
-  if (findbar.hidden) return;
-  const { option } = FIND_TOGGLES[id];
-  findOptions = { ...findOptions, [option]: !findOptions[option] };
-  showFindOptions();
-  api.setSettings({ find: findOptions }).then((s) => (state.settings = s));
-  runFind();
-}
-
-// 匹配位置是否对应当前文档由 Finder 保证：跳转、替换前文档已修改时先重新查找（specs/025）
-function refreshFind() {
-  if (keepFindNotice) {
-    keepFindNotice = false; // 全部替换后保留“已替换”提示
-    return;
-  }
-  if (!findbar.hidden) Finder.refresh(editor.view, findQuery(), findRendered()).then(showFindResult);
-}
-// 长文档中查找刷新的间隔更长（specs/025）
-let refreshFindTimer = null;
-function refreshFindSoon() {
-  clearTimeout(refreshFindTimer);
-  refreshFindTimer = setTimeout(refreshFind, editor.view.state.doc.length >= LARGE_DOC_CHARS ? 600 : 150);
-}
-
-/** r 为 null 表示该次查找已过期（被更新的查找取代） */
-function showFindResult(r) {
-  if (!r) return;
-  const bad = !!(r.error || r.timeout);
-  findInput.classList.toggle('error', bad);
-  findCount.classList.toggle('error', bad);
-  let text;
-  if (!findInput.value) text = '';
-  else if (bad) text = r.error || r.timeout;
-  else if (r.total) text = `${r.active}/${r.overflow ? `${Finder.LIMIT}+` : r.total}`;
-  else text = r.notice || '无结果';
-  findCount.textContent = text;
-}
-
-function runFindNow() {
-  clearTimeout(runFindTimer);
-  return Finder.search(editor.view, findQuery(), findRendered()).then(showFindResult);
-}
-// 正则在 Worker 中执行，输入时稍等再查；普通查找立即执行
-let runFindTimer = null;
-function runFind() {
-  clearTimeout(runFindTimer);
-  if (findOptions.regex) runFindTimer = setTimeout(runFindNow, 150);
-  else runFindNow();
-}
-
-function showFindbar(withReplace) {
-  findbar.hidden = false;
-  findbar.classList.toggle('with-replace', withReplace);
-  const selected = editor.getSelectionText();
-  if (selected && !selected.includes('\n')) findInput.value = selected;
-  findInput.focus();
-  findInput.select();
-  runFindNow();
-}
-
-function hideFindbar() {
-  findbar.hidden = true;
-  clearTimeout(runFindTimer);
-  Finder.clear(editor.view);
-  findCount.textContent = '';
-  findInput.classList.remove('error');
-  findCount.classList.remove('error');
-  editor.focus();
-}
-
-async function findStep(forward) {
-  showFindResult(await Finder.step(editor.view, forward, findQuery(), findRendered()));
-}
-
-const replaceOpen = () => !findbar.hidden && findbar.classList.contains('with-replace');
-
-/** 替换当前一处并跳到下一处（FR-2505）；只读文档不可用（READ_ONLY_BLOCKED） */
-async function replaceOne() {
-  if (!findInput.value || tabs.current?.readOnly) return;
-  const r = await Finder.replaceOne(editor.view, findQuery(), replaceInput.value, findRendered());
-  if (!r) return;
-  if (Finder.isCurrent(editor.view)) clearTimeout(refreshFindTimer); // 替换后已重新查找，其后没有新的修改
-  showFindResult(r);
-  if (r.skipped) findCount.textContent = `已跳过跨格式匹配 · ${findCount.textContent}`;
-}
-
-async function replaceAll() {
-  if (!findInput.value || tabs.current?.readOnly) return;
-  const r = await Finder.replaceAll(editor.view, findQuery(), replaceInput.value, findRendered());
-  if (!r) return;
-  if (r.error || r.timeout) return showFindResult(r);
-  keepFindNotice = r.replaced > 0;
-  findCount.textContent = `已替换 ${r.replaced} 处${r.skipped ? `，跳过 ${r.skipped} 处跨格式匹配` : ''}`;
-}
-
-findInput.addEventListener('input', runFind);
-findInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') findStep(!e.shiftKey);
-});
-replaceInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.altKey && !e.ctrlKey && !e.metaKey && !e.isComposing) {
-    e.preventDefault();
-    replaceOne();
-  }
-});
-for (const id of Object.keys(FIND_TOGGLES)) {
-  const btn = $(`#${id}`);
-  btn.addEventListener('mousedown', (e) => e.preventDefault()); // 不夺走输入框焦点
-  btn.addEventListener('click', () => toggleFindOption(id));
-}
-$('#find-next').addEventListener('click', () => findStep(true));
-$('#find-prev').addEventListener('click', () => findStep(false));
-$('#find-close').addEventListener('click', hideFindbar);
-$('#replace-one').addEventListener('click', replaceOne);
-$('#replace-all').addEventListener('click', replaceAll);
-findbar.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') hideFindbar();
+const findBar = FindBar.create({
+  el: $('#findbar'),
+  api,
+  getEditor: () => editor,
+  isReadOnly: () => !!tabs.current?.readOnly,
+  keyLabel,
+  largeDocChars: LARGE_DOC_CHARS,
+  onSettings: (s) => (state.settings = s),
 });
 
-// ---------------------------------------------------------------- 导出（FR-014）
-
-const fileUrl = (p) => TextUtils.fileUrl(p, OS);
-
-/** 文档中的本地图片引用：[{ from, to, path }]；网络地址与无法解析的相对路径跳过 */
-function localImageRefs() {
-  const dir = state.path ? dirname(state.path) : null;
-  return editor.imageRefs().flatMap((ref) => {
-    const r = Render.resolveImage(ref.src, dir);
-    return r?.path ? [{ ...ref, path: r.path }] : [];
-  });
-}
-
-/** 导出时，原路径不存在而在图片文件夹中找到的图片改用新地址（FR-1104） */
-async function localizeImages(html) {
-  const doc = new DOMParser().parseFromString(html, 'text/html');
-  const dir = state.path ? dirname(state.path) : null;
-  for (const img of doc.querySelectorAll('img[src]')) {
-    const r = Render.resolveImage(img.getAttribute('src'), dir);
-    if (!r?.path) continue;
-    const found = await api.resolveImage(r.path);
-    if (found && TabUtils.pathKey(found) !== TabUtils.pathKey(r.path)) img.setAttribute('src', fileUrl(found));
-  }
-  return doc.body.innerHTML;
-}
-
-/** 导出可分享副本（FR-1106）：图片复制到 <文件名>.assets，地址改为相对路径，原文档不变 */
-async function exportShareCopy() {
-  const name = state.path ? basename(state.path) : `${docName()}.md`;
-  const target = await api.askSavePath(state.path ? joinPath(dirname(state.path), name) : name);
-  if (!target) return;
-  if (state.path && TabUtils.pathKey(target) === TabUtils.pathKey(state.path)) {
-    alert('不能覆盖原文档，请选择其他位置或文件名。');
-    return;
-  }
-  const refs = localImageRefs();
-  const folder = `${basename(target).replace(/\.[^.]+$/, '')}.assets`;
-  if (refs.length && (await api.pathInfo([joinPath(dirname(target), folder)]))[0].exists && !(await api.confirmOverwrite(folder))) return;
-  try {
-    const results = await api.copyShareImages(
-      target,
-      refs.map((r) => r.path),
-    );
-    const edits = refs.flatMap((r, i) => (results[i] ? [{ from: r.from, to: r.to, insert: results[i] }] : []));
-    await api.writeExport(target, DocFormat.join(TextUtils.applyEdits(editor.getValue(), edits), state.format));
-    const missing = refs.length - edits.length;
-    showStatus(`已导出可分享副本，复制 ${edits.length} 张图片${missing ? `，${missing} 张找不到` : ''}`);
-  } catch (e) {
-    alert(`导出失败：\n${e}`);
-  }
-}
-
-/** 收入图片文件夹（FR-1110）：一步可撤销的地址替换，不自动保存 */
-async function importImages() {
-  const refs = localImageRefs();
-  let results;
-  try {
-    results = await api.importImages(refs.map((r) => r.path));
-  } catch (e) {
-    alert(`无法收入图片：\n${e}`);
-    return;
-  }
-  const count = (status) => results.filter((r) => r.status === status).length;
-  const edits = refs.flatMap((r, i) => (results[i].url ? [{ from: r.from, to: r.to, insert: results[i].url }] : []));
-  if (!edits.length) {
-    showStatus(count('missing') ? `没有可收入的图片，${count('missing')} 张找不到` : '没有需要收入的图片');
-    return;
-  }
-  editor.replaceRanges(edits);
-  const parts = [`收入 ${count('imported')} 张图片`];
-  if (count('exists')) parts.push(`${count('exists')} 张已存在`);
-  if (count('missing')) parts.push(`${count('missing')} 张找不到`);
-  showStatus(parts.join('，'));
-}
-
-async function exportAs(kind) {
-  const name = state.path ? basename(state.path).replace(/\.\w+$/, '') : '未命名';
-  const defaultPath = state.path ? joinPath(dirname(state.path), `${name}.${kind}`) : `${name}.${kind}`;
-  const md = editor.getValue();
-  const body = await localizeImages(await Render.renderDocument(md));
-  const title = TextUtils.frontMatter(md)?.title || name; // specs/023 FR-2302
-  let out;
-  if (kind === 'pdf') {
-    // PDF 由临时 HTML 生成，需用 <base> 让相对图片指向原文档目录
-    const baseUrl = state.path ? `${fileUrl(dirname(state.path))}/` : undefined;
-    out = await api.exportPdf(await ExportHtml.buildHtml({ title, body, baseUrl }), defaultPath);
-  } else {
-    out = await api.exportHtml(await ExportHtml.buildHtml({ title, body }), defaultPath);
-  }
-  if (out) showStatus(`已导出：${out}`);
-}
+const exporter = ExportController.create({
+  api,
+  getEditor: () => editor,
+  state,
+  getOs: () => OS,
+  docName,
+  basename,
+  dirname,
+  joinPath,
+  showStatus,
+});
 
 // ---------------------------------------------------------------- 命令表
 
@@ -1607,27 +1391,9 @@ function insertTable() {
   });
 }
 
-/** 复制为富文本（specs/026 FR-2606、FR-2607）：只读文档也可用；期间界面不冻结（NFR-2601） */
-async function copyRich() {
-  const md = editor.copySource();
-  if (!md.trim()) return showStatus('没有可复制的内容');
-  showStatus('正在复制…');
-  try {
-    const { html, oversized } = await RichCopy.build(md, {
-      docDir: state.path ? dirname(state.path) : null,
-      readImage: (path, max) => api.readImage(path, max),
-      os: OS,
-    });
-    await api.clipboardWriteRich(html, md);
-    showStatus(oversized ? `已复制为富文本，部分图片过大，未嵌入（${oversized} 张）` : '已复制为富文本');
-  } catch (e) {
-    showStatus(`操作失败：${e.message || e}`);
-  }
-}
-
 const COMMANDS = {
   table: insertTable,
-  'copy-rich': copyRich,
+  'copy-rich': exporter.copyRich,
   'table-insert-row': () => TableUi.command('table-insert-row'),
   'table-delete-row': () => TableUi.command('table-delete-row'),
   'paste-plain': async () => {
@@ -1663,8 +1429,8 @@ const COMMANDS = {
   shortcuts: () => about.shortcuts(),
   'image-folder': () => imageFolder.show(),
   'default-editor': () => defaultEditor.run(),
-  'export-share': exportShareCopy,
-  'import-images': importImages,
+  'export-share': exporter.exportShareCopy,
+  'import-images': exporter.importImages,
   'clear-recent': async () => (state.settings = await api.setSettings({ recent: [] })),
   save: () => saveTab(tabs.current),
   'save-as': () => saveTab(tabs.current, true),
@@ -1680,18 +1446,18 @@ const COMMANDS = {
   'prev-tab': () => cycleTab(-1),
   'goto-tab': (n) => gotoTab(Number(n)),
   'move-tab': (step) => tabs.move(tabs.current, tabs.list.indexOf(tabs.current) + Number(step)),
-  'export-html': () => exportAs('html'),
-  'export-pdf': () => exportAs('pdf'),
+  'export-html': () => exporter.exportAs('html'),
+  'export-pdf': () => exporter.exportAs('pdf'),
   // macOS“编辑”菜单的撤销、重做（specs/015 plan 设计要点 2）：焦点在输入框时撤销输入框自身
   undo: () => (isTextInput(document.activeElement) ? document.execCommand('undo') : editor.undo()),
   redo: () => (isTextInput(document.activeElement) ? document.execCommand('redo') : editor.redo()),
-  find: () => showFindbar(false),
-  replace: () => showFindbar(true),
+  find: () => findBar.show(false),
+  replace: () => findBar.show(true),
   // “编辑 → 全部替换”（specs/025 FR-2507）：替换栏未打开时先打开
-  'replace-all': () => (replaceOpen() && findInput.value ? replaceAll() : showFindbar(true)),
-  'find-case': () => toggleFindOption('find-case'),
-  'find-word': () => toggleFindOption('find-word'),
-  'find-regex': () => toggleFindOption('find-regex'),
+  'replace-all': () => findBar.replaceAllOrOpen(),
+  'find-case': () => findBar.toggleOption('find-case'),
+  'find-word': () => findBar.toggleOption('find-word'),
+  'find-regex': () => findBar.toggleOption('find-regex'),
   'source-mode': toggleSourceMode,
   'toggle-sidebar': () => setSidebar({ visible: !state.settings.sidebar.visible }),
   'sidebar-outline': () => setSidebar({ visible: true, tab: 'outline' }),
@@ -1838,7 +1604,7 @@ window.addEventListener(
     const [cmd] = hit.command;
     if (cmd === 'paste-plain' && (isTextInput(e.target) || e.target.closest?.('.im-table'))) return;
     if (hit.scope === 'cell' && !TableUi.isActive()) return; // 只在表格单元格内生效
-    if (hit.scope === 'findbar' && findbar.hidden) return; // 查找栏关闭时交给系统与输入法
+    if (hit.scope === 'findbar' && findBar.isHidden()) return; // 查找栏关闭时交给系统与输入法
     if (FORMAT[cmd] && (!modeElement().contains(e.target) || (e.target.closest('.im-table') && !CELL_INLINE_FORMATS.has(cmd)))) return;
     e.preventDefault();
     e.stopPropagation();
@@ -2188,8 +1954,7 @@ async function quitApp() {
   Registry.load(commandTable);
   KEYMAP = Registry.keymap(OS);
   state.settings = settings;
-  findOptions = { ...findOptions, ...state.settings.find };
-  showFindOptions();
+  findBar.setOptions(state.settings.find);
   zoom = TextUtils.normalizeZoom(state.settings.zoom);
   if (zoom !== 1) api.setZoom(zoom);
   editor = Editor.create(editorEl, {
@@ -2218,7 +1983,7 @@ async function quitApp() {
     openLink,
     onInsertTable: insertTable,
     onStatus: showStatus,
-    onCopyRich: copyRich,
+    onCopyRich: exporter.copyRich,
     onEditBlock: (info) => blockEditor.open(info),
     onDeleteBlock: (info) => editor.applyBlockEdit({ ...info, source: '', isNew: false }),
     nativePaste: OS === 'macos' ? api.pasteNative : undefined,
