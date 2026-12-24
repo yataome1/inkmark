@@ -555,7 +555,7 @@ function showTabMenu(tab, x, y) {
     '-',
     { label: '重新打开关闭的标签', shortcut: 'Mod+Shift+T', disabled: !closedTabs.length, action: reopenTab },
     '-',
-    { label: '复制文件路径', disabled: !tab.path, action: () => navigator.clipboard.writeText(tab.path) },
+    { label: '复制文件路径', disabled: !tab.path, action: () => copyText(tab.path, '已复制文件路径') },
     { label: REVEAL_LABEL, disabled: !tab.path, action: () => api.revealPath(tab.path) },
     { label: favorited ? '从收藏中移除' : '添加到收藏', disabled: !tab.path, action: () => favorites.toggle(tab.path, false) },
   ]);
@@ -662,6 +662,14 @@ const statusMessage = StatusMessage.create($('#status-message'));
 if (typeof TableUi !== 'undefined' && TableUi.setStatus) TableUi.setStatus((text) => statusMessage.show(text));
 function showStatus(text) {
   statusMessage.show(text);
+}
+
+/** 统一剪贴板纯文本写入：自动提示结果并捕获异常，避免未处理 rejection */
+function copyText(text, okMsg = '已复制') {
+  return navigator.clipboard.writeText(text).then(
+    () => showStatus(okMsg),
+    (e) => showStatus(`操作失败：${errorText(e)}`),
+  );
 }
 
 // ---------------------------------------------------------------- 外部文件修改监测（specs/018）
@@ -966,10 +974,7 @@ function renderOutline(list) {
 function copyHeadingLink(h) {
   const hit = TextUtils.matchHeading(headings, Render.headings(editor.getValue()), h);
   if (!hit) return showStatus('无法确定标题链接');
-  navigator.clipboard.writeText(`#${hit.slug}`).then(
-    () => showStatus('已复制标题链接'),
-    (e) => showStatus(`操作失败：${e.message || e}`),
-  );
+  copyText(`#${hit.slug}`, '已复制标题链接');
 }
 
 function scrollToHeading(i) {
@@ -1222,11 +1227,7 @@ const treeOps = FileTreeOps.create({
   },
   favoriteItem: (path, dir) => ({ label: favorites.has(path) ? '从收藏中移除' : '添加到收藏', action: () => favorites.toggle(path, dir) }),
   reveal: (path) => api.revealPath(path).catch((e) => showStatus(`操作失败：${errorText(e)}`)),
-  copy: (text) =>
-    navigator.clipboard.writeText(text).then(
-      () => showStatus('已复制'),
-      (e) => showStatus(`操作失败：${errorText(e)}`),
-    ),
+  copy: (text) => copyText(text),
   onEditEnd: () => {
     const dirs = [...pendingDirs];
     pendingDirs.clear();
@@ -1787,7 +1788,7 @@ const workspaceSearch = WorkspaceSearch.create({
   relative: displayRel,
   reveal: (path, line, from, to) => openPath(path).then(() => whenCurrent(path, () => editor.revealRange(line, from, to))),
   openFolder: () => run('open-folder'),
-  copy: (text) => navigator.clipboard.writeText(text).then(() => showStatus('已复制')),
+  copy: (text) => copyText(text),
 });
 
 async function openSearch() {

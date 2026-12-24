@@ -97,8 +97,12 @@
       const restore = button('恢复此版本', () => selected && onRestore(selected.raw), 'about-button primary');
       const copy = button('复制全文', async () => {
         if (!selected) return;
-        await navigator.clipboard.writeText(selected.body);
-        onStatus('已复制该版本全文');
+        try {
+          await navigator.clipboard.writeText(selected.body);
+          onStatus('已复制该版本全文');
+        } catch (e) {
+          onStatus(`操作失败：${e.message || e}`);
+        }
       });
       const clear = button(
         '清除此文件的历史',

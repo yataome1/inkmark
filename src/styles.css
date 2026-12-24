@@ -25,6 +25,8 @@
   --find-empty: rgba(255, 196, 61, 0.9);
   --find-current-bg: #ff9632;
   --find-current-fg: #000000;
+  --star: #e8a73c; /* 收藏星标暖金色（design-system.md 3.9） */
+  --on-accent: #ffffff; /* 主按钮强调底色上的文字 */
   color-scheme: light;
 }
 
@@ -501,7 +503,7 @@ body.resizing {
   visibility: visible;
 }
 .star.on {
-  color: #e8a73c;
+  color: var(--star);
 }
 .folder-name {
   display: flex;
@@ -872,7 +874,7 @@ body.resizing {
 .about-button.primary {
   border-color: var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 .about-button.primary:hover {
   opacity: 0.9;
@@ -1059,7 +1061,7 @@ body.resizing {
   display: block;
 }
 .start-icon.star-gold {
-  color: #e8a73c;
+  color: var(--star);
 }
 .start-text {
   flex: 1;
@@ -1978,7 +1980,7 @@ body.resizing {
 #external-bar button.primary {
   border-color: var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 #external-bar button.primary:hover {
   opacity: 0.9;

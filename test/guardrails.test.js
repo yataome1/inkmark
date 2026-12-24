@@ -17,3 +17,23 @@ test('设计系统守卫：界面控件 SVG 图标必须统一来自 src/icons.j
   }
   assert.deepEqual(hits, [], `以下文件手写了 <svg>，请改用 Icons.svg(...) 或 DialogUi：${hits.join(', ')}`);
 });
+
+test('设计系统守卫：styles.css 除 :root Token 定义块外，禁止散落硬编码 #hex 色值', () => {
+  const css = fs.readFileSync(path.join(SRC_DIR, 'styles.css'), 'utf8');
+  // 去掉注释与 :root { ... } 块后再检查
+  const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const withoutRoot = withoutComments.replace(/:root\s*\{[\s\S]*?\}/g, '');
+  const hits = [];
+  for (const [idx, line] of withoutRoot.split('\n').entries()) {
+    if (/#[0-9a-fA-F]{3,8}\b/.test(line) && !/^\s*--/.test(line)) {
+      hits.push(`line ${idx + 1}: ${line.trim()}`);
+    }
+  }
+  assert.deepEqual(hits, [], `styles.css 在 :root 外存在硬编码色值，请使用 CSS 变量：\n${hits.join('\n')}`);
+});
+
+test('设计系统守卫：styles.css 禁止全局移除所有 button 的键盘焦点环（仅限二级界面）', () => {
+  const css = fs.readFileSync(path.join(SRC_DIR, 'styles.css'), 'utf8');
+  const bareFocus = /^\s*button:focus(?:-visible)?\b/m.test(css);
+  assert.equal(bareFocus, false, '禁止写无作用域限定的全局 button:focus / button:focus-visible 清除焦点环');
+});

@@ -99,8 +99,12 @@
         row('系统', all.os),
       );
       copy.onclick = async () => {
-        await navigator.clipboard.writeText(versionText(all));
-        copy.textContent = '已复制';
+        try {
+          await navigator.clipboard.writeText(versionText(all));
+          copy.textContent = '已复制';
+        } catch {
+          copy.textContent = '复制失败';
+        }
         setTimeout(() => (copy.textContent = '复制版本信息'), 1500);
       };
     }
