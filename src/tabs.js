@@ -189,8 +189,9 @@
     strip.addEventListener(
       'wheel',
       (e) => {
-        if (strip.scrollWidth <= strip.clientWidth) return;
-        strip.scrollLeft += e.deltaY || e.deltaX;
+        if (e.defaultPrevented || strip.scrollWidth <= strip.clientWidth) return;
+        const unit = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? strip.clientWidth : 1;
+        strip.scrollLeft += (e.deltaY || e.deltaX) * unit;
         e.preventDefault();
       },
       { passive: false },

@@ -63,7 +63,27 @@
 
 * {
   box-sizing: border-box;
+}
+
+/* 仅在根视口与独立滚动容器上禁用弹性回弹；切勿挂在 * 上，
+   否则 overflow: hidden 的截断元素会被 Chromium 视为滚动容器而阻断滚轮滚动链。 */
+html,
+body,
+.pane,
+#editor .cm-scroller,
+#start-page,
+.palette-list,
+.about-body,
+.history-list,
+.history-content,
+.block-editor-textarea,
+.block-editor-preview-scroll,
+.block-editor-error-banner pre {
   overscroll-behavior: none;
+}
+.tab-strip,
+.about-text {
+  overscroll-behavior-x: none;
 }
 
 html,

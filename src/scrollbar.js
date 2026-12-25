@@ -91,7 +91,15 @@
         });
       }
     });
-    grip.addEventListener('wheel', (e) => (scroller.scrollTop += e.deltaY), { passive: true });
+    grip.addEventListener(
+      'wheel',
+      (e) => {
+        if (e.defaultPrevented) return;
+        const unit = e.deltaMode === 1 ? LINE : e.deltaMode === 2 ? scroller.clientHeight : 1;
+        scroller.scrollTop += e.deltaY * unit;
+      },
+      { passive: true },
+    );
     sync();
   }
 
