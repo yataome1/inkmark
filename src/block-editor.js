@@ -478,7 +478,7 @@
     previewScroll.addEventListener(
       'wheel',
       (e) => {
-        if (!session || !baseSize) return;
+        if (!session || !baseSize || e.defaultPrevented) return;
         e.preventDefault();
         session.userZoomed = true;
         const oldZoom = zoom;

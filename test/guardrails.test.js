@@ -37,3 +37,11 @@ test('设计系统守卫：styles.css 禁止全局移除所有 button 的键盘�
   const bareFocus = /^\s*button:focus(?:-visible)?\b/m.test(css);
   assert.equal(bareFocus, false, '禁止写无作用域限定的全局 button:focus / button:focus-visible 清除焦点环');
 });
+
+test('滚动守卫：styles.css 禁止在通配符 * 中设置 overscroll-behavior（会阻断 overflow: hidden 子元素的滚轮滚动链）', () => {
+  const css = fs.readFileSync(path.join(SRC_DIR, 'styles.css'), 'utf8');
+  const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const universalBlocks = withoutComments.match(/(?:^|\})\s*\*\s*\{[^}]*\}/g) || [];
+  const hasOverscroll = universalBlocks.some((block) => /overscroll-behavior\s*:/i.test(block));
+  assert.equal(hasOverscroll, false, '禁止在 * 通配符规则中设置 overscroll-behavior，请仅作用在根元素与独立滚动容器上');
+});
