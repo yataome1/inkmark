@@ -1515,7 +1515,9 @@ body.resizing {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 5px 12px;
+  height: var(--header-height); /* 两栏等高、同底色，与主界面顶栏一致（FR-3103） */
+  padding: 0 20px;
+  background: var(--sidebar-bg);
   border-bottom: 1px solid var(--border);
   font-size: 12px;
   color: var(--muted);
@@ -1564,7 +1566,7 @@ body.resizing {
   flex: 1;
   min-height: 0;
   width: 100%;
-  padding: 12px 14px;
+  padding: 12px 20px;
   border: 0;
   outline: none;
   resize: none;
@@ -1614,7 +1616,7 @@ body.resizing {
 }
 .block-editor-error-banner {
   flex: none;
-  padding: 6px 12px;
+  padding: 6px 20px 6px 17px;
   border-bottom: 1px solid var(--border);
   border-left: 3px solid var(--danger);
   background: var(--sidebar-bg);
@@ -1660,7 +1662,7 @@ body.resizing {
 }
 .block-editor-zoom {
   position: absolute;
-  right: 12px;
+  right: 20px;
   bottom: 12px;
   display: inline-flex;
   align-items: center;
@@ -1706,7 +1708,7 @@ body.resizing {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 16px;
+  padding: 10px 20px;
   border-top: 1px solid var(--border);
   background: var(--bg);
 }
@@ -1725,7 +1727,7 @@ body.resizing {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 16px;
+  padding: 8px 20px;
   border-top: 1px solid var(--border);
   background: var(--sidebar-bg);
   font-size: 13px;

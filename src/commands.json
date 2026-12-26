@@ -129,6 +129,16 @@
       "keys": ["Delete"],
       "mac": ["Mod+Backspace"],
       "scope": "tree",
+      "os": "windows",
+      "list": { "group": "文件树", "where": "文件树中" }
+    },
+    {
+      "id": "tree-delete",
+      "label": "移到废纸篓",
+      "keys": ["Delete"],
+      "mac": ["Mod+Backspace"],
+      "scope": "tree",
+      "os": "macos",
       "list": { "group": "文件树", "where": "文件树中" }
     },
 

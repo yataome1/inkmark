@@ -107,12 +107,16 @@ pub fn set_main_closed(closed: bool) {
     MAIN_CLOSED.store(closed, Ordering::Relaxed);
 }
 
+pub fn main_closed() -> bool {
+    MAIN_CLOSED.load(Ordering::Relaxed)
+}
+
 /// NSTerminateCancel = 0，NSTerminateNow = 1
 extern "C-unwind" fn should_terminate(_this: &AnyObject, _sel: Sel, _sender: *mut AnyObject) -> usize {
     let Some(win) = APP.get().and_then(|app| app.get_webview_window("main")) else {
         return 1;
     };
-    if MAIN_CLOSED.load(Ordering::Relaxed) {
+    if main_closed() {
         return 1;
     }
     // 文档仍开着，可能有未保存的修改：取消本次退出，显示窗口，交给前端走与 ⌘Q 相同的确认流程

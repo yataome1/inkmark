@@ -21,3 +21,7 @@
 
 ## 使用指南
 - [x] 本特性未新增菜单项或设置界面，无需改动 `使用指南.md` 与 `README.md`。
+
+## macOS 验证（2026-12-26，macOS 27.2，Apple 芯片）
+
+全部场景与边界通过；双显示器未验证。详见 [1.2.x macOS 验证报告](../release-1.2-macos-regression.md)。

@@ -70,7 +70,7 @@
       try {
         info = await api.historyList(path);
       } catch (e) {
-        alert(`无法读取版本历史：\n${e}`);
+        await api.showError('无法读取版本历史', String(e));
         return;
       }
       const title = `版本历史 — ${name}`;
@@ -111,7 +111,7 @@
           try {
             await api.historyClear(path);
           } catch (e) {
-            alert(`无法清除版本历史：\n${e}`);
+            await api.showError('无法清除版本历史', String(e));
             return;
           }
           onStatus('已清除此文件的版本历史');
@@ -173,9 +173,9 @@
           raw = await api.historyRead(path, version.id);
         } catch (e) {
           if (mine !== token) return;
-          alert(`无法读取该版本：\n${e}`);
           highlight(previous?.item);
           setSelected(previous);
+          await api.showError('无法读取该版本', String(e));
           return;
         }
         if (mine !== token) return;

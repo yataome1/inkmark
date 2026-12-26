@@ -72,3 +72,38 @@ test('输入框', () => {
   assert.equal(labels(inputItems({ hasSelection: false, readOnly: false })), '撤销,-,剪切(x),复制(x),粘贴,-,全选');
   assert.equal(labels(inputItems({ hasSelection: true, readOnly: true })), '撤销(x),-,剪切(x),复制,粘贴(x),-,全选');
 });
+
+test('图表复制为图片按图表尺寸输出，不取操作栏图标的尺寸（specs/031 FR-3102）', async (t) => {
+  const { copyBlockImage } = require('../src/edit-menu');
+  const rect = (width, height) => ({ getBoundingClientRect: () => ({ width, height }) });
+  let size;
+  const saved = {};
+  const stub = (name, value) => {
+    saved[name] = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+  };
+  stub('matchMedia', () => ({ matches: false }));
+  stub('getComputedStyle', () => ({ backgroundColor: '#fff' }));
+  stub('Render', { renderMermaid: async () => '<svg/>' });
+  stub('ImageMenu', { toPng: async (_bytes, _ext, s) => ((size = s), 'png') });
+  stub(
+    'ClipboardItem',
+    class {
+      constructor(items) {
+        this.items = items;
+      }
+    },
+  );
+  stub('navigator', { clipboard: { write: ([item]) => item.items['image/png'] } });
+  t.after(() => {
+    for (const [name, d] of Object.entries(saved)) d ? Object.defineProperty(globalThis, name, d) : delete globalThis[name];
+  });
+  const el = {
+    classList: { contains: (c) => c === 'im-mermaid' },
+    dataset: { source: 'flowchart TD' },
+    // 与真实 DOM 一致：不加限定时先命中操作栏图标
+    querySelector: (s) => (s === '.im-block-body svg' ? rect(192, 456) : rect(14, 14)),
+  };
+  await copyBlockImage(el, {});
+  assert.deepEqual(size, { clientWidth: 384, clientHeight: 912 });
+});

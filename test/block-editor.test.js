@@ -152,3 +152,18 @@ test('buildBlockReplacement: Mermaid 源码含反引号围栏时自动提升外�
   });
   assert.equal(res.insert, '````mermaid\ngraph TD\n  A["```code```"] --> B\n````');
 });
+
+test('wheelZoomFactor：普通滚轮每格 12%，触控板按滚动量连续缩放，横向滚动不缩放（FR-3104）', () => {
+  const zoom = (deltaY, deltaMode = 0) => BlockEditor.wheelZoomFactor({ deltaY, deltaMode });
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ≠ ${b}`);
+  near(zoom(-100), 1.12); // Windows 一格
+  near(zoom(-40), 1.12); // macOS 普通滚轮一格
+  near(zoom(100), 1 / 1.12);
+  near(zoom(-3, 1), 1.12); // 按行报告的滚轮
+  near(zoom(0), 1);
+  near(zoom(-2) ** 20, 1.12); // 触控板 20 次 2px 等于一格
+  // 双指捏合（带 ctrlKey，每放大 1% 为 -1px）：缩放比例与手势一致
+  const pinch = (deltaY) => BlockEditor.wheelZoomFactor({ deltaY, deltaMode: 0, ctrlKey: true });
+  assert.ok(Math.abs(pinch(-5) ** 10 - 1.05 ** 10) < 0.03);
+  near(pinch(5) * pinch(-5), 1);
+});

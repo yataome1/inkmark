@@ -193,7 +193,7 @@ async function loadTab(tab) {
   try {
     doc = await api.readFile(tab.path);
   } catch {
-    alert(`无法打开文件：\n${tab.path}`);
+    await api.showError('无法打开文件', tab.path);
     if (tabs.list.includes(tab)) removeTabs([tab]);
     return;
   } finally {
@@ -339,7 +339,7 @@ async function saveTab(tab, as = false) {
   try {
     await api.saveFile(path, DocFormat.join(savedRev.toString(), tab.format));
   } catch (e) {
-    alert(`无法保存文件：\n${path}\n${e}`);
+    await api.showError('无法保存文件', `${path}\n${e}`);
     return false;
   }
   if (path !== tab.path) {
@@ -577,7 +577,7 @@ async function readAndShow(p, index) {
   try {
     doc = await api.readFile(p);
   } catch {
-    alert(`无法打开文件：\n${p}`);
+    await api.showError('无法打开文件', p);
     const recent = state.settings.recent.filter((r) => r !== p);
     state.settings = await api.setSettings({ recent });
     return;
@@ -594,8 +594,7 @@ async function openBundled(name, index) {
   try {
     doc = await api.openBundled(name);
   } catch (e) {
-    alert(`无法打开${name === 'guide' ? '使用指南' : '示例文档'}：
-${e}`);
+    await api.showError(`无法打开${name === 'guide' ? '使用指南' : '示例文档'}`, String(e));
     return;
   }
   if (!existing) return showDoc(doc, index, name);
@@ -722,7 +721,7 @@ async function reloadCurrentFromDisk() {
     recordHistory(tab, 'discarded'); // 被放弃的编辑记入版本历史（specs/022 US3-5）
     applyExternalReload(tab, doc.content, '已重新加载最新内容', doc.readOnly);
   } catch (e) {
-    alert(`无法重新加载文件：\n${tab.path}\n${e}`);
+    await api.showError('无法重新加载文件', `${tab.path}\n${e}`);
   }
 }
 
@@ -861,7 +860,7 @@ async function diffRecovered() {
   try {
     disk = await api.readFile(tab.path);
   } catch (e) {
-    alert(`无法读取文件：\n${tab.path}\n${e}`);
+    await api.showError('无法读取文件', `${tab.path}\n${e}`);
     return;
   }
   historyDialog.compare({ name: basename(tab.path), before: DocFormat.split(disk.content).body, after: editor.docText(tab.doc) });
@@ -878,7 +877,7 @@ async function discardRecovered() {
   try {
     doc = await api.readFile(tab.path);
   } catch (e) {
-    alert(`无法读取文件：\n${tab.path}\n${e}`);
+    await api.showError('无法读取文件', `${tab.path}\n${e}`);
     return;
   }
   recordHistory(tab, 'discarded');
@@ -1219,7 +1218,7 @@ const treeOps = FileTreeOps.create({
         const { removed } = await api.fsTrash(path);
         applyRemoved(removed);
       } catch (e) {
-        alert(`无法删除：\n${path}\n${errorText(e)}`);
+        await api.showError('无法删除', `${path}\n${errorText(e)}`);
         return;
       }
       await refreshDir(dirname(path));
@@ -1398,11 +1397,16 @@ const COMMANDS = {
   'table-insert-row': () => TableUi.command('table-insert-row'),
   'table-delete-row': () => TableUi.command('table-delete-row'),
   'paste-plain': async () => {
-    editor.focus();
     if (OS === 'macos') {
-      editor.preparePlainPaste();
+      // 菜单不夺走网页焦点：粘贴到当前的输入框、单元格或正文
+      if (TableUi.isActive()) TableUi.preparePlainPaste();
+      else if (!isTextInput(document.activeElement)) {
+        editor.focus();
+        editor.preparePlainPaste();
+      }
       await api.pasteNative().catch((e) => showStatus(`操作失败：${e.message || e}`));
     } else {
+      editor.focus();
       await navigator.clipboard
         .readText()
         .then((text) => editor.pasteText(text))
@@ -1499,6 +1503,8 @@ window.addEventListener(
   'wheel',
   (e) => {
     if (!e.ctrlKey && !(e.metaKey && OS === 'macos')) return;
+    // 在图表与公式弹窗的预览区捏合：缩放预览而不是界面（specs/031 FR-3104）
+    if (OS === 'macos' && !e.metaKey && e.target.closest?.('.block-editor-preview-scroll')) return;
     e.preventDefault();
     // 页面缩放后浏览器按 CSS 像素报告，乘回缩放比例；取整避免 100/1.1*1.1 这类浮点误差
     const px = Math.round(e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1) * zoom);
@@ -1577,8 +1583,24 @@ function commandBlock(cmd) {
   return null;
 }
 
+// macOS 菜单快捷键在输入框（含对话框中）按下时，由输入框自身处理的命令
+const INPUT_COMMANDS = new Set(['undo', 'redo', 'paste-plain']);
+
+/** 退出或关闭窗口前收起打开的对话框；弹窗中有未写回的源码时显示确认条并返回 false（宪章 IV） */
+function dismissDialog() {
+  const dialog = document.querySelector('dialog[open]');
+  if (dialog?.id === 'block-editor') blockEditor.requestClose();
+  else dialog?.close();
+  return !dialogOpen();
+}
+
 function run(cmd, arg) {
-  if (!editor || dialogOpen()) return;
+  if (!editor) return;
+  if (OS === 'macos') {
+    if (INPUT_COMMANDS.has(cmd) && isTextInput(document.activeElement)) return COMMANDS[cmd]();
+    if (cmd === 'quit' && !dismissDialog()) return;
+  }
+  if (dialogOpen()) return;
   const block = commandBlock(cmd);
   if (block === 'start') return;
   if (block === 'read-only') return readOnlyHint();
@@ -1606,7 +1628,10 @@ window.addEventListener(
     if (cmd === 'paste-plain' && (isTextInput(e.target) || e.target.closest?.('.im-table'))) return;
     if (hit.scope === 'cell' && !TableUi.isActive()) return; // 只在表格单元格内生效
     if (hit.scope === 'findbar' && findBar.isHidden()) return; // 查找栏关闭时交给系统与输入法
-    if (FORMAT[cmd] && (!modeElement().contains(e.target) || (e.target.closest('.im-table') && !CELL_INLINE_FORMATS.has(cmd)))) return;
+    if (FORMAT[cmd] && (!modeElement().contains(e.target) || (e.target.closest('.im-table') && !CELL_INLINE_FORMATS.has(cmd)))) {
+      if (OS === 'macos') e.preventDefault(); // 否则菜单快捷键接着触发，改到正文（FR-1504）
+      return;
+    }
     e.preventDefault();
     e.stopPropagation();
     run(...hit.command);
@@ -1870,7 +1895,7 @@ async function insertImage(save, name) {
     editor.insert(`![${name.replace(/\.\w+$/, '')}](${await save()})\n`);
     return true;
   } catch (e) {
-    alert(`无法保存图片：\n${e}`);
+    await api.showError('无法保存图片', String(e));
     return false;
   }
 }
@@ -1907,8 +1932,9 @@ api.onCommand(({ cmd, arg }) => run(cmd, arg));
 api.onOpenFile((paths) => paths.forEach((p) => run('open-path', p)));
 api.onFileChanged(handleFileChanged);
 api.onCloseRequested(async (e) => {
+  // 弹窗中有未写回的源码时先确认，不关闭窗口（specs/031 FR-3106）
+  if (busy || !dismissDialog()) return e.preventDefault();
   if (OS === 'macos') return closeWindowMac(e);
-  if (busy) return e.preventDefault();
   busy = true;
   try {
     if (!(await settleDirty(tabs.list))) return e.preventDefault();
@@ -1922,7 +1948,6 @@ api.onCloseRequested(async (e) => {
 /** macOS 关闭窗口（FR-1508）：与关闭全部标签相同，之后隐藏窗口，程序留在程序坞；再次显示时为起始页 */
 async function closeWindowMac(e) {
   e.preventDefault();
-  if (busy) return;
   const docs = documentTabs();
   busy = true;
   try {

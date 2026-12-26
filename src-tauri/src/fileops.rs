@@ -33,7 +33,43 @@ pub fn read_text(p: &Path) -> io::Result<String> {
 
 /// 检测文件在当前操作系统下是否为只读属性（specs/032 FR-3201）。
 pub fn is_readonly(p: &Path) -> bool {
-    fs::metadata(p).map(|m| m.permissions().readonly()).unwrap_or(false)
+    let Ok(meta) = fs::metadata(p) else { return false };
+    #[cfg(target_os = "macos")]
+    if is_locked(&meta) || write_denied(p) {
+        return true;
+    }
+    meta.permissions().readonly()
+}
+
+/// 访达“锁定”（uchg）或系统锁定（schg）：不体现在权限位中，但无法写入或替换
+#[cfg(target_os = "macos")]
+fn is_locked(meta: &fs::Metadata) -> bool {
+    use std::os::macos::fs::MetadataExt;
+    const UF_IMMUTABLE: u32 = 0x0000_0002;
+    const SF_IMMUTABLE: u32 = 0x0002_0000;
+    meta.st_flags() & (UF_IMMUTABLE | SF_IMMUTABLE) != 0
+}
+
+/// 当前用户没有写权限，或位于只读卷（如 `.dmg`）。
+/// 只认 EACCES、EROFS：EPERM 也可能来自系统的隐私保护，不能据此判为只读
+#[cfg(target_os = "macos")]
+fn write_denied(p: &Path) -> bool {
+    use std::ffi::{CString, c_char, c_int};
+    use std::os::unix::ffi::OsStrExt;
+    unsafe extern "C" {
+        fn access(path: *const c_char, mode: c_int) -> c_int;
+    }
+    const W_OK: c_int = 2;
+    let Ok(path) = CString::new(p.as_os_str().as_bytes()) else {
+        return false;
+    };
+    // SAFETY: path 是以 NUL 结尾的有效字符串，access 只读取它
+    if unsafe { access(path.as_ptr(), W_OK) } == 0 {
+        return false;
+    }
+    const EACCES: i32 = 13;
+    const EROFS: i32 = 30;
+    matches!(io::Error::last_os_error().raw_os_error(), Some(EACCES | EROFS))
 }
 
 /// 先写临时文件、落盘后再替换，避免写一半时崩溃或断电导致原文件损坏（specs/022 NFR-2202）。
@@ -444,6 +480,32 @@ mod tests {
         writable.set_readonly(false);
         fs::set_permissions(&f, writable).unwrap();
         assert!(!is_readonly(&f));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn is_readonly_detects_finder_lock() {
+        let d = tmpdir("locked");
+        let f = d.join("locked.md");
+        fs::write(&f, "hello").unwrap();
+        let chflags = |flag: &str| {
+            let ok = std::process::Command::new("/usr/bin/chflags")
+                .arg(flag)
+                .arg(&f)
+                .status()
+                .unwrap();
+            assert!(ok.success());
+        };
+        chflags("uchg");
+        let locked = is_readonly(&f);
+        let save = write_atomic(&f, b"x");
+        chflags("nouchg"); // 先解锁再断言，失败时也能清理
+        assert!(locked);
+        assert!(save.is_err());
+        assert!(!is_readonly(&f));
+        // 系统文件：权限位含写权限，但当前用户不能写
+        assert!(is_readonly(Path::new("/etc/hosts")));
         let _ = fs::remove_dir_all(&d);
     }
 

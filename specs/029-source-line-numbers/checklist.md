@@ -18,3 +18,7 @@
 
 ## 使用指南
 - [x] 本特性未新增菜单项或快捷键，无需改动 `使用指南.md` 与 `README.md`。
+
+## macOS 验证（2026-12-26，macOS 27.2，Apple 芯片）
+
+US1-1 至 US1-3、US2-1 通过；20MB 文件打开 0.46 秒，按键 p95 6.0ms。详见 [1.2.x macOS 验证报告](../release-1.2-macos-regression.md)。

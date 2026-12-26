@@ -11,7 +11,7 @@
 //! - `rename_new(from, to) -> io::Result<()>`：改名或同卷移动，目标已存在时返回 AlreadyExists，不覆盖（specs/024）
 //!
 //! 仅 macOS：`install_terminate_hook(app)`，程序坞“退出”先交给前端确认（FR-1508）；
-//! `set_main_closed(bool)`，主窗口是否已由“关闭”隐藏；`paste()`，右键菜单“粘贴”
+//! `set_main_closed(bool)` / `main_closed()`，主窗口是否已由“关闭”隐藏；`paste()`，右键菜单“粘贴”
 
 use serde::Serialize;
 

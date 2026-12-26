@@ -545,6 +545,8 @@
 
   // ---------------------------------------------------------------- 接入表格小部件
 
+  let nextPlainPaste = false; // 下一次单元格粘贴按纯文本处理（specs/028 US3-4）
+
   function attach(wrap) {
     const table = tableOf(wrap);
     wrap.cell = { r: 0, c: 0 };
@@ -571,7 +573,6 @@
       const snapshot = getCellSelection(td);
       ContextMenu.show(e.clientX, e.clientY, menuItems(wrap, snapshot));
     });
-    let nextPlainPaste = false;
     // Obsidian 风格表内框选（specs/028 FR-2802）：单元格内拖动保持原生文字选区，一旦跨入其他单元格即切为矩形框选
     table.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return;
@@ -718,6 +719,8 @@
     isActive: () => !!activeWrap(),
     openPicker,
     focusTableAt,
+    /** 下一次粘贴按纯文本处理（macOS 菜单“粘贴为纯文本”） */
+    preparePlainPaste: () => (nextPlainPaste = true),
     setStatus: (fn) => (statusHandler = fn),
     copyTable,
     setSelection,

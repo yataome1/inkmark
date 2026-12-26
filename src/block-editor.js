@@ -25,6 +25,16 @@
   }
 
   /**
+   * 滚轮缩放倍率：普通滚轮每格（≥ 40px）12%，触控板按滚动量连续缩放；纯横向滚动不缩放（FR-3104）。
+   * 双指捏合表现为带 ctrlKey 的滚轮事件，每放大 1% 为 -1px，按手势比例缩放。
+   */
+  function wheelZoomFactor({ deltaY, deltaMode, ctrlKey }) {
+    const px = deltaY * (deltaMode === 0 ? 1 : 40);
+    if (ctrlKey) return Math.exp(-Math.max(-25, Math.min(25, px)) / 100);
+    return 1.12 ** -Math.max(-1, Math.min(1, px / 40));
+  }
+
+  /**
    * 计算提交弹窗后对文档的替换范围与文本（FR-3105）。
    * - 编辑已有块且源码为空白：返回删除整块的变更（清理紧随的一个换行避免多余空行）
    * - 新建插入且源码为空白：返回 null（不写入）
@@ -189,7 +199,7 @@
     }
 
     function applyZoom(next) {
-      zoom = Math.max(0.25, Math.min(3, Math.round(next * 100) / 100));
+      zoom = Math.max(0.25, Math.min(3, next)); // 不取整：触控板单次变化可能小于 1%
       const svg = session?.kind === 'mermaid' ? previewContent.querySelector('svg') : null;
       if (svg && baseSize) {
         svg.style.maxWidth = 'none';
@@ -482,8 +492,7 @@
         e.preventDefault();
         session.userZoomed = true;
         const oldZoom = zoom;
-        const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-        const nextZoom = Math.max(0.25, Math.min(3, Math.round(oldZoom * factor * 100) / 100));
+        const nextZoom = Math.max(0.25, Math.min(3, oldZoom * wheelZoomFactor(e)));
         if (nextZoom === oldZoom) return;
         // 围绕鼠标指针相对画布中心的位置缩放，指针指向的内容保持不动
         const rect = previewScroll.getBoundingClientRect();
@@ -561,11 +570,13 @@
         textarea.scrollTop = 0;
         textarea.scrollLeft = 0;
       },
+      /** 与 Esc 相同：有未写回的修改时先显示确认条 */
+      requestClose,
       close: closeNow,
     };
   }
 
-  const api = { create, buildBlockReplacement, clampSplitRatio, DEFAULTS };
+  const api = { create, buildBlockReplacement, clampSplitRatio, wheelZoomFactor, DEFAULTS };
   if (typeof module === 'object') module.exports = api;
   else root.BlockEditor = api;
 })(typeof globalThis !== 'undefined' ? globalThis : window);

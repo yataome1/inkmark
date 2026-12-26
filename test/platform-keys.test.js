@@ -68,3 +68,11 @@ test('label: Windows 保持原写法，macOS 用符号', () => {
   assert.equal(K.label('Mod+Enter', 'macos'), '⌘↩');
   assert.equal(K.label('Mod+滚轮', 'macos'), '⌘ 滚轮');
 });
+
+test('isContextClick：右键，或 macOS 的 Ctrl+单击', () => {
+  const { isContextClick } = require('../src/platform-keys');
+  assert.equal(isContextClick({ button: 2 }, 'windows'), true);
+  assert.equal(isContextClick({ button: 0, ctrlKey: true }, 'macos'), true);
+  assert.equal(isContextClick({ button: 0, ctrlKey: true }, 'windows'), false);
+  assert.equal(isContextClick({ button: 0, ctrlKey: false }, 'macos'), false);
+});

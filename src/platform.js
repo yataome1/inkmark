@@ -16,11 +16,21 @@
     return 'cancel';
   }
 
+  /** 报错提示，关闭后返回。不用 alert()：macOS 的 WKWebView 中 alert() 不显示任何内容 */
+  async function showError(title, detail = '') {
+    try {
+      await T.dialog.message(detail, { title, kind: 'error', buttons: { ok: '确定' } });
+    } catch (e) {
+      console.error(title, detail, e);
+    }
+  }
+
   async function askExportPath(defaultPath, ext, label) {
     return invoke('pick_export_file', { defaultPath, ext, label });
   }
 
   window.inkmark = {
+    showError,
     /** 'windows' | 'macos'，由 appReady 设置（specs/015） */
     os: 'windows',
     async appReady() {

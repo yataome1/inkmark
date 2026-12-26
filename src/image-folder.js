@@ -20,7 +20,7 @@
         const [copied, skipped] = await api.setImageFolder(path, copy);
         onStatus(copy ? `图片文件夹已更改，复制 ${copied} 张图片${skipped ? `，跳过 ${skipped} 张同名图片` : ''}` : '图片文件夹已更改');
       } catch (e) {
-        alert(`无法更改图片文件夹：\n${e}`);
+        await api.showError('无法更改图片文件夹', String(e));
         return;
       }
       render();
@@ -47,7 +47,7 @@
           const path = await api.pickFolder();
           if (path && path !== info.path) change(path);
         }),
-        button('打开文件夹', () => api.openImageFolder().catch((e) => alert(`无法打开文件夹：\n${e}`))),
+        button('打开文件夹', () => api.openImageFolder().catch((e) => api.showError('无法打开文件夹', String(e)))),
         reset,
       );
       body.append(
