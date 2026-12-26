@@ -2,6 +2,8 @@
 
 mod bundled;
 mod commands;
+#[cfg(all(feature = "e2e", target_os = "macos"))]
+mod e2e;
 mod fileops;
 mod history;
 mod menu;
@@ -264,6 +266,8 @@ pub fn run() {
                 .spawn(move || history::sweep(&history_root, now_ms()));
             #[cfg(target_os = "macos")]
             sys::install_terminate_hook(app.handle());
+            #[cfg(all(feature = "e2e", target_os = "macos"))]
+            e2e::start(app.handle());
             Ok(())
         })
         .build(tauri::generate_context!())

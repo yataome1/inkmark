@@ -13,6 +13,10 @@ name = "inkmark_lib"
 # 仅支持桌面端（Windows / macOS），不需要移动端用的 staticlib / cdylib
 crate-type = ["rlib"]
 
+[features]
+# 自动验收的测试构建（specs/033）：不得用于公开的安装包
+e2e = []
+
 [build-dependencies]
 tauri-build = { version = "2.7.4", features = [] }
 
