@@ -1,5 +1,5 @@
 // 启动真实的 Inkmark 并提供与平台无关的操作（specs/033）。每次启动使用全新的临时目录，不读写本人的数据（FR-3303）。
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -68,11 +68,26 @@ export async function launch(binary, box, files) {
   let log = '';
   for (const s of [child.stdout, child.stderr]) s.on('data', (d) => (log += d));
   const exited = new Promise((r) => child.once('exit', (code, signal) => r({ code, signal })));
-  const ui = await until(
-    '应用启动',
-    () => (child.exitCode === null ? connect(port, child.pid) : Promise.reject(new Error(`已退出：${log}`))),
-    20000,
-  );
+  let ui;
+  // 不留下进程：单实例机制会让之后启动的程序把文件转交给它；Windows 上网页进程还会占住数据目录，须连同子进程一起结束
+  async function kill() {
+    if (child.exitCode === null && child.signalCode === null) {
+      if (mac) child.kill('SIGKILL');
+      else spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F']);
+    }
+    await exited;
+    ui?.dispose?.();
+  }
+  try {
+    ui = await until(
+      '应用启动',
+      () => (child.exitCode === null ? connect(port, child.pid) : Promise.reject(new Error(`已退出：${log}`))),
+      20000,
+    );
+  } catch (e) {
+    await kill();
+    throw e;
+  }
 
   /** 在页面中执行表达式（可返回 Promise），返回 JSON 值 */
   async function page(expr) {
@@ -120,18 +135,14 @@ export async function launch(binary, box, files) {
       }),
     /** 窗口已关闭：macOS 隐藏窗口、程序留在程序坞，Windows 退出程序 */
     closed: () => until('窗口关闭', async () => (mac ? !(await ui.state()).visible : child.exitCode !== null)),
-    async kill() {
-      child.kill('SIGKILL');
-      await exited;
-      ui.dispose?.();
-    },
+    kill,
   };
   try {
     await until('文档打开', async () => (await ui.state()).title.includes('.md'), 20000);
     await ui.activate();
     await until('编辑区就绪', () => page(`!!document.querySelector('.cm-content')`));
   } catch (e) {
-    await app.kill(); // 不留下进程：单实例机制会让之后启动的程序把文件转交给它
+    await kill();
     throw new Error(`${e.message}\n${log}`, { cause: e });
   }
   return app;
