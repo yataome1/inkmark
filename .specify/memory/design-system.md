@@ -72,7 +72,7 @@
 
 ## 3. 核心组件规范
 
-### 3.1 按钮体系（4 级）
+### 3.1 按钮体系
 
 ![按钮体系与 Do / Don't 交互规范](assets/components-buttons.png)
 
@@ -80,9 +80,15 @@
 |---|---|---|
 | **主按钮 (Primary)** | `.about-button.primary` / `button.primary`：`background: var(--accent); border-color: var(--accent); color: #fff;` | 对话框或提示条的核心推荐操作，**同一区域最多 1 个** |
 | **次按钮 (Secondary)** | `.about-button`：`border: 1px solid var(--border); background: var(--bg); color: var(--fg);`，悬停 `--hover` | 常规操作（如“重新检测”“保留当前内容”“打开文件夹”） |
+| **危险按钮 (Danger)** | `.about-button.danger`：次按钮样式，文字为 `var(--danger)` | 会丢弃内容且需要用户明确选择的操作（如“放弃修改”）；不得使用主按钮样式，与主按钮之间至少隔一个按钮 |
 | **禁用态 (Disabled)** | `.about-button:disabled`：`opacity: 0.5`，不响应悬停与点击 | 操作暂不可用时（如版本内容仍在读取）使用，不隐藏按钮 |
 | **链接按钮 (Link)** | `.about-link` / `.link-button`：无边框透明背景，`color: var(--accent)` | 跳转或轻量次级入口 |
 | **图标关闭按钮 (Icon Close)** | `.dialog-close`：`28×28px`，无边框透明背景，圆角 `6px`，默认 `color: var(--muted)`，悬停 `background: var(--hover); color: var(--fg)`，居中渲染 crisp `×` 几何图标 | **所有模态对话框右上角必须使用此 `×` 图标按钮**，附带 `aria-label="关闭"` 与 `title="关闭 (Esc)"`；**禁止在对话框右上角使用“关闭”文字按钮** |
+
+- **快捷键提示**：按钮的快捷键写在 `title` 悬停提示中，格式为“名称 (快捷键)”并按平台显示（如“完成 (Ctrl+Enter)”），不在对话框中常驻显示快捷键文字。
+- **底部栏**：有操作按钮的对话框使用 `.dialog-footer`：左侧 `.dialog-footer-note` 说明，右侧按钮组，主按钮在最右。
+- **状态表达**：“尚未设置”这类正常状态用说明文字，不用警告色块；警告色只用于需要用户处理的异常。
+- **就地确认**：对话框内需要再次确认时，原地替换底部按钮区，不叠加第二排按钮。
 
 ### 3.2 模态对话框（`<dialog>`）
 

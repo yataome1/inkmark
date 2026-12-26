@@ -73,6 +73,8 @@ for (const name of [
 // 关于对话框（specs/009）
 copy(path.join(root, 'LICENSE'), 'LICENSE.txt');
 copy(path.join(root, 'src-tauri/icons/128x128.png'), 'icon.png');
+// 设为默认编辑器对话框中的文档图标（specs/019 FR-1903）
+copy(path.join(root, 'scripts/icon/doc-md.svg'), 'doc-md.svg');
 let commit = null;
 try {
   commit = execSync('git rev-parse --short HEAD', { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] })
