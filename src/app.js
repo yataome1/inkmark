@@ -1932,8 +1932,9 @@ api.onCommand(({ cmd, arg }) => run(cmd, arg));
 api.onOpenFile((paths) => paths.forEach((p) => run('open-path', p)));
 api.onFileChanged(handleFileChanged);
 api.onCloseRequested(async (e) => {
+  // 弹窗中有未写回的源码时先确认，不关闭窗口（specs/031 FR-3106）
+  if (busy || !dismissDialog()) return e.preventDefault();
   if (OS === 'macos') return closeWindowMac(e);
-  if (busy) return e.preventDefault();
   busy = true;
   try {
     if (!(await settleDirty(tabs.list))) return e.preventDefault();
@@ -1947,7 +1948,6 @@ api.onCloseRequested(async (e) => {
 /** macOS 关闭窗口（FR-1508）：与关闭全部标签相同，之后隐藏窗口，程序留在程序坞；再次显示时为起始页 */
 async function closeWindowMac(e) {
   e.preventDefault();
-  if (busy || !dismissDialog()) return;
   const docs = documentTabs();
   busy = true;
   try {
