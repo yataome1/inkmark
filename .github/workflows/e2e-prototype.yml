@@ -26,17 +26,13 @@ jobs:
       - run: npm ci
       # 与公开的免安装版相同的发布构建，不带任何测试接口
       - run: npm run dist -- --no-bundle
-      - name: 诊断调试端口
-        shell: powershell
-        run: test/e2e/probe.ps1 src-tauri/target/release/inkmark.exe
+      - run: node test/e2e/run.mjs src-tauri/target/release/inkmark.exe
       - run: node test/e2e/run.mjs src-tauri/target/release/inkmark.exe --repeat 20 --out e2e-windows.json
       - if: always()
         uses: actions/upload-artifact@v7
         with:
           name: e2e-windows
-          path: |
-            e2e-windows.json
-            probe-*.png
+          path: e2e-windows.json
 
   macos:
     if: "!contains(github.event.head_commit.message, '[win]')"

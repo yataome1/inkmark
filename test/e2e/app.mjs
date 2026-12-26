@@ -40,6 +40,12 @@ function resetWindowsData() {
     rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 
+/** 用系统策略打开 WebView2 的调试端口：CI 以管理员身份运行程序，此时 WebView2 不采用同名的环境变量 */
+function openDebugPort(port) {
+  const key = 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments';
+  execFileSync('reg', ['add', key, '/v', 'inkmark.exe', '/t', 'REG_SZ', '/d', `--remote-debugging-port=${port}`, '/f']);
+}
+
 /** 使文件夹不可写入新文件，返回恢复函数 */
 export function lockDir(dir) {
   if (mac) {
@@ -59,11 +65,8 @@ export function sandbox() {
 
 export async function launch(binary, box, files) {
   const port = await freePort();
-  const env = mac
-    ? { HOME: box.home, CFFIXED_USER_HOME: box.home, INKMARK_E2E_PORT: String(port) }
-    : {
-        WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
-      };
+  const env = mac ? { HOME: box.home, CFFIXED_USER_HOME: box.home, INKMARK_E2E_PORT: String(port) } : {};
+  if (!mac) openDebugPort(port);
   const child = spawn(binary, files, { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
   for (const s of [child.stdout, child.stderr]) s.on('data', (d) => (log += d));

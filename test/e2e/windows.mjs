@@ -1,4 +1,4 @@
-// Windows 控制端（specs/033）：网页部分用 WebView2 自带的调试协议（启动时由环境变量打开，不需要测试构建），
+// Windows 控制端（specs/033）：网页部分用 WebView2 自带的调试协议（由系统策略打开，不需要测试构建），
 // 窗口标题、系统对话框与剪贴板由 windows.ps1 经系统的界面自动化接口操作。
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
