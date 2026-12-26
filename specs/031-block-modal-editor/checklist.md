@@ -34,4 +34,4 @@
 
 ## macOS 验证（2026-12-26，macOS 27.2，Apple 芯片）
 
-全部场景通过，过程中发现的问题已修复。真实触控板手感与输入法候选框未验证。详见 [1.2.x macOS 验证报告](../release-1.2-macos-regression.md)。
+全部场景通过，过程中发现的问题已修复。真实触控板手感与输入法候选框由维护者人工验证通过。详见 [1.2.x macOS 验证报告](../release-1.2-macos-regression.md)。
