@@ -24,4 +24,8 @@
 - `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test`：**74 / 74 通过**
 
 ## 未通过 / 未验证项
-- 无（Windows 11 真机验收全部通过；macOS 端待里程碑发版前统一回归）。
+- 无（Windows 11 真机验收全部通过）。
+
+## macOS 验证（2026-12-26，macOS 27.2，Apple 芯片）
+
+全部场景通过，含访达锁定与只读磁盘映像。详见 [1.2.x macOS 验证报告](../release-1.2-macos-regression.md)。
