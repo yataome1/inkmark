@@ -53,6 +53,6 @@ const expected = ids.length * repeat;
 console.log(`${passed}/${expected} 通过`);
 if (option('--out')) {
   const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-  writeFileSync(option('--out'), JSON.stringify({ commit, os: `${process.platform} ${release()}`, build: '测试构建', results }, null, 2));
+  writeFileSync(option('--out'), JSON.stringify({ commit, os: `${process.platform} ${release()}`, build: process.platform === 'darwin' ? '测试构建' : '发布构建', results }, null, 2));
 }
 process.exitCode = passed === expected && expected > 0 ? 0 : 1;
