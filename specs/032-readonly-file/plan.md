@@ -30,7 +30,7 @@
 - `src/app.js` —— `docFields` 合并 `bundled === 'guide' || !!doc?.readOnly`；`readOnlyHint` 按是否内置指南区分提示文案；`saveDoc` 另存为解除只读时保留 `tab.doc.source`；`applyExternalReload`、`reloadCurrentFromDisk`、`handleFileChanged` 支持同步刷新 `tab.readOnly`
 
 ## 设计要点
-1. **只读检测（FR-3201）**：`fileops::is_readonly(p)` 调用 `fs::metadata(p).map(|m| m.permissions().readonly()).unwrap_or(false)`。Windows 检查 `FILE_ATTRIBUTE_READONLY`，macOS/Unix 检查所有写权限位；元数据读取失败时保守回退 `false`，不阻断正常打开。
+1. **只读检测（FR-3201）**：`fileops::is_readonly(p)` 调用 `fs::metadata(p).map(|m| m.permissions().readonly()).unwrap_or(false)`。Windows 检查 `FILE_ATTRIBUTE_READONLY`，macOS/Unix 检查所有写权限位；元数据读取失败时保守回退 `false`，不阻断正常打开。macOS 另外检查锁定标志（`st_flags` 的 `UF_IMMUTABLE` / `SF_IMMUTABLE`）与 `access(W_OK)`，后者只认 `EACCES`、`EROFS`：`EPERM` 也可能来自系统隐私保护，不据此判为只读。
 2. **统一复用只读态（FR-3202–FR-3204）**：前端已有完整的 `tab.readOnly` 链路（`tabTitle`、状态栏 `updateStatus`、CodeMirror `EditorState.readOnly` + `changeFilter`、`READ_ONLY_BLOCKED`、只读块操作栏/右键菜单、另存为重建可编辑 `doc`）。只需在 `docFields` 接入 `!!doc?.readOnly` 并区分 `readOnlyHint()` 文案。
 3. **重载同步（FR-3205）**：`applyExternalReload(tab, content, statusText, readOnly)` 当 `typeof readOnly === 'boolean' && readOnly !== tab.readOnly` 时重建 `tab.doc` 并更新 `tab.readOnly` 与标签标题，使外部解除或新增只读属性后重载立即生效。
 
@@ -43,4 +43,5 @@
 
 ## 风险
 - **Windows 下单元测试清理只读文件**：测试中将临时文件设为只读后，必须在测试退出前恢复 `set_readonly(false)`，否则 Windows 清理临时目录会报权限错误；在测试内显式恢复并校验。
-- **macOS 访达“锁定”标志**：`std::fs::Permissions::readonly()` 在 Unix 检查写权限位（`chmod -w`），已覆盖标准只读文件场景。
+- **macOS 访达“锁定”标志**：`std::fs::Permissions::readonly()` 在 Unix 只检查写权限位（`chmod -w`），识别不了锁定与只读卷；1.2.x macOS 回归发现后按设计要点 1 补充检查。
+- **所在文件夹不可写**：文件本身可写时仍按可编辑打开，保存失败时弹出报错。检查文件夹权限可能受系统隐私保护影响而误判，故不检查。

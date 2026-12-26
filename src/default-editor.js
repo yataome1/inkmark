@@ -84,7 +84,7 @@
               try {
                 await api.openDefaultAppsSettings();
               } catch (e) {
-                alert(`无法打开系统默认应用设置：\n${e}`);
+                await api.showError('无法打开系统默认应用设置', String(e));
               }
             },
             'about-button primary',
@@ -119,7 +119,7 @@
       try {
         res = await api.setupDefaultEditor();
       } catch (e) {
-        alert(`无法注册默认 Markdown 编辑器：\n${e}`);
+        await api.showError('无法注册默认 Markdown 编辑器', String(e));
         return;
       }
       currentPlatform = res?.platform || 'windows';

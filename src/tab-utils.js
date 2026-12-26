@@ -70,7 +70,13 @@
     return list.slice(i + 1).find(keep) ?? list.slice(0, i).reverse().find(keep) ?? null;
   }
 
-  const api = { normalizePath, pathKey, hints, nextUntitled, nextAfterClose };
+  /** 标签栏的滚轮滚动量（像素）：取位移较大的方向，触控板横滑时的纵向抖动不影响方向 */
+  function wheelDelta({ deltaX, deltaY, deltaMode }, pageWidth) {
+    const delta = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY;
+    return delta * (deltaMode === 1 ? 40 : deltaMode === 2 ? pageWidth : 1);
+  }
+
+  const api = { normalizePath, pathKey, hints, nextUntitled, nextAfterClose, wheelDelta };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TabUtils = api;
 })(this);

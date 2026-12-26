@@ -56,7 +56,6 @@ global.Icons = require('../src/icons');
 global.DialogUi = require('../src/dialog-ui');
 global.LineDiff = require('../src/line-diff');
 global.DocFormat = require('../src/doc-format');
-global.alert = () => {};
 const HistoryDialog = require('../src/history-dialog');
 
 const tick = () => new Promise((r) => setImmediate(r));
@@ -77,6 +76,7 @@ async function setup() {
         { id: 'old', time: 1, source: 'save', size: 3 },
       ],
     }),
+    showError: async () => {},
     historyRead: (_, id) => (reads[id] = deferred()).promise,
   };
   const dialog = new Node_('dialog');

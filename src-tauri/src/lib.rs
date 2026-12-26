@@ -35,6 +35,14 @@ fn on_menu(app: &AppHandle, id: &str) {
         return;
     }
     let (cmd, arg) = id.split_once(':').map_or((id, None), |(c, a)| (c, Some(a)));
+    // 窗口已关闭、程序留在程序坞时（FR-1508）：先显示窗口再执行；没有窗口可关，关闭类命令不处理
+    #[cfg(target_os = "macos")]
+    if sys::main_closed() && cmd != "quit" {
+        if cmd.starts_with("close-") {
+            return;
+        }
+        show_main_window(app);
+    }
     let _ = app.emit_to("main", "command", json!({ "cmd": cmd, "arg": arg }));
 }
 

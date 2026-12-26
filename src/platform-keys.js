@@ -66,7 +66,11 @@
 
   const currentOs = () => (typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? 'macos' : 'windows');
 
+  /** 打开右键菜单的鼠标按键：右键，或 macOS 的 Ctrl+单击（WebKit 报告为左键） */
+  const isContextClick = (e, os = currentOs()) => e.button === 2 || (os === 'macos' && e.button === 0 && !!e.ctrlKey);
+
   const api = {
+    isContextClick,
     get MAC() {
       return MAC;
     },

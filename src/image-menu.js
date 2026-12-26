@@ -1,5 +1,5 @@
 // 编辑区图片的右键菜单（specs/012）：替换浏览器内核的默认菜单，其他位置不处理（FR-1204）。
-/* global ContextMenu, Render */
+/* global ContextMenu, PlatformKeys, Render */
 'use strict';
 
 (function (root) {
@@ -105,7 +105,7 @@
     host.addEventListener(
       'mousedown',
       (e) => {
-        if (e.button === 2 && imageOf(e)) {
+        if (PlatformKeys.isContextClick(e) && imageOf(e)) {
           e.preventDefault();
           e.stopPropagation();
         }

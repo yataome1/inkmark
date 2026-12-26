@@ -46,3 +46,11 @@ test('normalizePath / pathKey：macOS（specs/015）', () => {
   assert.equal(T.pathKey('/Users/a/B.md', 'macos'), T.pathKey('/users/A/b.md', 'macos'));
   assert.notEqual(T.pathKey('/Users/a/b.md', 'macos'), T.pathKey('/Users/b.md', 'macos'));
 });
+
+test('wheelDelta：取位移较大的方向，触控板横滑时忽略纵向抖动', () => {
+  const { wheelDelta } = require('../src/tab-utils');
+  assert.equal(wheelDelta({ deltaX: 0, deltaY: 100, deltaMode: 0 }, 500), 100);
+  assert.equal(wheelDelta({ deltaX: 8, deltaY: -1, deltaMode: 0 }, 500), 8);
+  assert.equal(wheelDelta({ deltaX: 0, deltaY: 3, deltaMode: 1 }, 500), 120);
+  assert.equal(wheelDelta({ deltaX: 0, deltaY: -1, deltaMode: 2 }, 500), -500);
+});

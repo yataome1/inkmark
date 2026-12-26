@@ -190,8 +190,7 @@
       'wheel',
       (e) => {
         if (e.defaultPrevented || strip.scrollWidth <= strip.clientWidth) return;
-        const unit = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? strip.clientWidth : 1;
-        strip.scrollLeft += (e.deltaY || e.deltaX) * unit;
+        strip.scrollLeft += TabUtils.wheelDelta(e, strip.clientWidth);
         e.preventDefault();
       },
       { passive: false },

@@ -36,7 +36,7 @@
       const target = await api.askSavePath(state.path ? joinPath(dirname(state.path), name) : name);
       if (!target) return;
       if (state.path && TabUtils.pathKey(target) === TabUtils.pathKey(state.path)) {
-        alert('不能覆盖原文档，请选择其他位置或文件名。');
+        await api.showError('不能覆盖原文档', '请选择其他位置或文件名。');
         return;
       }
       const refs = localImageRefs();
@@ -53,7 +53,7 @@
         const missing = refs.length - edits.length;
         showStatus(`已导出可分享副本，复制 ${edits.length} 张图片${missing ? `，${missing} 张找不到` : ''}`);
       } catch (e) {
-        alert(`导出失败：\n${e}`);
+        await api.showError('导出失败', String(e));
       }
     }
 
@@ -64,7 +64,7 @@
       try {
         results = await api.importImages(refs.map((r) => r.path));
       } catch (e) {
-        alert(`无法收入图片：\n${e}`);
+        await api.showError('无法收入图片', String(e));
         return;
       }
       const count = (status) => results.filter((r) => r.status === status).length;
@@ -97,7 +97,7 @@
         }
         if (out) showStatus(`已导出：${out}`);
       } catch (e) {
-        alert(`导出失败：\n${e}`);
+        await api.showError('导出失败', String(e));
       }
     }
 

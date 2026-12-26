@@ -45,3 +45,16 @@ test('滚动守卫：styles.css 禁止在通配符 * 中设置 overscroll-behavi
   const hasOverscroll = universalBlocks.some((block) => /overscroll-behavior\s*:/i.test(block));
   assert.equal(hasOverscroll, false, '禁止在 * 通配符规则中设置 overscroll-behavior，请仅作用在根元素与独立滚动容器上');
 });
+
+test('报错守卫：业务 JS 禁止使用 alert()（macOS 的 WKWebView 不显示），统一走 api.showError', () => {
+  const hits = [];
+  for (const name of fs.readdirSync(SRC_DIR)) {
+    if (!name.endsWith('.js')) continue;
+    const lines = fs.readFileSync(path.join(SRC_DIR, name), 'utf8').split('\n');
+    for (const [i, line] of lines.entries()) {
+      if (/^\s*(\/\/|\/?\*)/.test(line)) continue;
+      if (/(?<![\w.])(?:window\.)?alert\(/.test(line)) hits.push(`${name}:${i + 1}`);
+    }
+  }
+  assert.deepEqual(hits, [], `请改用 api.showError(标题, 详情)：${hits.join(', ')}`);
+});

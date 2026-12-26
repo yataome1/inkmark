@@ -1,6 +1,6 @@
 // 右键菜单的统一入口（specs/014）：编辑区、输入框、其他区域选中的文字。
 // 标签、文件树、收藏、表格、图片有各自的菜单并已 preventDefault，这里跳过（FR-1405）。
-/* global ContextMenu, ImageMenu, Render, CellFormat, Registry, LivePreview, RichCopy */
+/* global ContextMenu, ImageMenu, Render, CellFormat, PlatformKeys, Registry, LivePreview, RichCopy */
 'use strict';
 
 (function (root) {
@@ -121,7 +121,8 @@
   /** 先同步调用 clipboard.write，图片以 Promise 交给剪贴板（WebKit 要求，供右键菜单与悬停操作栏共用） */
   function copyMermaidImage(el, host) {
     const theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default';
-    const { width, height } = (el.querySelector('svg') || el).getBoundingClientRect();
+    // 只取图表本身：操作栏的图标也是 svg，且排在图表之前
+    const { width, height } = (el.querySelector('.im-block-body svg') || el).getBoundingClientRect();
     const size = { clientWidth: Math.round(width * 2), clientHeight: Math.round(height * 2) };
     const background = getComputedStyle(host).backgroundColor;
     const png = Render.renderMermaid(PLAIN_LABELS + el.dataset.source, theme).then((svg) =>
@@ -267,7 +268,7 @@
     host.addEventListener(
       'mousedown',
       (e) => {
-        if (e.button === 2 && e.target.closest?.('.im-math, .im-block')) {
+        if (PlatformKeys.isContextClick(e) && e.target.closest?.('.im-math, .im-block')) {
           e.preventDefault();
           e.stopPropagation();
         }
@@ -275,13 +276,18 @@
       true,
     );
 
+    // Ctrl+单击（macOS）的 contextmenu 事件 button 为 0，与键盘触发相同，用此前的按下事件区分
+    let clicked = false;
+    document.addEventListener('mousedown', (e) => (clicked = PlatformKeys.isContextClick(e)), true);
+    document.addEventListener('keydown', () => (clicked = false), true);
+
     document.addEventListener('contextmenu', (e) => {
       if (e.defaultPrevented) return;
       const input = e.target.closest?.('input:not([type]), input[type=text], textarea');
       const text = getSelection().toString();
       if (host.contains(e.target) && !host.hidden) {
         // Shift+F10、菜单键触发时没有鼠标位置，放在光标处（FR-1406）
-        const keyboard = e.button !== 2;
+        const keyboard = e.button !== 2 && !clicked;
         const at = keyboard && editor().view.coordsAtPos(editor().view.state.selection.main.head);
         editorMenu(at ? at.left : e.clientX, at ? at.bottom : e.clientY, keyboard ? null : e.target);
       } else if (input) inputMenu(e.clientX, e.clientY, input);
