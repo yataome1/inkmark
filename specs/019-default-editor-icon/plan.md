@@ -47,6 +47,7 @@ src-tauri/src/lib.rs               改：新增 default_editor_status、setup_de
 src/platform.js                    改：暴露对应前端方法
 src/default-editor.js              新：默认编辑器引导对话框组件（可测试）
 src/index.html / styles.css / app.js 改：挂载 #default-editor 对话框，响应 default-editor 命令与焦点自动复检
+scripts/vendor.mjs                 改：复制 doc-md.svg（1.6 KB）供引导对话框显示文档图标
 test/default-editor.test.js        新：前端状态与引导文案单元测试
 ```
 

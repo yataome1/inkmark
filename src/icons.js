@@ -17,6 +17,7 @@
 
     // 通用控件（关闭、新建、缩放、窗口展开/恢复、编辑、箭头、折叠、星标）
     close: `<svg ${S} stroke-width="1.6"><line x1="4" y1="4" x2="12" y2="12"/><line x1="12" y1="4" x2="4" y2="12"/></svg>`,
+    check: `<svg ${S} stroke-width="1.6"><polyline points="3 8.5 6.5 12 13 4.5"/></svg>`,
     plus: `<svg ${S} stroke-width="1.6"><line x1="8" y1="3" x2="8" y2="13"/><line x1="3" y1="8" x2="13" y2="8"/></svg>`,
     minus: `<svg ${S} stroke-width="1.6"><line x1="3" y1="8" x2="13" y2="8"/></svg>`,
     edit: `<svg ${S} stroke-width="1.45"><path d="M11.2 2.6a1.45 1.45 0 0 1 2.05 2.05L5.6 12.3 2.5 13.5l1.2-3.1 7.5-7.8z"/></svg>`,

@@ -106,18 +106,13 @@
             </div>
           </div>
         </div>
-        <div class="block-editor-confirm" hidden>
-          <span>当前源码有未保存的修改，是否放弃？</span>
-          <div class="block-editor-footer-actions">
-            <button type="button" class="about-button confirm-stay">继续编辑</button>
-            <button type="button" class="about-button primary confirm-discard">放弃修改</button>
-          </div>
-        </div>
-        <div class="block-editor-footer">
-          <span class="block-editor-footer-hint">${modHint} 完成 · Esc 取消</span>
-          <div class="block-editor-footer-actions">
-            <button type="button" class="about-button block-editor-cancel">取消</button>
-            <button type="button" class="about-button primary block-editor-save">完成</button>
+        <div class="dialog-footer">
+          <span class="dialog-footer-note" role="status"></span>
+          <div class="dialog-footer-actions">
+            <button type="button" class="about-button danger confirm-discard" hidden>放弃修改</button>
+            <button type="button" class="about-button confirm-stay" title="继续编辑 (Esc)" hidden>继续编辑</button>
+            <button type="button" class="about-button block-editor-cancel" title="取消 (Esc)">取消</button>
+            <button type="button" class="about-button primary block-editor-save" title="完成 (${modHint})">完成</button>
           </div>
         </div>
       </div>
@@ -137,9 +132,13 @@
     const previewContent = dialog.querySelector('.block-editor-preview-content');
     const zoomBar = dialog.querySelector('.block-editor-zoom');
     const zoomLabel = dialog.querySelector('.block-editor-zoom-label');
-    const confirmBar = dialog.querySelector('.block-editor-confirm');
+    const footerNote = dialog.querySelector('.dialog-footer-note');
+    const discardBtn = dialog.querySelector('.confirm-discard');
+    const stayBtn = dialog.querySelector('.confirm-stay');
+    const cancelBtn = dialog.querySelector('.block-editor-cancel');
 
     let session = null;
+    let confirming = false;
     let expanded = false;
     let wordWrap = true;
     let splitRatio = DEFAULT_SPLIT;
@@ -363,12 +362,20 @@
       return !!session && textarea.value !== session.initialSource;
     }
 
+    /** 有未写回的修改时询问：底部栏原地替换，“继续编辑”占用“取消”的位置，连点不会丢内容（FR-3106） */
+    function setConfirming(on) {
+      confirming = on;
+      footerNote.textContent = on ? '修改还没有写回文档' : '';
+      discardBtn.hidden = stayBtn.hidden = !on;
+      cancelBtn.hidden = on;
+    }
+
     function closeNow() {
       clearTimeout(renderTimer);
       renderSeq++;
       const viewToFocus = session?.view;
       session = null;
-      confirmBar.hidden = true;
+      setConfirming(false);
       if (dialog.open) dialog.close();
       viewToFocus?.focus();
     }
@@ -376,7 +383,8 @@
     function requestClose() {
       if (!session) return closeNow();
       if (!isDirty()) return closeNow();
-      confirmBar.hidden = false;
+      setConfirming(true);
+      textarea.focus({ preventScroll: true }); // 直接接着输入即回到编辑
     }
 
     function commit() {
@@ -425,13 +433,13 @@
       splitter.addEventListener('pointercancel', onUp);
     });
     closeBtn.addEventListener('click', requestClose);
-    dialog.querySelector('.block-editor-cancel').addEventListener('click', requestClose);
+    cancelBtn.addEventListener('click', requestClose);
     dialog.querySelector('.block-editor-save').addEventListener('click', commit);
-    dialog.querySelector('.confirm-stay').addEventListener('click', () => {
-      confirmBar.hidden = true;
+    stayBtn.addEventListener('click', () => {
+      setConfirming(false);
       textarea.focus();
     });
-    dialog.querySelector('.confirm-discard').addEventListener('click', closeNow);
+    discardBtn.addEventListener('click', closeNow);
 
     dialog.querySelector('.zoom-out').addEventListener('click', () => {
       if (session) session.userZoomed = true;
@@ -507,16 +515,18 @@
     );
 
     textarea.addEventListener('input', () => {
-      if (!confirmBar.hidden) confirmBar.hidden = true;
+      if (confirming) setConfirming(false);
       scheduleRender();
     });
 
+    // 焦点不在源码框时（点过按钮或预览区）同样有效（FR-3105）
+    document.addEventListener('keydown', (e) => {
+      if (!session || !(e.ctrlKey || e.metaKey) || e.key !== 'Enter') return;
+      e.preventDefault();
+      commit();
+    });
+
     textarea.addEventListener('keydown', (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-        e.preventDefault();
-        commit();
-        return;
-      }
       if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         const start = textarea.selectionStart;
@@ -529,8 +539,8 @@
 
     dialog.addEventListener('cancel', (e) => {
       e.preventDefault();
-      if (!confirmBar.hidden) {
-        confirmBar.hidden = true;
+      if (confirming) {
+        setConfirming(false);
         textarea.focus();
         return;
       }
@@ -551,7 +561,7 @@
         hideErrorBanner();
         syncExpandButton();
         syncWordWrap();
-        confirmBar.hidden = true;
+        setConfirming(false);
         const name = kind === 'mermaid' ? ' Mermaid 图表' : '块级公式';
         titleEl.textContent = `${isNew ? '插入' : '编辑'}${name}`;
         kindTagEl.textContent = kind === 'mermaid' ? 'mermaid' : 'LaTeX';
@@ -570,7 +580,7 @@
         textarea.scrollTop = 0;
         textarea.scrollLeft = 0;
       },
-      /** 与 Esc 相同：有未写回的修改时先显示确认条 */
+      /** 与 Esc 相同：有未写回的修改时先询问 */
       requestClose,
       close: closeNow,
     };

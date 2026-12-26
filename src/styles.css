@@ -865,31 +865,54 @@ body.resizing {
 #default-editor {
   width: min(520px, calc(100vw - 48px));
 }
-.default-editor-summary {
-  margin: 0 0 12px;
-  line-height: 1.6;
+.default-editor-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.default-editor-hero img {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+.default-editor-title {
+  font-weight: 600;
+}
+.default-editor-detail {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.default-editor-check {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
+  color: var(--alert-tip);
+}
+.default-editor-check svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.default-editor-lead {
+  margin: 18px 0 8px;
+  color: var(--muted);
+  font-size: 13px;
 }
 .default-editor-steps {
   margin: 0;
-  padding-left: 20px;
-  line-height: 1.8;
-  color: var(--fg);
+  padding-left: 24px;
+  line-height: 1.5;
 }
-.default-editor-status {
-  margin-bottom: 12px;
-  padding: 10px 12px;
-  border-radius: 6px;
-  font-weight: 500;
+.default-editor-steps li {
+  padding-left: 4px;
 }
-.default-editor-status.ok {
-  border: 1px solid color-mix(in srgb, var(--alert-tip) 35%, transparent);
-  background: color-mix(in srgb, var(--alert-tip) 10%, transparent);
-  color: var(--alert-tip);
+.default-editor-steps li + li {
+  margin-top: 8px;
 }
-.default-editor-status.warn {
-  border: 1px solid color-mix(in srgb, var(--alert-warning) 35%, transparent);
-  background: color-mix(in srgb, var(--alert-warning) 10%, transparent);
-  color: var(--alert-warning);
+.default-editor-steps li::marker {
+  color: var(--muted);
 }
 .about-button.primary {
   border-color: var(--accent);
@@ -898,6 +921,9 @@ body.resizing {
 }
 .about-button.primary:hover {
   opacity: 0.9;
+}
+.about-button.danger {
+  color: var(--danger);
 }
 
 /* ---------- 版本历史（specs/022） ---------- */
@@ -1702,7 +1728,7 @@ body.resizing {
   font-size: 12px;
   color: var(--muted);
 }
-.block-editor-footer {
+.dialog-footer {
   flex: none;
   display: flex;
   align-items: center;
@@ -1712,25 +1738,17 @@ body.resizing {
   border-top: 1px solid var(--border);
   background: var(--bg);
 }
-.block-editor-footer-hint {
-  font-size: 12px;
-  color: var(--muted);
+.dialog-footer-note {
+  font-size: 13px;
 }
-.block-editor-footer-actions {
+.dialog-footer-note.muted {
+  color: var(--muted);
+  font-size: 12px;
+}
+.dialog-footer-actions {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-}
-.block-editor-confirm {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 20px;
-  border-top: 1px solid var(--border);
-  background: var(--sidebar-bg);
-  font-size: 13px;
 }
 @media (max-width: 720px) {
   .block-editor-split {
