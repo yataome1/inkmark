@@ -5,7 +5,17 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 [Console]::InputEncoding = $utf8
 [Console]::OutputEncoding = $utf8
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
-Add-Type -Namespace E2E -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);'
+Add-Type -Namespace E2E -Name Win -UsingNamespace System.Text, System.Collections.Generic -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, StringBuilder l);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+delegate bool EnumProc(IntPtr h, IntPtr l);
+[DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, EnumProc f, IntPtr l);
+public static string Class(IntPtr h) { var s = new StringBuilder(256); GetClassName(h, s, 256); return s.ToString(); }
+public static string Text(IntPtr h) { var s = new StringBuilder(1024); SendMessage(h, 0x0D, (IntPtr)1024, s); return s.ToString(); }
+public static IntPtr[] Children(IntPtr h) { var r = new List<IntPtr>(); EnumChildWindows(h, (c, l) => { r.Add(c); return true; }, IntPtr.Zero); return r.ToArray(); }
+'@
 $A = [System.Windows.Automation.AutomationElement]
 $T = [System.Windows.Automation.ControlType]
 $S = [System.Windows.Automation.TreeScope]
@@ -24,6 +34,12 @@ function Dialog {
 }
 function Names($root, $type) { @($root.FindAll($S::Descendants, (Cond $A::ControlTypeProperty $type)) | ForEach-Object { $_.Current.Name } | Where-Object { $_ }) }
 
+# Push buttons are real child windows; UI Automation reports them without a Button type here
+function Buttons($d) {
+  [E2E.Win]::Children([IntPtr]$d.Current.NativeWindowHandle) | Where-Object { [E2E.Win]::Class($_) -eq 'Button' -and [E2E.Win]::IsWindowVisible($_) } |
+    ForEach-Object { @{ handle = $_; name = [E2E.Win]::Text($_).Replace('&', '') } }
+}
+
 while ($null -ne ($line = [Console]::In.ReadLine())) {
   try {
     $q = $line | ConvertFrom-Json
@@ -37,16 +53,18 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'dialog' {
         $d = Dialog
         if ($d) {
-          $r = @{ texts = @($d.Current.Name) + (Names $d $T::Text); buttons = @(Names $d $T::Button) }
+          $r = @{ texts = @($d.Current.Name) + (Names $d $T::Text); buttons = @(Buttons $d | ForEach-Object { $_.name }) }
+          if (-not $r.buttons) {
+            $r.controls = @($d.FindAll($S::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName) $($_.Current.ClassName) '$($_.Current.Name)'" })
+          }
         }
       }
       'press' {
         $d = Dialog
         if (-not $d) { throw 'no dialog' }
-        $c = New-Object System.Windows.Automation.AndCondition((Cond $A::ControlTypeProperty $T::Button), (Cond $A::NameProperty $q.label))
-        $b = $d.FindFirst($S::Descendants, $c)
+        $b = Buttons $d | Where-Object { $_.name -eq $q.label } | Select-Object -First 1
         if (-not $b) { throw 'no such button' }
-        $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        [void][E2E.Win]::PostMessage($b.handle, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) # BM_CLICK
       }
       'clear' { [System.Windows.Forms.Clipboard]::Clear() }
       'png' {

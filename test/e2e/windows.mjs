@@ -8,6 +8,10 @@ import { fileURLToPath } from 'node:url';
 const KEYS = { Enter: [13, '\r'], Escape: [27], End: [35], ArrowDown: [40] };
 const MODIFIERS = { Alt: 1, Ctrl: 2, Mod: 2, Shift: 8 };
 
+/** 应用按物理键位识别快捷键（platform-keys.js），须给出 code */
+const codeOf = (name) =>
+  /^[a-z]$/i.test(name) ? `Key${name.toUpperCase()}` : /^\d$/.test(name) ? `Digit${name}` : name === ' ' ? 'Space' : name;
+
 export async function connect(port, pid) {
   const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
   const target = targets.find((t) => t.type === 'page');
@@ -61,7 +65,7 @@ export async function connect(port, pid) {
       const modifiers = parts.reduce((m, p) => m | MODIFIERS[p], 0);
       const [code, special] = KEYS[name] ?? [name.toUpperCase().charCodeAt(0), name];
       const text = modifiers & ~MODIFIERS.Shift ? undefined : special;
-      const base = { key: name, modifiers, windowsVirtualKeyCode: code };
+      const base = { key: name, code: codeOf(name), modifiers, windowsVirtualKeyCode: code };
       await cdp('Input.dispatchKeyEvent', { ...base, type: text ? 'keyDown' : 'rawKeyDown', text });
       await cdp('Input.dispatchKeyEvent', { ...base, type: 'keyUp' });
     },
