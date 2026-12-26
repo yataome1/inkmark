@@ -100,7 +100,7 @@ npm run dist:mac # macOS：构建通用 .dmg
 
 ## 开发方式
 
-本项目采用 **规格驱动开发（Spec-Driven Development）**：每个特性先写规格（[示例](specs/001-inkmark-mvp/spec.md)），再写技术计划与任务清单，最后实现并按验收场景验证。所有约束见 [项目宪章](.specify/memory/constitution.md) 与 [AGENTS.md](AGENTS.md)。
+本项目采用 **规格驱动开发（Spec-Driven Development）**：每个特性先写规格（[示例](specs/001-inkmark-mvp/spec.md)），高风险的再写技术计划与任务清单，然后实现并按验收场景验证。所有约束见 [项目宪章](.specify/memory/constitution.md) 与 [AGENTS.md](AGENTS.md)。
 
 ## 致谢
 
