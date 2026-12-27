@@ -83,14 +83,14 @@ jobs:
       - run: npm ci
       - run: npm test
       - name: 场景（测试构建）
-        run: npm run e2e -- --repeat "$REPEAT"
+        run: npm run e2e -- --repeat "$REPEAT" ${{ contains(github.event.head_commit.message, '[panel]') && '--only 9,19,20' || '' }}
       - name: .dmg
-        if: '!cancelled()'
+        if: "!cancelled() && !contains(github.event.head_commit.message, '[panel]')"
         run: |
           npm run dist -- --bundles app,dmg
           node test/e2e/package.mjs dmg src-tauri/target/release/bundle/dmg/*.dmg
       - name: 观察：程序坞的“退出”（退出事件）
-        if: '!cancelled()'
+        if: "!cancelled() && !contains(github.event.head_commit.message, '[panel]')"
         run: |
           open -a /Applications/Inkmark.app; sleep 5; pgrep -l inkmark
           osascript -e 'tell application "/Applications/Inkmark.app" to quit' || true

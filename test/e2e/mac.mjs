@@ -16,32 +16,32 @@ const SPECIAL = {
 };
 const FLAGS = { Shift: 1 << 17, Ctrl: 1 << 18, Alt: 1 << 19, Mod: 1 << 20 };
 
-/** 点文件选择对话框的确认按钮：按钮在系统的另一个进程中，只有系统的“辅助功能”接口点得到。CI 的镜像已授权，本机须授权给终端 */
-function pressPanelButton(pid, label) {
-  const script = `
-    tell application "System Events" to tell (first process whose unix id is ${pid})
-      set frontmost to true
-      set found to entire contents of sheet 1 of window 1
-      repeat with r in found
-        set e to contents of r
-        if class of e is button and name of e is "${label}" then
-          click e
-          return "ok"
-        end if
-      end repeat
-      return "对话框中没有按钮“${label}”"
-    end tell`;
-  let out;
+/**
+ * 经“System Events”操作应用：文件选择对话框由系统的另一个进程绘制，经面板自身的接口设置位置、文件名或确认都不起作用。
+ * CI 的镜像已授权，本机须授权给终端。
+ */
+function systemEvents(pid, body) {
+  const script = `tell application "System Events" to tell (first process whose unix id is ${pid})\nset frontmost to true\n${body}\nend tell`;
   try {
-    out = execFileSync('osascript', ['-e', script], { encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    return execFileSync('osascript', ['-e', script], { encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   } catch (e) {
     throw new Error(
       `无法操作文件选择对话框（在本机执行时，须在“系统设置 → 隐私与安全性 → 辅助功能”中允许当前终端）：${String(e.stderr || e.message).trim()}`,
       { cause: e },
     );
   }
-  if (out !== 'ok') throw new Error(out);
 }
+const clickButton = (label) => `
+  set found to entire contents of sheet 1 of window 1
+  repeat with r in found
+    set e to contents of r
+    if class of e is button and name of e is "${label}" then
+      click e
+      return "ok"
+    end if
+  end repeat
+  return "对话框中没有按钮“${label}”"`;
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function connect(port, pid) {
   async function call(op, args = {}) {
@@ -74,22 +74,35 @@ export function connect(port, pid) {
       await mouse(5, x, y);
       await call('wheel', { ...(await at(x, y)), dy });
     },
-    screenshot: (path) => call('screenshot', { path }),
+    /** 网页视图的截图；CI 上另截全屏以包含系统对话框，本机不截，以免留下个人内容（FR-3304） */
+    async screenshot(path) {
+      if (process.env.CI) execFileSync('screencapture', ['-x', path.replace(/\.png$/, '-screen.png')]);
+      await call('screenshot', { path });
+    },
     closeWindow: () => call('close'),
     dialog: () => call('dialog'),
     press: (label) => call('press', { label }),
     /** 打开着的文件选择对话框；没有时为 null */
     panel: () => call('panel-state'),
-    /** 在文件选择对话框中选定路径并确认；folder 表示选择文件夹 */
+    /** 在文件选择对话框中选定路径并确认，与用户的做法相同：⇧⌘G 前往文件夹，再输入文件名；folder 表示选择文件夹 */
     async choosePath(path, folder) {
-      const dir = folder ? path : dirname(path);
-      await call('panel', { dir, name: folder ? '' : basename(path) });
-      for (let i = 0; (await call('panel-state'))?.dir !== dir; i++) {
-        if (i === 50) throw new Error(`对话框没有转到 ${dir}：${JSON.stringify(await call('panel-state'))}`);
-        await new Promise((r) => setTimeout(r, 100));
+      const paste = async (text) => {
+        await call('pasteboard-write', { items: { 'public.utf8-plain-text': text } }); // 不逐字输入：避免经过输入法
+        systemEvents(pid, 'keystroke "a" using command down\ndelay 0.2\nkeystroke "v" using command down\ndelay 0.5');
+      };
+      await call('pasteboard-save');
+      try {
+        await pause(500); // 等对话框的展开动画结束
+        systemEvents(pid, 'keystroke "g" using {command down, shift down}\ndelay 1');
+        await paste(folder ? path : dirname(path));
+        systemEvents(pid, 'key code 36\ndelay 1');
+        if (!folder) await paste(basename(path));
+      } finally {
+        await call('pasteboard-restore');
       }
-      const { prompt } = await call('panel-state');
-      pressPanelButton(pid, prompt);
+      const { prompt, url } = await call('panel-state');
+      const out = systemEvents(pid, clickButton(prompt));
+      if (out !== 'ok') throw new Error(`${out}（对话框指向 ${url}）`);
     },
     clipboardWrite: ({ html, text }) =>
       call('pasteboard-write', { items: { ...(html && { 'public.html': html }), 'public.utf8-plain-text': text } }),

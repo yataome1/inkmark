@@ -231,24 +231,7 @@ fn handle(app: &AppHandle, req: &Value) -> Res {
             })?;
             rx.recv_timeout(TIMEOUT).map(Value::from).map_err(|_| "截图超时".into())
         }
-        // 文件选择对话框由系统的另一个进程绘制，这里只能设置位置与文件名；确认须点真实的按钮，由 mac.mjs 经“System Events”完成
-        "panel" => {
-            let (dir, name) = (text("dir"), text("name"));
-            on_main(&win, move |w, _| unsafe {
-                let panel = dialog(w).ok_or("没有对话框")?;
-                let is_panel: bool = msg_send![panel, isKindOfClass: class!(NSSavePanel)];
-                if !is_panel {
-                    return Err("不是文件选择对话框".into());
-                }
-                let url: Obj = msg_send![class!(NSURL), fileURLWithPath: &*NSString::from_str(&dir), isDirectory: true];
-                let _: () = msg_send![panel, setDirectoryURL: url];
-                if !name.is_empty() {
-                    let _: () = msg_send![panel, setNameFieldStringValue: &*NSString::from_str(&name)];
-                }
-                Ok(Value::Null)
-            })
-        }
-        // 当前是否为文件选择对话框，以及它指向的位置
+        // 当前是否为文件选择对话框，以及它指向的位置、确认按钮的文字；操作由 mac.mjs 经“System Events”完成
         "panel-state" => on_main(&win, |w, _| unsafe {
             let Some(panel) = dialog(w) else {
                 return Ok(Value::Null);
