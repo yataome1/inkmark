@@ -36,6 +36,10 @@
 - [x] T2217 运行全套检查：`npm run lint`、`npm test`、`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`
 - [x] T2218 按 `spec.md` 验收场景在本机 macOS 上验证（含 `kill -9` 强制结束后恢复、1MB 文档保存耗时前后对比），记录于 `checklist.md`；Windows 真机项已于 1.0.0-beta.2/beta.3/beta.4 完成验证
 
+## 阶段 6：修复（2026-12-27）
+
+- [x] T2219 [US1] 修改 `src-tauri/src/recovery.rs`、`commands/doc.rs`：启动时恢复已写完的临时快照，清除不完整或较旧的（FR-2202）；先写会失败的 Rust 测试
+
 ## 依赖
 
 - T2204 依赖 T2202；T2205 依赖 T2204
