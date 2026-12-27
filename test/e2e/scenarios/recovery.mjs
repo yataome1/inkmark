@@ -14,7 +14,8 @@ export default {
     async run(t) {
       const { app, file } = await openAndType(t, '原文\n', ' abc');
       const recovery = join(t.box.dirs.data, 'recovery');
-      const snapshots = () => (existsSync(recovery) ? readdirSync(recovery).length : 0);
+      // 只数写完的快照：先写临时文件再改名，只有临时文件时强制结束，本来就没有可恢复的内容
+      const snapshots = () => (existsSync(recovery) ? readdirSync(recovery).filter((f) => f.endsWith('.json')).length : 0);
       t.step('等待快照写入');
       await until('写入恢复快照', () => snapshots() > 0, 10000);
       await app.kill();
@@ -27,6 +28,7 @@ export default {
       assert.match(await barText(next), /已恢复上次未保存的修改/);
       await next.key('Mod+s');
       await until('保存到原文件', () => text(file) === '原文 abc\n');
+      await until('未保存标记消失', async () => !(await dirty(next))); // 写盘先于标记更新，此时关闭会询问是否保存
 
       t.step('正常退出后重新启动');
       await next.quit();

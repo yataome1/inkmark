@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 env:
-  REPEAT: ${{ contains(github.event.head_commit.message, '[x20]') && '20' || '1' }}
+  REPEAT: ${{ contains(github.event.head_commit.message, '[only6]') && '60' || contains(github.event.head_commit.message, '[x20]') && '20' || '1' }}
 
 jobs:
   windows:
@@ -32,7 +32,7 @@ jobs:
       - run: npm run dist -- --no-bundle
       - name: 场景（发布构建）
         shell: pwsh
-        run: node test/e2e/run.mjs --binary src-tauri/target/release/inkmark.exe --repeat $env:REPEAT
+        run: node test/e2e/run.mjs --binary src-tauri/target/release/inkmark.exe --repeat $env:REPEAT ${{ contains(github.event.head_commit.message, '[only6]') && '--only 6' || '' }}
       - name: 免安装版
         if: '!cancelled()'
         shell: pwsh
@@ -84,14 +84,14 @@ jobs:
       - run: npm ci
       - run: npm test
       - name: 场景（测试构建）
-        run: npm run e2e -- --repeat "$REPEAT" ${{ contains(github.event.head_commit.message, '[panel]') && '--only 9,19,20' || '' }}
+        run: npm run e2e -- --repeat "$REPEAT" ${{ contains(github.event.head_commit.message, '[panel]') && '--only 9,19,20' || contains(github.event.head_commit.message, '[only6]') && '--only 6' || '' }}
       - name: .dmg
-        if: "!cancelled() && !contains(github.event.head_commit.message, '[panel]')"
+        if: "!cancelled() && !contains(github.event.head_commit.message, '[panel]') && !contains(github.event.head_commit.message, '[only6]')"
         run: |
           npm run dist -- --bundles app,dmg
           node test/e2e/package.mjs dmg src-tauri/target/release/bundle/dmg/*.dmg
       - name: 观察：程序坞的“退出”（退出事件）
-        if: "!cancelled() && !contains(github.event.head_commit.message, '[panel]')"
+        if: "!cancelled() && !contains(github.event.head_commit.message, '[panel]') && !contains(github.event.head_commit.message, '[only6]')"
         run: |
           open -a /Applications/Inkmark.app; sleep 5; pgrep -l inkmark
           osascript -e 'tell application "/Applications/Inkmark.app" to quit' || true
