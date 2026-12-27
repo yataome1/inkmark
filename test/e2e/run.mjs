@@ -30,7 +30,7 @@ export async function attempt(scenarios, binary, out, id, round, n) {
   let step = '打开后';
   let failure;
   try {
-    await scenarios[id].run({
+    const work = scenarios[id].run({
       box,
       note: (s) => notes.push(s),
       step: (s) => (step = s),
@@ -43,6 +43,10 @@ export async function attempt(scenarios, binary, out, id, round, n) {
         return app;
       },
     });
+    // 应用或调试接口不再回应时不能一直等下去
+    let timer;
+    const limit = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error('场景超过 2 分钟没有结束')), 120000)));
+    await Promise.race([work, limit]).finally(() => clearTimeout(timer));
   } catch (e) {
     failure = e;
     const dir = join(out, String(id));

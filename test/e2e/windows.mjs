@@ -34,8 +34,14 @@ export async function connect(port, pid) {
     waiting.get(m.id)?.(m);
     waiting.delete(m.id);
   };
+  // 窗口关闭后不会再有回复：立即报错，否则场景一直等下去
+  ws.onclose = () => {
+    for (const reply of waiting.values()) reply({ error: { message: '应用已关闭' } });
+    waiting.clear();
+  };
   const cdp = (method, params = {}) =>
     new Promise((resolve, reject) => {
+      if (ws.readyState !== WebSocket.OPEN) return reject(new Error(`${method}: 应用已关闭`));
       const id = ++seq;
       waiting.set(id, (m) => (m.error ? reject(new Error(`${method}: ${m.error.message}`)) : resolve(m.result)));
       ws.send(JSON.stringify({ id, method, params }));

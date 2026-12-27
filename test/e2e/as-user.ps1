@@ -6,9 +6,8 @@ Add-Type -Namespace E2E -Name User -MemberDefinition @'
 [StructLayout(LayoutKind.Sequential)] struct SA { public IntPtr Sid; public uint Attributes; }
 [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct SI { public int cb; public string r, desktop, title; public int x, y, w, h, cx, cy, fill, flags; public short show, r2; public IntPtr r3, i, o, e; }
 [StructLayout(LayoutKind.Sequential)] struct PI { public IntPtr process, thread; public int pid, tid; }
-[DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
-[DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr p, uint access, out IntPtr t);
-[DllImport("advapi32.dll", SetLastError = true)] static extern bool CreateRestrictedToken(IntPtr t, uint flags, uint a, IntPtr b, uint c, IntPtr d, uint e, IntPtr f, out IntPtr r);
+[DllImport("advapi32.dll", SetLastError = true)] static extern bool SaferCreateLevel(uint scope, uint level, uint flags, out IntPtr h, IntPtr r);
+[DllImport("advapi32.dll", SetLastError = true)] static extern bool SaferComputeTokenFromLevel(IntPtr h, IntPtr t, out IntPtr r, uint flags, IntPtr x);
 [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool ConvertStringSidToSid(string s, out IntPtr sid);
 [DllImport("advapi32.dll", SetLastError = true)] static extern bool SetTokenInformation(IntPtr t, int kind, ref SA info, int size);
 [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool CreateProcessAsUser(IntPtr t, string app, System.Text.StringBuilder cmd, IntPtr a, IntPtr b, bool inherit, uint flags, IntPtr env, string dir, ref SI si, out PI pi);
@@ -16,9 +15,9 @@ Add-Type -Namespace E2E -Name User -MemberDefinition @'
 [DllImport("kernel32.dll")] static extern bool GetExitCodeProcess(IntPtr h, out int code);
 static void Check(bool ok, string what) { if (!ok) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), what); }
 public static int Run(string cmd, string dir) {
-  IntPtr t, r, sid; PI pi; int code;
-  Check(OpenProcessToken(GetCurrentProcess(), 0xF01FF, out t), "OpenProcessToken");
-  Check(CreateRestrictedToken(t, 4, 0, IntPtr.Zero, 0, IntPtr.Zero, 0, IntPtr.Zero, out r), "CreateRestrictedToken"); // LUA_TOKEN
+  IntPtr level, r, sid; PI pi; int code;
+  Check(SaferCreateLevel(2, 0x20000, 1, out level, IntPtr.Zero), "SaferCreateLevel"); // normal user, as in runas /trustlevel
+  Check(SaferComputeTokenFromLevel(level, IntPtr.Zero, out r, 0, IntPtr.Zero), "SaferComputeTokenFromLevel");
   Check(ConvertStringSidToSid("S-1-16-8192", out sid), "ConvertStringSidToSid"); // medium integrity
   var sa = new SA { Sid = sid, Attributes = 0x20 };
   Check(SetTokenInformation(r, 25, ref sa, Marshal.SizeOf(typeof(SA))), "SetTokenInformation");
@@ -29,4 +28,6 @@ public static int Run(string cmd, string dir) {
   return code;
 }
 '@
-exit [E2E.User]::Run($CommandLine, (Get-Location).Path)
+$code = [E2E.User]::Run($CommandLine, (Get-Location).Path)
+Write-Host ('exit code {0} (0x{0:X8})' -f $code)
+exit $code
