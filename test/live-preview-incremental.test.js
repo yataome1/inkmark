@@ -5,7 +5,23 @@ const assert = require('node:assert/strict');
 const { load, createState, fakeView } = require('./cm-harness');
 
 const g = load();
-const { EditorSelection } = g.CM;
+const { EditorSelection, ensureSyntaxTree, syntaxTree } = g.CM;
+// 解析器每次更新只用 20ms，超时就留下不完整的语法树。时钟由测试控制：step 为每次读取前进的毫秒数，
+// 0 为解析总能及时完成，不随机器快慢变化
+const clock = { now: 0, step: 0 };
+g.Date = class extends Date {
+  static now() {
+    return (clock.now += clock.step);
+  }
+};
+function slowly(fn, step = 7) {
+  clock.step = step;
+  try {
+    return fn();
+  } finally {
+    clock.step = 0;
+  }
+}
 g.LivePreview.verifyIncremental = true;
 
 /** 每次检查只看本次新增的不一致 */
@@ -62,6 +78,41 @@ test('setext 下划线的增删改变上方段落', () => {
     assert.ok(!widgets(state).some((w) => w.startsWith('TocWidget')));
     state = state.update({ changes: { from: end, to: end + 4 } }).state;
     assert.ok(widgets(state).some((w) => w.startsWith('TocWidget')));
+  });
+});
+
+// ---------------------------------------------------------------- 解析未完成时的编辑
+
+const entryNames = (state) =>
+  state
+    .field(g.LivePreview.blocks)
+    .entries.map((e) => e.name)
+    .join(' ');
+const paragraphs = (n) => 'some text\n\n'.repeat(n);
+const TABLE = '| a | b |\n|---|---|\n| 1 | 2 |\n\n';
+
+test('编辑时解析超时漏掉的块，解析补全并继续编辑后显示出来', () => {
+  verified(() => {
+    let state = createState(g, `\`\`\`\n${paragraphs(30)}${TABLE}${paragraphs(30)}`);
+    state = slowly(() => state.update({ changes: { from: 0, to: 4 } }).state);
+    assert.ok(syntaxTree(state).length < state.doc.length, '语法树应不完整');
+    for (const ch of 'xy') state = state.update({ changes: { from: state.doc.length, insert: ch }, userEvent: 'input.type' }).state;
+    assert.equal(syntaxTree(state).length, state.doc.length);
+    assert.equal(entryNames(state), 'Table');
+    assert.ok(widgets(state).some((w) => w.startsWith('TableWidget')));
+  });
+});
+
+test('后台解析的进度随一次按键一起生效时，新解析到的块显示出来', () => {
+  verified(() => {
+    let state = createState(g, `${paragraphs(400)}${TABLE}${paragraphs(30)}`);
+    assert.ok(syntaxTree(state).length < state.doc.length, '初始只解析开头一段');
+    // 后台解析与整篇查找都会推进同一个解析上下文，下一次修改才换上新的语法树
+    assert.ok(ensureSyntaxTree(state, state.doc.length, 5000));
+    state = state.update({ changes: { from: 4, insert: 'x' }, userEvent: 'input.type' }).state;
+    assert.equal(syntaxTree(state).length, state.doc.length);
+    assert.equal(entryNames(state), 'Table');
+    assert.ok(widgets(state).some((w) => w.startsWith('TableWidget')));
   });
 });
 
@@ -139,7 +190,8 @@ function randomDoc(r, n) {
   return Array.from({ length: n }, () => LINES[Math.floor(r() * LINES.length)]).join('\n');
 }
 
-async function randomRun(seed, steps) {
+/** slow 为解析超时的概率：每步随机决定时钟快慢，语法树时而不完整、时而补全 */
+async function randomRun(seed, steps, slow = 0) {
   const r = rng(seed);
   const pick = (list) => list[Math.floor(r() * list.length)];
   const pos = (state) => Math.floor(r() * (state.doc.length + 1));
@@ -148,6 +200,7 @@ async function randomRun(seed, steps) {
   const query = { text: '', caseSensitive: false, wholeWord: false, regex: false };
   for (let i = 0; i < steps; i++) {
     const { state } = view;
+    if (slow) clock.step = r() < slow ? 1 + Math.floor(r() * 20) : 0;
     const op = r();
     if (state.doc.length > 1500) {
       const from = pos(state);
@@ -204,5 +257,17 @@ test('固定种子的随机编辑：增量结果与整篇重建一致', async ()
   for (let seed = 1; seed <= 24; seed++) await randomRun(seed, 800);
   const after = g.LivePreview.verifyStats();
   assert.ok(after.checks - before.checks > 15000, `只检查了 ${after.checks - before.checks} 次`);
+  assert.equal(after.mismatches - before.mismatches, 0, after.last);
+});
+
+test('固定种子的随机编辑：解析时常超时，增量结果仍与整篇重建一致', async () => {
+  const before = g.LivePreview.verifyStats();
+  try {
+    for (let seed = 101; seed <= 112; seed++) await randomRun(seed, 800, 0.3);
+  } finally {
+    clock.step = 0;
+  }
+  const after = g.LivePreview.verifyStats();
+  assert.ok(after.checks - before.checks > 7500, `只检查了 ${after.checks - before.checks} 次`);
   assert.equal(after.mismatches - before.mismatches, 0, after.last);
 });
