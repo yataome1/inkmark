@@ -2,6 +2,8 @@
 name: E2E
 
 on:
+  push:
+    branches: [033-automated-acceptance] # 临时
   pull_request:
   schedule:
     - cron: '17 19 * * *' # 北京时间 03:17
@@ -79,7 +81,7 @@ jobs:
         shell: pwsh
         run: node test/e2e/run.mjs --binary src-tauri/target/release/inkmark.exe --repeat $env:REPEAT
       - name: 以普通用户身份运行测试构建，与本机的用法相同（033 US1-4）
-        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
+        if: ${{ !cancelled() && github.event_name != 'schedule' }}
         shell: pwsh
         run: |
           node test/e2e/run.mjs --only 2 --out e2e-out/test-build
