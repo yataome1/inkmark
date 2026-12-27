@@ -102,7 +102,7 @@ npm run dist:mac # macOS: build the universal .dmg
 
 ## How it is developed
 
-The project follows **Spec-Driven Development**: each feature starts with a spec ([example](specs/001-inkmark-mvp/spec.md)), followed by a technical plan and a task list, and is then implemented and verified against its acceptance scenarios. All rules are in the [project constitution](.specify/memory/constitution.md) and [AGENTS.md](AGENTS.md).
+The project follows **Spec-Driven Development**: each feature starts with a spec ([example](specs/001-inkmark-mvp/spec.md)), followed for high-risk work by a technical plan and a task list, and is then implemented and verified against its acceptance scenarios. All rules are in the [project constitution](.specify/memory/constitution.md) and [AGENTS.md](AGENTS.md).
 
 ## Acknowledgements
 

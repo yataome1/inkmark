@@ -1,6 +1,7 @@
 ## 关联
 
-- 规格：`specs/NNN-name/`（琐碎修改请说明为何无需规格）
+- 级别：琐碎 / 修复 / 普通功能 / 高风险（见 AGENTS.md 第 1 节）
+- 规格：`specs/NNN-name/`（琐碎与修复可不填）
 - 任务 / 需求：Txxx, FR-xxx
 - Issue：
 
@@ -9,7 +10,7 @@
 ## 检查清单
 
 - [ ] 遵守 [宪章](../.specify/memory/constitution.md) 与 [AGENTS.md](../AGENTS.md)
-- [ ] spec / plan / tasks 与代码一致
+- [ ] 规格与代码一致；修复附有重现测试或原因
 - [ ] `npm run lint` 与 `npm test` 通过
 - [ ] 已按 `checklist.md` 手动验证受影响的验收场景
 - [ ] 用户可见变更已写入 `CHANGELOG.md` 的 Unreleased

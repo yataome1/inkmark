@@ -50,6 +50,16 @@ jobs:
           cargo clippy --all-targets -- -D warnings
           cargo test
 
+  fixes:
+    # 修复提交须附测试或写明原因（AGENTS.md 第 1 节）
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - run: node scripts/check-fixes.mjs "${{ github.event.pull_request.base.sha }}"
+
   release-win:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-latest
