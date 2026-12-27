@@ -7,9 +7,10 @@
 
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2::{class, msg_send, sel};
+use objc2::{Encoding, RefEncode, class, msg_send, sel};
 use objc2_foundation::{NSArray, NSPoint, NSRect, NSString};
 use serde_json::{Value, json};
+use std::ffi::c_void;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::mpsc;
@@ -18,6 +19,31 @@ use tauri::{AppHandle, Manager, WebviewWindow};
 
 type Obj = *mut AnyObject;
 type Res = Result<Value, String>;
+
+#[link(name = "CoreGraphics", kind = "framework")]
+unsafe extern "C" {
+    fn CGEventCreateScrollWheelEvent2(
+        source: *mut c_void,
+        units: u32,
+        count: u32,
+        w1: i32,
+        w2: i32,
+        w3: i32,
+    ) -> CGEvent;
+    fn CGEventSetLocation(event: CGEvent, at: NSPoint);
+}
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    fn CFRelease(cf: *const c_void);
+}
+
+/// 核心图形事件；类型编码须为 `^{__CGEvent=}`，否则 eventWithCGEvent: 的签名检查不通过
+#[repr(C)]
+struct CGEventRef([u8; 0]);
+unsafe impl RefEncode for CGEventRef {
+    const ENCODING_REF: Encoding = Encoding::Pointer(&Encoding::Struct("__CGEvent", &[]));
+}
+type CGEvent = *mut CGEventRef;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -164,6 +190,99 @@ fn handle(app: &AppHandle, req: &Value) -> Res {
                 Ok(Value::Null)
             })
         }
+        // 滚轮：由核心图形事件转换，按像素滚动（dy > 0 为向下）
+        "wheel" => {
+            let (x, y, dy) = (num("x"), num("y"), num("dy") as i32);
+            on_main(&win, move |w, view| unsafe {
+                let at: NSPoint =
+                    msg_send![view, convertPoint: NSPoint::new(x, y), toView: std::ptr::null::<AnyObject>()];
+                let frame: NSRect = msg_send![w, frame];
+                let screens: Obj = msg_send![class!(NSScreen), screens];
+                let first: Obj = msg_send![screens, objectAtIndex: 0usize];
+                let screen: NSRect = msg_send![first, frame];
+                // 核心图形的坐标以主屏幕左上角为原点
+                let point = NSPoint::new(frame.origin.x + at.x, screen.size.height - (frame.origin.y + at.y));
+                let cg = CGEventCreateScrollWheelEvent2(std::ptr::null_mut(), 0, 1, -dy, 0, 0);
+                CGEventSetLocation(cg, point);
+                let e: Obj = msg_send![class!(NSEvent), eventWithCGEvent: cg];
+                let _: () = msg_send![view, scrollWheel: e];
+                CFRelease(cg.cast());
+                Ok(Value::Null)
+            })
+        }
+        // 网页视图的截图：不需要屏幕录制权限；系统对话框不在其中，由 dialog 以文字给出
+        "screenshot" => {
+            let out = text("path");
+            let (tx, rx) = mpsc::channel();
+            on_main(&win, move |_, view| unsafe {
+                let done = block2::RcBlock::new(move |image: Obj, _error: Obj| {
+                    let mut ok = false;
+                    if !image.is_null() {
+                        let tiff: Obj = msg_send![image, TIFFRepresentation];
+                        let rep: Obj = msg_send![class!(NSBitmapImageRep), imageRepWithData: tiff];
+                        let none: Obj = msg_send![class!(NSDictionary), dictionary];
+                        let png: Obj = msg_send![rep, representationUsingType: 4usize, properties: none];
+                        ok = msg_send![png, writeToFile: &*NSString::from_str(&out), atomically: true];
+                    }
+                    let _ = tx.send(ok);
+                });
+                let _: () = msg_send![view, takeSnapshotWithConfiguration: std::ptr::null::<AnyObject>(), completionHandler: &*done];
+                Ok(Value::Null)
+            })?;
+            rx.recv_timeout(TIMEOUT).map(Value::from).map_err(|_| "截图超时".into())
+        }
+        // 文件选择对话框由系统的另一个进程绘制，读不到按钮：经面板自身的接口设置路径并确认
+        "panel" => {
+            let (dir, name) = (text("dir"), text("name"));
+            let confirm = req["confirm"].as_bool().unwrap_or(false);
+            on_main(&win, move |w, _| unsafe {
+                let panel = dialog(w).ok_or("没有对话框")?;
+                let is_panel: bool = msg_send![panel, isKindOfClass: class!(NSSavePanel)];
+                if !is_panel {
+                    return Err("不是文件选择对话框".into());
+                }
+                if confirm {
+                    // `ok:` 没有实现，只能像用户一样按回车；按键须在面板成为当前窗口后才会转给系统进程
+                    let app: Obj = msg_send![class!(NSApplication), sharedApplication];
+                    let _: () = msg_send![app, activateIgnoringOtherApps: true];
+                    let _: () = msg_send![panel, makeKeyWindow];
+                    let n: isize = msg_send![panel, windowNumber];
+                    let cr = NSString::from_str("\r");
+                    for kind in [10usize, 11] {
+                        let e: Obj = msg_send![class!(NSEvent), keyEventWithType: kind, location: NSPoint::new(0.0, 0.0),
+                            modifierFlags: 0usize, timestamp: 0.0f64, windowNumber: n, context: std::ptr::null::<AnyObject>(),
+                            characters: &*cr, charactersIgnoringModifiers: &*cr, isARepeat: false, keyCode: 36u16];
+                        let _: () = msg_send![app, postEvent: e, atStart: false];
+                    }
+                    let (key, active): (bool, bool) = (msg_send![panel, isKeyWindow], msg_send![app, isActive]);
+                    return Ok(json!({ "key": key, "active": active }));
+                }
+                let url: Obj = msg_send![class!(NSURL), fileURLWithPath: &*NSString::from_str(&dir), isDirectory: true];
+                let _: () = msg_send![panel, setDirectoryURL: url];
+                if !name.is_empty() {
+                    let _: () = msg_send![panel, setNameFieldStringValue: &*NSString::from_str(&name)];
+                }
+                Ok(Value::Null)
+            })
+        }
+        // 当前是否为文件选择对话框，以及它指向的位置
+        "panel-state" => on_main(&win, |w, _| unsafe {
+            let Some(panel) = dialog(w) else {
+                return Ok(Value::Null);
+            };
+            let is_panel: bool = msg_send![panel, isKindOfClass: class!(NSSavePanel)];
+            if !is_panel {
+                return Ok(Value::Null);
+            }
+            let path = |url: Obj| {
+                if url.is_null() {
+                    return String::new();
+                }
+                let p: Retained<NSString> = msg_send![url, path];
+                p.to_string()
+            };
+            Ok(json!({ "dir": path(msg_send![panel, directoryURL]), "url": path(msg_send![panel, URL]) }))
+        }),
         // 点标题栏关闭按钮
         "close" => on_main(&win, |w, _| unsafe {
             let _: () = msg_send![w, performClose: std::ptr::null::<AnyObject>()];
@@ -199,6 +318,23 @@ fn handle(app: &AppHandle, req: &Value) -> Res {
                     let _: bool = msg_send![data, writeToFile: &*NSString::from_str(&out), atomically: true];
                 }
                 Ok(json!({ "count": count, "png": size }))
+            })
+        }
+        // 写入剪贴板：{ "类型": "文字" }，如 public.html 与 public.utf8-plain-text
+        "pasteboard-write" => {
+            let items: Vec<(String, String)> = req["items"]
+                .as_object()
+                .ok_or("缺少 items")?
+                .iter()
+                .map(|(k, v)| (k.clone(), v.as_str().unwrap_or_default().to_string()))
+                .collect();
+            on_main(&win, move |_, _| unsafe {
+                let pb: Obj = msg_send![class!(NSPasteboard), generalPasteboard];
+                let _: isize = msg_send![pb, clearContents];
+                for (t, v) in &items {
+                    let _: bool = msg_send![pb, setString: &*NSString::from_str(v), forType: &*NSString::from_str(t)];
+                }
+                Ok(Value::Null)
             })
         }
         // 剪贴板是全系统共用的：场景开始前保存全部内容并清空，结束后放回（FR-3303）

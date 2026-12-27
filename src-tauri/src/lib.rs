@@ -121,8 +121,13 @@ pub fn run() {
         ])
         .on_menu_event(|app, e| on_menu(app, e.id().as_ref()))
         .setup(|app| {
-            let config_dir = app.path().config_dir()?;
-            let settings = settings::Settings::load(config_dir.join("Inkmark").join("settings.json"));
+            // 测试构建的设置随应用标识独立，不读写本人的设置（specs/033 FR-3303）
+            let settings_dir = if cfg!(feature = "e2e") {
+                app.path().app_config_dir()?
+            } else {
+                app.path().config_dir()?.join("Inkmark")
+            };
+            let settings = settings::Settings::load(settings_dir.join("settings.json"));
             let theme_name = settings.theme().to_string();
             let theme = theme_of(&theme_name);
             let allowed_roots = workspace::startup_roots(settings.value());

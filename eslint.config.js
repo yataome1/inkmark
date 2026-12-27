@@ -13,6 +13,11 @@ module.exports = [
     languageOptions: { sourceType: 'module', globals: globals.node },
   },
   {
+    // 场景中有些函数在页面中执行
+    files: ['test/e2e/{app,run,package}.mjs', 'test/e2e/scenarios/*.mjs'],
+    languageOptions: { globals: { ...globals.browser, editor: 'readonly', tabs: 'readonly' } },
+  },
+  {
     files: ['src/**/*.js', 'scripts/bench-probe.js'],
     languageOptions: { sourceType: 'script', globals: { ...globals.browser, module: 'readonly' } },
   },

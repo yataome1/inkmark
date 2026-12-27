@@ -1,16 +1,20 @@
 // Windows 控制端（specs/033）：网页部分用 WebView2 自带的调试协议（由系统策略打开，不需要测试构建），
 // 窗口标题、系统对话框与剪贴板由 windows.ps1 经系统的界面自动化接口操作。
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
-const KEYS = { Enter: [13, '\r'], Escape: [27], End: [35], ArrowDown: [40] };
+const KEYS = {
+  ...{ Enter: [13, '\r'], Tab: [9], Escape: [27], End: [35], Home: [36], ArrowUp: [38], ArrowRight: [39], ArrowDown: [40] },
+  ...{ '/': [191, '/'], '=': [187, '='], '-': [189, '-'] },
+};
+const PUNCTUATION = { ' ': 'Space', '/': 'Slash', '=': 'Equal', '-': 'Minus' };
 const MODIFIERS = { Alt: 1, Ctrl: 2, Mod: 2, Shift: 8 };
 
 /** 应用按物理键位识别快捷键（platform-keys.js），须给出 code */
 const codeOf = (name) =>
-  /^[a-z]$/i.test(name) ? `Key${name.toUpperCase()}` : /^\d$/.test(name) ? `Digit${name}` : name === ' ' ? 'Space' : name;
+  /^[a-z]$/i.test(name) ? `Key${name.toUpperCase()}` : /^\d$/.test(name) ? `Digit${name}` : PUNCTUATION[name] || name;
 
 export async function connect(port, pid) {
   const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
@@ -75,9 +79,22 @@ export async function connect(port, pid) {
       await mouse('mousePressed', x, y, { button: 'left', clickCount: 1 });
       await mouse('mouseReleased', x, y, { button: 'left', clickCount: 1 });
     },
+    async wheel(x, y, dy) {
+      await mouse('mouseMoved', x, y);
+      await mouse('mouseWheel', x, y, { deltaX: 0, deltaY: dy });
+    },
+    /** 页面截图；另截一张全屏以包含系统对话框 */
+    async screenshot(path) {
+      await native('screen', { path: path.replace(/\.png$/, '-screen.png') });
+      const { data } = await cdp('Page.captureScreenshot');
+      writeFileSync(path, Buffer.from(data, 'base64'));
+    },
     closeWindow: () => native('close'),
     dialog: () => native('dialog'),
     press: (label) => native('press', { label }),
+    panel: () => native('panel'),
+    choosePath: (path) => native('choose', { path }),
+    clipboardWrite: ({ html, text }) => native('clip', { html, text }),
     clipboardSave: () => native('clear'), // 只在 CI 中运行，不保存原内容
     clipboardRestore: () => native('clear'),
     clipboardPng: async (file) => ((await native('png', { path: file })) ? readFileSync(file) : null),

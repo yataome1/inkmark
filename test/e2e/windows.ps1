@@ -4,12 +4,14 @@ param([int]$ProcessId)
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 [Console]::InputEncoding = $utf8
 [Console]::OutputEncoding = $utf8
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 Add-Type -Namespace E2E -Name Win -UsingNamespace System.Text, System.Collections.Generic -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
 [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, StringBuilder l);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+[DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessage")] static extern IntPtr SetText(IntPtr h, uint m, IntPtr w, string l);
+public static void Put(IntPtr h, string s) { SetText(h, 0x0C, IntPtr.Zero, s); }
 delegate bool EnumProc(IntPtr h, IntPtr l);
 [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, EnumProc f, IntPtr l);
 public static string Class(IntPtr h) { var s = new StringBuilder(256); GetClassName(h, s, 256); return s.ToString(); }
@@ -40,6 +42,18 @@ function Buttons($d) {
     ForEach-Object { @{ handle = $_; name = [E2E.Win]::Text($_).Replace('&', '') } }
 }
 
+# File dialogs: the file name edit box and the default button (id 1)
+function FileEdit($d) {
+  [E2E.Win]::Children([IntPtr]$d.Current.NativeWindowHandle) | Where-Object { [E2E.Win]::Class($_) -eq 'Edit' -and [E2E.Win]::IsWindowVisible($_) } | Select-Object -Last 1
+}
+# CF_HTML needs byte offsets in the header
+function HtmlFormat($html) {
+  $start = '<html><body><!--StartFragment-->'; $end = '<!--EndFragment--></body></html>'
+  $head = "Version:0.9`r`nStartHTML:{0:D10}`r`nEndHTML:{1:D10}`r`nStartFragment:{2:D10}`r`nEndFragment:{3:D10}`r`n"
+  $n = ($head -f 0, 0, 0, 0).Length; $f = $n + $start.Length; $g = $f + $utf8.GetByteCount($html)
+  ($head -f $n, ($g + $end.Length), $f, $g) + $start + $html + $end
+}
+
 while ($null -ne ($line = [Console]::In.ReadLine())) {
   try {
     $q = $line | ConvertFrom-Json
@@ -65,6 +79,28 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         $b = Buttons $d | Where-Object { $_.name -eq $q.label } | Select-Object -First 1
         if (-not $b) { throw 'no such button' }
         [void][E2E.Win]::PostMessage($b.handle, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) # BM_CLICK
+      }
+      'panel' {
+        $d = Dialog
+        if ($d -and (FileEdit $d)) { $r = @{ title = $d.Current.Name } }
+      }
+      'choose' {
+        $d = Dialog
+        if (-not $d) { throw 'no dialog' }
+        [E2E.Win]::Put((FileEdit $d), $q.path)
+        [void][E2E.Win]::PostMessage([IntPtr]$d.Current.NativeWindowHandle, 0x111, [IntPtr]1, [IntPtr]::Zero) # WM_COMMAND IDOK
+      }
+      'screen' {
+        $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+        $i = New-Object System.Drawing.Bitmap($b.Width, $b.Height)
+        [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+        $i.Save($q.path)
+      }
+      'clip' {
+        $o = New-Object System.Windows.Forms.DataObject
+        if ($q.html) { $o.SetData('HTML Format', (New-Object IO.MemoryStream(, $utf8.GetBytes((HtmlFormat $q.html))))) }
+        $o.SetText($q.text)
+        [System.Windows.Forms.Clipboard]::SetDataObject($o, $true)
       }
       'clear' { [System.Windows.Forms.Clipboard]::Clear() }
       'png' {

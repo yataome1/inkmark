@@ -1,11 +1,12 @@
 // 启动真实的 Inkmark 并提供与平台无关的操作（specs/033）。每次启动使用全新的临时目录，不读写本人的数据（FR-3303）。
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const mac = process.platform === 'darwin';
+export const mac = process.platform === 'darwin';
+const PUBLIC_ID = 'io.github.yataome1.inkmark';
 const { connect } = await import(mac ? './mac.mjs' : './windows.mjs');
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -33,14 +34,32 @@ const freePort = () =>
     });
   });
 
-/** Windows 的数据目录由系统接口给出，环境变量改不了：只允许在 CI 的一次性机器上运行，每个场景前清空 */
-function resetWindowsData() {
-  if (!process.env.CI) throw new Error('Windows 上会清空 Inkmark 的设置与历史，只能在 CI 中运行');
-  for (const d of [join(process.env.APPDATA, 'Inkmark'), join(process.env.LOCALAPPDATA, 'io.github.yataome1.inkmark')])
-    rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+/** 测试构建的应用标识（tauri.e2e.json）；公开的程序中不得出现（NFR-3301） */
+export const TEST_ID = 'io.github.yataome1.inkmark.e2e';
+export const isTestBuild = (binary) => readFileSync(binary).includes(TEST_ID);
+
+/** 只有 CI 的一次性机器可以运行公开版：它与本人的 Inkmark 共用设置与历史，执行前会被清空（033 US1-4） */
+export function assertSafe({ ci, testBuild, admin }) {
+  if (ci) return;
+  if (!testBuild) throw new Error('本机只能执行测试构建：公开版会读写并清空本人的 Inkmark 设置与历史。请用 npm run e2e');
+  if (admin) throw new Error('请以普通用户身份运行：以管理员身份运行时 WebView2 不采用调试端口的环境变量');
 }
 
-/** 用系统策略打开 WebView2 的调试端口：CI 以管理员身份运行程序，此时 WebView2 不采用同名的环境变量 */
+const isAdmin = () => !mac && spawnSync('net', ['session'], { stdio: 'ignore' }).status === 0;
+
+/** 应用的设置与程序数据目录（按被测程序是否为测试构建） */
+export function dataDirs(testBuild, home) {
+  if (mac) {
+    const support = join(home, 'Library', 'Application Support');
+    return { settings: join(support, testBuild ? TEST_ID : 'Inkmark'), data: join(support, testBuild ? TEST_ID : PUBLIC_ID) };
+  }
+  return {
+    settings: join(process.env.APPDATA, testBuild ? TEST_ID : 'Inkmark'),
+    data: join(process.env.LOCALAPPDATA, testBuild ? TEST_ID : PUBLIC_ID),
+  };
+}
+
+/** 用系统策略打开 WebView2 的调试端口：以管理员身份运行（CI）时，WebView2 不采用同名的环境变量 */
 function openDebugPort(port) {
   const key = 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments';
   execFileSync('reg', ['add', key, '/v', 'inkmark.exe', '/t', 'REG_SZ', '/d', `--remote-debugging-port=${port}`, '/f']);
@@ -56,18 +75,35 @@ export function lockDir(dir) {
   return () => execFileSync('icacls', [dir, '/remove:d', '*S-1-1-0']);
 }
 
-export function sandbox() {
-  if (!mac) resetWindowsData();
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'inkmark-e2e-')));
-  for (const d of ['home', 'docs']) mkdirSync(join(dir, d));
-  return { dir, docs: join(dir, 'docs'), home: join(dir, 'home'), remove: () => rmSync(dir, { recursive: true, force: true }) };
+/** 把文件设为系统只读（macOS 为访达中的“锁定”），返回恢复函数 */
+export function lockFile(file) {
+  const run = (on) => (mac ? execFileSync('chflags', [on ? 'uchg' : 'nouchg', file]) : execFileSync('attrib', [on ? '+R' : '-R', file]));
+  run(true);
+  return () => run(false);
 }
 
-export async function launch(binary, box, files) {
+/** 全新的数据目录与文件夹，每个场景一份（FR-3303） */
+export function sandbox(binary) {
+  const testBuild = isTestBuild(binary);
+  const admin = isAdmin();
+  assertSafe({ ci: !!process.env.CI, testBuild, admin });
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'inkmark-e2e-')));
+  for (const d of ['home', 'docs']) mkdirSync(join(dir, d));
+  const home = join(dir, 'home');
+  const dirs = dataDirs(testBuild, home);
+  // Windows 的数据目录由系统接口给出，环境变量改不了：清空测试标识的目录，或 CI 机器上公开版的目录
+  if (!mac) for (const d of Object.values(dirs)) rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  return { dir, docs: join(dir, 'docs'), home, dirs, admin, remove: () => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }) };
+}
+
+/** 启动应用。files 为空时不等待文档打开 */
+export async function launch(binary, box, files = []) {
   const port = await freePort();
-  const env = mac ? { HOME: box.home, CFFIXED_USER_HOME: box.home, INKMARK_E2E_PORT: String(port) } : {};
-  if (!mac) openDebugPort(port);
-  const child = spawn(binary, files, { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const env = { ...process.env };
+  if (mac) Object.assign(env, { HOME: box.home, CFFIXED_USER_HOME: box.home, INKMARK_E2E_PORT: String(port) });
+  else if (box.admin) openDebugPort(port);
+  else env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = `--remote-debugging-port=${port}`;
+  const child = spawn(binary, files, { env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
   for (const s of [child.stdout, child.stderr]) s.on('data', (d) => (log += d));
   const exited = new Promise((r) => child.once('exit', (code, signal) => r({ code, signal })));
@@ -111,7 +147,16 @@ export async function launch(binary, box, files) {
       await fn(...a);
       await settle();
     };
-  const [key, move, click] = [ui.key, ui.move, ui.click].map(settled);
+  const [key, move, click, wheel] = [ui.key, ui.move, ui.click, ui.wheel].map(settled);
+  /** 在页面中执行函数，参数与返回值为 JSON */
+  const run = (fn, ...a) => page(`(${fn})(...${JSON.stringify(a)})`);
+  const center = (selector) =>
+    until(`元素 ${selector}`, () =>
+      run((sel) => {
+        const r = document.querySelector(sel)?.getBoundingClientRect();
+        return r && r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null;
+      }, selector),
+    );
   const app = {
     ...ui,
     key,
@@ -123,13 +168,35 @@ export async function launch(binary, box, files) {
     async type(text) {
       for (const c of text) await key(c);
     },
+    run,
+    wheel,
+    center,
     async clickOn(selector) {
-      const p = await until(`元素 ${selector}`, () =>
-        page(
-          `(() => { const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return r && r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`,
-        ),
-      );
+      const p = await center(selector);
       await click(p.x, p.y);
+    },
+    /** 再次启动程序（如双击另一个文件），返回其退出结果 */
+    again: (more) =>
+      new Promise((resolve) => {
+        const second = spawn(binary, more, { env, stdio: 'ignore' });
+        const timer = setTimeout(() => second.kill(), 15000);
+        second.once('exit', (code, signal) => {
+          clearTimeout(timer);
+          resolve({ code, signal });
+        });
+      }),
+    running: () => child.exitCode === null && child.signalCode === null,
+    /** 正常退出：macOS 为 ⌘Q，Windows 关闭窗口 */
+    async quit() {
+      if (mac) await ui.key('Mod+q');
+      else await ui.closeWindow();
+      await until('程序退出', () => child.exitCode !== null);
+      ui.dispose?.();
+    },
+    async pick(path, folder = false) {
+      await until('文件选择对话框', () => ui.panel());
+      await ui.choosePath(path, folder);
+      await until('对话框关闭', async () => !(await ui.panel()));
     },
     waitDialog: (what) =>
       until(`对话框“${what}”`, async () => {
@@ -141,9 +208,10 @@ export async function launch(binary, box, files) {
     kill,
   };
   try {
-    await until('文档打开', async () => (await ui.state()).title.includes('.md'), 20000);
+    // run 之外的脚本在页面加载前不可用；sessionReady 之后标签已恢复
+    await until('界面就绪', () => page(`typeof sessionReady !== 'undefined' && sessionReady`), 20000);
+    if (files.length) await until('文档打开', async () => (await ui.state()).title.includes('.md'), 20000);
     await ui.activate();
-    await until('编辑区就绪', () => page(`!!document.querySelector('.cm-content')`));
   } catch (e) {
     await kill();
     throw new Error(`${e.message}\n${log}`, { cause: e });

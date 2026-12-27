@@ -1,65 +1,116 @@
-// 执行真实应用场景（specs/033 原型）。用法：node test/e2e/run.mjs <程序路径> [--only 2,4] [--repeat N] [--out 结果.json]
+// 执行真实应用场景（specs/033）。
+// 用法：npm run e2e -- [--binary <程序>] [--only 2,4] [--repeat N] [--out <文件夹>]；不给 --binary 时先构建测试版。
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
-import { release } from 'node:os';
-import { launch, sandbox } from './app.mjs';
-import { scenarios } from './scenarios.mjs';
+import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { release, version } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { isTestBuild, launch, mac, sandbox } from './app.mjs';
+import { runAll, summary, verdict } from './runner.mjs';
+import { scenarios } from './scenarios/index.mjs';
 
-const args = process.argv.slice(2);
-const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
-const binary = args[0];
-const ids = option('--only')?.split(',') ?? Object.keys(scenarios);
-const repeat = Number(option('--repeat') ?? 1);
-const results = [];
+const root = fileURLToPath(new URL('../..', import.meta.url));
 
-for (let round = 1; round <= repeat; round++) {
-  for (const id of ids) {
-    const box = sandbox();
-    const apps = [];
-    const notes = [];
-    const started = Date.now();
-    let error;
-    try {
-      if (!scenarios[id]) throw new Error(`没有场景 ${id}`);
-      await scenarios[id].run({
-        box,
-        note: (s) => notes.push(s),
-        async launch(files) {
-          const app = await launch(binary, box, files);
-          apps.push(app);
-          return app;
-        },
-      });
-    } catch (e) {
-      error = e.message;
-      const last = apps.at(-1);
-      const seen = `({ text: document.querySelector('.cm-content')?.innerText.slice(0, 200), status: document.querySelector('.statusbar, #statusbar, footer')?.innerText, focus: document.hasFocus(), active: document.activeElement?.className })`;
-      notes.push(`页面 ${JSON.stringify(await last?.page(seen).catch(String))}`);
-      notes.push(
-        `状态 ${JSON.stringify(await last?.state().catch(String))} 对话框 ${JSON.stringify(await last?.dialog().catch(String))} 日志 ${last?.log()}`,
-      );
-    }
-    for (const a of apps) await a.kill();
-    box.remove();
-    const r = { id, name: scenarios[id]?.name, round, result: error ? '失败' : '通过', ms: Date.now() - started, error, notes };
-    results.push(r);
-    console.log(`${r.result} #${id} ${r.name} ${r.ms}ms${error ? `\n  ${error}` : ''}${notes.length ? `\n  ${notes.join('\n  ')}` : ''}`);
+/** 构建测试版：独立的应用标识，不影响本机的 Inkmark */
+export function buildTest() {
+  const npm = (...args) => execFileSync('npm', args, { cwd: root, stdio: 'inherit', shell: !mac });
+  if (!existsSync(join(root, 'src/vendor/cm.js'))) npm('run', 'vendor');
+  npm('exec', '--', 'tauri', 'build', '--debug', '--no-bundle', '--features', 'e2e', '--config', 'test/e2e/tauri.e2e.json');
+  return join(root, 'src-tauri/target/debug', mac ? 'inkmark' : 'inkmark.exe');
+}
+
+export const osName = () =>
+  mac ? `macOS ${execFileSync('sw_vers', ['-productVersion'], { encoding: 'utf8' }).trim()}` : `${version()} ${release()}`;
+
+/** 执行一次场景；失败时把截图、日志与页面状态存到 out/<编号>/（FR-3304） */
+async function attempt(binary, out, id, round, n) {
+  const box = sandbox(binary);
+  const apps = [];
+  const notes = [];
+  let step = '启动';
+  let failure;
+  try {
+    await scenarios[id].run({
+      box,
+      note: (s) => notes.push(s),
+      step: (s) => (step = s),
+      async launch(files) {
+        const app = await launch(binary, box, files);
+        apps.push(app);
+        return app;
+      },
+    });
+  } catch (e) {
+    failure = e;
+    const dir = join(out, String(id));
+    mkdirSync(dir, { recursive: true });
+    const name = `${round}-${n}`;
+    const last = apps.at(-1);
+    const read = async (fn) => (last ? await Promise.resolve(fn()).catch((x) => `读取失败：${x.message}`) : '应用没有启动');
+    const seen = {
+      step,
+      error: e.message,
+      expected: e.expected,
+      actual: e.actual,
+      page: await read(() =>
+        last.run(() => ({
+          text: editor.getValue().slice(0, 2000),
+          status: document.querySelector('#statusbar').innerText,
+          tabs: document.querySelector('#tabbar').innerText,
+          bar: document.querySelector('#external-bar').innerText,
+          dialog: document.querySelector('dialog[open]')?.innerText,
+          focus: `${document.activeElement?.tagName}#${document.activeElement?.id}.${document.activeElement?.className}`,
+        })),
+      ),
+      window: await read(() => last.state()),
+      dialog: await read(() => last.dialog()),
+    };
+    writeFileSync(join(dir, `${name}.json`), JSON.stringify(seen, null, 2));
+    writeFileSync(join(dir, `${name}.log`), last?.log() ?? '');
+    const shot = await read(() => last.screenshot(join(dir, `${name}.png`)));
+    if (typeof shot === 'string') notes.push(`截图${shot}`);
   }
+  for (const a of apps) await a.kill();
+  box.remove();
+  return { error: failure?.message, step: failure && step, notes };
 }
 
-// 场景没有执行也算失败（FR-3305）
-const passed = results.filter((r) => r.result === '通过').length;
-const expected = ids.length * repeat;
-console.log(`${passed}/${expected} 通过`);
-if (option('--out')) {
-  const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-  writeFileSync(
-    option('--out'),
-    JSON.stringify(
-      { commit, os: `${process.platform} ${release()}`, build: process.platform === 'darwin' ? '测试构建' : '发布构建', results },
-      null,
-      2,
-    ),
-  );
+export async function run({ binary, ids = Object.keys(scenarios), repeat = 1, out }) {
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  const results = await runAll({
+    scenarios,
+    ids,
+    repeat,
+    attempt: (...a) => attempt(binary, out, ...a),
+    log: (r) => {
+      console.log(
+        `${r.result} #${r.id} ${r.name} ${r.ms}ms${r.error || r.firstError ? `\n  ${r.step ?? ''}：${r.error || r.firstError}` : ''}`,
+      );
+      for (const n of r.notes ?? []) console.log(`  ${n}`);
+    },
+  });
+  const v = verdict(results, ids, repeat);
+  const build = isTestBuild(binary) ? '测试构建' : '发布构建';
+  const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+  const record = { commit, os: osName(), build, ...v, results };
+  writeFileSync(join(out, 'acceptance.json'), JSON.stringify(record, null, 2));
+  const text = summary(record, v);
+  writeFileSync(join(out, 'summary.md'), text);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
+  console.log(`通过 ${v.passed}，不稳定 ${v.unstable}，失败 ${v.failed}，共 ${ids.length * repeat}`);
+  return record;
 }
-process.exitCode = passed === expected && expected > 0 ? 0 : 1;
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2);
+  const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+  if (!mac && !process.env.CI) console.log('提示：执行期间会改写剪贴板，不会恢复原内容。');
+  const { ok } = await run({
+    binary: option('--binary') ?? buildTest(),
+    ids: option('--only')?.split(','),
+    repeat: Number(option('--repeat') ?? 1),
+    out: option('--out') ?? join(root, 'e2e-out'),
+  });
+  process.exitCode = ok ? 0 : 1;
+}
