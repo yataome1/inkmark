@@ -20,6 +20,9 @@ env:
 jobs:
   rules:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # 读取 release 环境的审批人
     outputs:
       milestone: ${{ steps.kind.outputs.milestone }}
     steps:
