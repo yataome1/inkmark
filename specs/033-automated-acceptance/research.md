@@ -1,6 +1,6 @@
 # 调研记录：真实应用自动验收
 
-**日期**: 2026-12-26 至 27 | **环境**: macOS 27.2，Apple 芯片，本机；Windows 为 GitHub Actions `windows-latest`，WebView2 158 | **代码**: `test/e2e/`、`src-tauri/src/e2e.rs`、`.github/workflows/e2e-prototype.yml`
+**日期**: 2026-12-26 至 27 | **环境**: macOS 27.2，Apple 芯片，本机；Windows 为 GitHub Actions `windows-latest`，WebView2 158 | **代码**: `test/e2e/`、`src-tauri/src/e2e.rs`、`.github/workflows/e2e.yml`（验证时为临时工作流 `e2e-prototype.yml`）
 
 ## 结论
 
@@ -133,7 +133,12 @@ Windows 另有三项：
 ### 时长与稳定性（NFR-3303、NFR-3305）
 
 - Windows 单次：准备约 1 分钟，构建 3 分 16 秒，20 个场景 1 分 47 秒，合计约 6 分钟。
-- STABILITY
+- 稳定性：20 个场景在每个平台各执行 20 轮，共 400 次。[Windows](https://github.com/yataome1/inkmark/actions/runs/52045256819) 通过 399、不稳定 1；[macOS](https://github.com/yataome1/inkmark/actions/runs/52046131638) 通过 399、失败 1。两次都是场景 6，原因都在场景本身，应用没有问题：
+  - Windows：文件已写入，但应用还没有把标签标为已保存，场景就关闭了窗口，应用因此询问是否保存。改为等未保存标记消失后再关闭。
+  - macOS：快照先写临时文件再改名，场景看到临时文件就强制结束了应用，还没有可恢复的内容。本机复现：只有临时文件时结束，4 次都不能恢复；快照写完后结束，4 次都能恢复。改为只数写完的快照。
+  - 修正后场景 6 再执行 60 次，两个平台都是 60 次通过（[运行](https://github.com/yataome1/inkmark/actions/runs/52051166987)）。
+- `e2e.yml`、`release.yml`、`release-retry.yml`、`release-override.yml` 本身还没有运行过：以上结果来自步骤相同的临时工作流 `e2e-prototype.yml`（已删除）。前者在提交 PR 后、其余在合并与演练时确认。
+- 强制结束留下的临时快照文件（`recovery/*.tmp`，含文档内容）不会被清理。不影响恢复，记录备查，未处理。
 
 ### 附带发现，未处理
 
