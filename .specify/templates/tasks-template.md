@@ -11,7 +11,7 @@
 
 ## 阶段 N：验证
 - [ ] T0xx `npm run lint` 与 `npm test`
-- [ ] T0xx 按 spec 验收场景验证，记录于 `checklist.md`
+- [ ] T0xx 每个 P1 场景有自动测试（标注 `NNN US1-1`）或登记为人工项；规格状态改为“已实现”
 
 ## 依赖
 [阶段与任务之间的依赖]

@@ -12,7 +12,7 @@
 - [ ] 遵守 [宪章](../.specify/memory/constitution.md) 与 [AGENTS.md](../AGENTS.md)
 - [ ] 规格与代码一致；修复附有重现测试或原因
 - [ ] `npm run lint` 与 `npm test` 通过
-- [ ] 已按 `checklist.md` 手动验证受影响的验收场景
+- [ ] P1 场景有自动测试或人工项；界面改动已在应用中查看
 - [ ] 用户可见变更已写入 `CHANGELOG.md` 的 Unreleased
 - [ ] 所有提交带 `Signed-off-by`，同意 [DCO 1.1](https://developercertificate.org/)
 - [ ] 未包含来源不明或许可不兼容的代码与素材；新增第三方内容已注明来源和许可

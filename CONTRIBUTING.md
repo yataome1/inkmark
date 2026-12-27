@@ -37,6 +37,7 @@ npm start
 |---|---|
 | `npm start` | 以开发模式启动（`tauri dev`，自动生成 `src/vendor` 中的第三方资源与第三方声明） |
 | `npm test` | 前端单元测试 |
+| `npm run e2e` | 构建独立的测试版并执行真实应用场景（会占用屏幕焦点；`-- --only 2,4` 只执行部分场景）。macOS 上场景 9、19、20 须在“系统设置 → 隐私与安全性 → 辅助功能”中允许终端 |
 | `npm run lint` | ESLint + Prettier 检查 |
 | `npm run format` | 自动格式化前端代码 |
 | `cd src-tauri && cargo test` | Rust 单元测试 |
@@ -54,7 +55,7 @@ npm start
 1. 先开 Issue 讨论需求。
 2. 按 [AGENTS.md](AGENTS.md) 第 1 节判断级别，新建 `specs/<NNN>-<name>/`，写 `spec.md` 并在 PR 中先评审规格。
 3. 规格通过后再实现；高风险功能先补充 `plan.md`、`tasks.md`。
-4. PR 需通过 CI，并附上 `checklist.md` 验证结果。
+4. PR 需通过 CI；每个 P1 场景须有自动测试或人工项（见 AGENTS.md 第 1 节）。
 5. 修改 `README.md` 时同步修改英文版 `README.en.md`。
 
 修复缺陷不需要规格，但须先写能重现缺陷的测试（见 AGENTS.md 第 1 节）。

@@ -8,12 +8,12 @@
 |---|---|---|
 | 琐碎 | 文字、样式微调、依赖小版本升级、不改行为的重构 | 通过第 5 节的检查 |
 | 修复 | 行为与规格或用户预期不符 | 先写会失败的测试，再修复；规格有误时才改规格 |
-| 普通功能 | 不属于高风险的新功能，或有意改变既有行为 | 约一页的 `spec.md`，评审通过后实现；`checklist.md` 记录验收 |
+| 普通功能 | 不属于高风险的新功能，或有意改变既有行为 | 约一页的 `spec.md`，评审通过后实现；每个 P1 场景有自动测试或人工项 |
 | 高风险 | 写文件、恢复与历史、权限与新增 IPC 命令、编辑内核、新增依赖或随包资源、发布流程 | 另加 `plan.md`（含“宪章检查”表）与 `tasks.md`；技术不确定时先做原型，记入 `research.md` |
 
 - 拿不准时按高一级处理；修复涉及高风险范围时仍按“修复”执行，须改变设计的除外。
 - 规格位于 `specs/<NNN>-<kebab-name>/`，从 `.specify/templates/` 复制，编号取最大编号 + 1。`spec.md` 只写做什么、为什么，不写技术细节。
-- 合并前所有 P1 验收场景必须通过；spec 与代码不一致视为缺陷。
+- 合并前所有 P1 验收场景必须通过；spec 与代码不一致视为缺陷。编号 033 及以后不再手工填写 `checklist.md`：在测试的名称或注释中写 `033 US1-1` 表示覆盖该场景，机器做不了的登记到 `specs/release-X.Y.0-manual.md`；实现合并时把规格状态改为“已实现”，由 `npm test` 检查。
 - `fix` 提交改动应用代码时须同时包含测试；确实无法自动测试的，在提交说明中单独写一行 `未加测试：<原因>`。CI 用 `scripts/check-fixes.mjs` 检查。
 
 ## 2. 目录约定
@@ -27,7 +27,7 @@
 | `src-tauri/icons/` | 应用图标 | 只保留 Windows 所需尺寸与 macOS 的 `icon.icns`，由 `scripts/icons.mjs` 生成 |
 | `scripts/` | 构建脚本 | |
 | `resources/samples/` | 编进程序的使用指南与示例文档（`src-tauri/src/bundled.rs`） | 增删文件须同步 `bundled.rs` 的清单（有测试检查）；功能变化时同步更新使用指南 |
-| `test/` | `node --test` 单元测试，文件名 `*.test.js`；Rust 单元测试写在各模块的 `#[cfg(test)]` 中 | |
+| `test/` | `node --test` 单元测试，文件名 `*.test.js`；Rust 单元测试写在各模块的 `#[cfg(test)]` 中；`test/e2e/` 为真实应用场景 | 高风险功能的场景须在 `test/e2e/defects.mjs` 中有对应的破坏，确认它会失败 |
 | `specs/` `.specify/` | SDD 文档与模板 | |
 | `.github/` | CI、Issue/PR 模板 | |
 
@@ -44,7 +44,7 @@
 - 并发与资源：高频事件（如窗口 `Resized`/`Moved`）禁止直接 `thread::spawn`，须复用常驻防抖线程或异步调度。
 - 轻量（宪章 VII）：安装包 ≤ 10MB、免安装版 ≤ 15MB（CI 检查）；新增依赖须在 plan 中说明体积影响。
 - 快捷键：快捷键与菜单命令只在 `src/commands.json` 登记（specs/027）：文字、逻辑快捷键、macOS 例外、作用范围、快捷键列表分组都写在一条记录中，按所属菜单的位置插入，不追加在末尾。`menu.rs` 只编排菜单结构并按 id 引用；前端的按键处理、快捷键列表、命令面板由登记表派生。WebView2 有焦点时菜单快捷键不触发，所有全局快捷键仍由前端处理。`npm test` 检查重复按键、冲突的 macOS 例外、未实现的命令和缺少列表显示的快捷键；`cargo test` 按平台检查菜单项与登记表一一对应（菜单引用未登记的 id、登记了 `menu` 却不在该平台菜单中）。
-- CodeMirror、markdown-it、KaTeX、Mermaid、highlight.js 版本锁定为精确版本；升级须重新执行 `checklist.md` 全部场景。
+- CodeMirror、markdown-it、KaTeX、Mermaid、highlight.js 版本锁定为精确版本；升级须通过 `npm run e2e`，并重新验证 `checklist.md` 中没有自动覆盖的场景。
 - 用户可见文本使用简体中文；代码注释中文或英文均可，但须简洁并在需要时引用需求号（如 `FR-011`）。
 - 风格：前端由 Prettier + ESLint，Rust 由 rustfmt（`max_width = 120`）+ clippy（`-D warnings`）强制。
 
@@ -54,7 +54,7 @@
 - 提交信息：[Conventional Commits](https://www.conventionalcommits.org/zh-hans/)，如 `feat(editor): 支持打字机模式 (T018)`、`fix(export): …`、`docs(spec): …`。
 - 版本：语义化版本，按 [版本规则](.specify/memory/versioning.md) 执行（自 022 起）：
   - 次版本号对应一个**里程碑**（可含多个 spec），不再一个 spec 一个次版本号；spec 头部写明 **目标版本**。
-  - 发布时同步更新 `package.json` 与 `src-tauri/Cargo.toml` 的版本和 `CHANGELOG.md`（须严格遵循 [版本规则](.specify/memory/versioning.md) 第 6 节的面向用户精简轻幽默风格），打 `vX.Y.Z` 标签，CI 自动构建并发布安装包。
+  - 发布时同步更新 `package.json` 与 `src-tauri/Cargo.toml` 的版本和 `CHANGELOG.md`（须严格遵循 [版本规则](.specify/memory/versioning.md) 第 6 节的面向用户精简轻幽默风格），`npm run release:check -- X.Y.Z` 通过后打 `vX.Y.Z` 标签，CI 检查通过后公开安装包。
 
 ## 5. 必须通过的检查
 
@@ -62,5 +62,5 @@
 npm run lint
 npm test
 cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
-npm start   # 按 checklist.md 手动验证受影响的场景
+npm run e2e   # 真实应用场景；PR 中由 CI 在 Windows 上执行。界面改动另用 npm start 查看效果
 ```
