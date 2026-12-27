@@ -10,3 +10,5 @@ Thumbs.db
 src/vendor/
 src-tauri/target/
 src-tauri/gen/
+e2e-out/
+e2e-package/

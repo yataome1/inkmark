@@ -9,8 +9,13 @@ module.exports = [
     languageOptions: { sourceType: 'commonjs', globals: globals.node },
   },
   {
-    files: ['scripts/**/*.mjs'],
+    files: ['scripts/**/*.mjs', 'test/e2e/**/*.mjs'],
     languageOptions: { sourceType: 'module', globals: globals.node },
+  },
+  {
+    // 场景中有些函数在页面中执行
+    files: ['test/e2e/{app,run,package}.mjs', 'test/e2e/scenarios/*.mjs'],
+    languageOptions: { globals: { ...globals.browser, editor: 'readonly', state: 'readonly', tabs: 'readonly' } },
   },
   {
     files: ['src/**/*.js', 'scripts/bench-probe.js'],

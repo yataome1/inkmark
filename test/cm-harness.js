@@ -25,6 +25,12 @@ function load({ Worker } = {}) {
   }).outputFiles[0].text;
   const g = { console, setTimeout, clearTimeout, matchMedia: () => ({ matches: false }) };
   if (Worker) g.Worker = Worker;
+  // 解析器每次更新只用 20ms，超时就留下不完整的语法树：固定时钟，结果不随机器快慢变化
+  g.Date = class extends Date {
+    static now() {
+      return 0;
+    }
+  };
   g.window = g;
   g.self = g;
   vm.createContext(g);

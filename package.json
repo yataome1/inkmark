@@ -8,6 +8,8 @@
     "start": "tauri dev",
     "vendor": "node scripts/vendor.mjs",
     "test": "node --test \"test/**/*.test.js\"",
+    "e2e": "node test/e2e/run.mjs",
+    "release:check": "node scripts/release-check.mjs",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write . && eslint --fix .",
     "dist": "tauri build",

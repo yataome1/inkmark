@@ -3,12 +3,11 @@ name: CI
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -18,8 +17,6 @@ env:
 
 jobs:
   check:
-    # 普通推送与 PR 运行双端检查；v* 发版标签的检查已并入 release-win / release-mac，避免重复排队
-    if: "!startsWith(github.ref, 'refs/tags/v')"
     # Windows 与 macOS 都必须通过（specs/015 NFR-1504）
     strategy:
       fail-fast: false
@@ -43,12 +40,13 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run vendor
-      - name: cargo fmt / clippy / test
+      # 分开执行：PowerShell 的多行步骤只看最后一条命令的结果
+      - run: cargo fmt --check
         working-directory: src-tauri
-        run: |
-          cargo fmt --check
-          cargo clippy --all-targets -- -D warnings
-          cargo test
+      - run: cargo clippy --all-targets -- -D warnings
+        working-directory: src-tauri
+      - run: cargo test
+        working-directory: src-tauri
 
   fixes:
     # 修复提交须附测试或写明原因（AGENTS.md 第 1 节）
@@ -59,134 +57,3 @@ jobs:
         with:
           fetch-depth: 0
       - run: node scripts/check-fixes.mjs "${{ github.event.pull_request.base.sha }}"
-
-  release-win:
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: windows-latest
-    permissions:
-      contents: read
-      id-token: write # 构建证明（specs/017 FR-1702）
-      attestations: write
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-          shared-key: release-win
-      - run: npm ci
-      - run: npm run lint
-      - run: npm test
-      - run: npm run vendor
-      - name: cargo fmt / clippy / test
-        working-directory: src-tauri
-        run: |
-          cargo fmt --check
-          cargo clippy --all-targets -- -D warnings
-          cargo test
-      - run: npm run dist
-      - name: 收集产物并检查体积（宪章 VII / NFR-101）
-        shell: pwsh
-        run: |
-          $v = (Get-Content package.json | ConvertFrom-Json).version
-          New-Item -ItemType Directory -Force out | Out-Null
-          Copy-Item (Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe).FullName "out/Inkmark-Setup-$v-x64.exe"
-          Copy-Item src-tauri/target/release/inkmark.exe "out/Inkmark-$v-x64-portable.exe"
-          $limits = @{ "Inkmark-Setup-$v-x64.exe" = 10MB; "Inkmark-$v-x64-portable.exe" = 15MB }
-          foreach ($f in Get-ChildItem out) {
-            "{0}: {1:N2} MB" -f $f.Name, ($f.Length / 1MB)
-            if ($f.Length -gt $limits[$f.Name]) { throw "$($f.Name) 超过体积上限" }
-          }
-      - uses: actions/attest-build-provenance@v4
-        with:
-          subject-path: out/*.exe
-      - name: 生成 SHA-256 校验文件（specs/017 FR-1701）
-        shell: pwsh
-        run: |
-          foreach ($f in Get-ChildItem out/*.exe) {
-            $line = "{0}  {1}`n" -f (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower(), $f.Name
-            [IO.File]::WriteAllText("$($f.FullName).sha256", $line)
-            Get-Content "$($f.FullName).sha256"
-          }
-      - uses: actions/upload-artifact@v7
-        with:
-          name: release-win
-          path: out/*
-          retention-days: 1
-
-  release-mac:
-    # 与 Windows 并行检查并打包，最后由 publish 统一发布到同一个 Release
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: macos-15
-    permissions:
-      contents: read
-      id-token: write # 构建证明（specs/017 FR-1702）
-      attestations: write
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
-          targets: aarch64-apple-darwin, x86_64-apple-darwin
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-          shared-key: release-mac
-      - run: npm ci
-      - run: npm run lint
-      - run: npm test
-      - run: npm run vendor
-      - name: cargo fmt / clippy / test
-        working-directory: src-tauri
-        run: |
-          cargo fmt --check
-          cargo clippy --all-targets -- -D warnings
-          cargo test
-      - run: npm run dist:mac
-      - name: 收集产物并检查体积（宪章 VII / NFR-1501）
-        run: |
-          v=$(node -p "require('./package.json').version")
-          mkdir -p out
-          cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg "out/Inkmark-$v-universal.dmg"
-          size=$(stat -f %z "out/Inkmark-$v-universal.dmg")
-          echo "Inkmark-$v-universal.dmg: $(echo "scale=2; $size/1048576" | bc) MB"
-          if [ "$size" -gt 10485760 ]; then echo "超过 10MB 体积上限"; exit 1; fi
-      - uses: actions/attest-build-provenance@v4
-        with:
-          subject-path: out/*.dmg
-      - name: 生成 SHA-256 校验文件（specs/017 FR-1701）
-        run: |
-          cd out
-          for f in *.dmg; do shasum -a 256 "$f" > "$f.sha256"; cat "$f.sha256"; done
-      - uses: actions/upload-artifact@v7
-        with:
-          name: release-mac
-          path: out/*
-          retention-days: 1
-
-  publish:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [release-win, release-mac]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          path: out
-          merge-multiple: true
-      - uses: softprops/action-gh-release@v3
-        with:
-          files: out/*
-          generate_release_notes: true
-          prerelease: ${{ contains(github.ref_name, '-') }} # 带 -beta.N 的标签为预发行版（.specify/memory/versioning.md）
