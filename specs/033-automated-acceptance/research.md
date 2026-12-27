@@ -137,7 +137,7 @@ Windows 另有三项：
   - Windows：文件已写入，但应用还没有把标签标为已保存，场景就关闭了窗口，应用因此询问是否保存。改为等未保存标记消失后再关闭。
   - macOS：快照先写临时文件再改名，场景看到临时文件就强制结束了应用，还没有可恢复的内容。本机复现：只有临时文件时结束，4 次都不能恢复；快照写完后结束，4 次都能恢复。改为只数写完的快照。
   - 修正后场景 6 再执行 60 次，两个平台都是 60 次通过（[运行](https://github.com/yataome1/inkmark/actions/runs/52051166987)）。
-- `e2e.yml`、`release.yml`、`release-retry.yml`、`release-override.yml` 本身还没有运行过：以上结果来自步骤相同的临时工作流 `e2e-prototype.yml`（已删除）。前者在提交 PR 后、其余在合并与演练时确认。
+- `release.yml`、`release-retry.yml`、`release-override.yml` 本身还没有运行过（`e2e.yml` 见 R8）：以上结果来自步骤相同的临时工作流 `e2e-prototype.yml`（已删除）。前者在提交 PR 后、其余在合并与演练时确认。
 - 强制结束留下的临时快照文件（`recovery/*.tmp`，含文档内容）不会被清理。不影响恢复，记录备查，未处理。
 
 ### 附带发现，未处理
@@ -170,3 +170,9 @@ macOS 上向 Inkmark 发送“退出”事件（程序坞的“退出”、注�
 
 - `check-mac` 没有分到机器时，`publish` 会启动并失败，自动重跑因此把它当成真正的失败，不会重跑。改为检查没有成功时 `publish` 跳过。
 - Windows 本机执行失败时会截取全屏，可能留下个人内容。改为只在 CI 上截取。
+
+### 修复后的验证
+
+- [`e2e.yml`](https://github.com/yataome1/inkmark/actions/runs/52069086519) 首次实际运行（临时加上分支推送触发）：Windows 与 macOS 各 20 个场景全部通过，Windows 普通用户身份的 3 个场景通过。PR 触发与定时触发仍待合并前后确认。
+- [安装包检查](https://github.com/yataome1/inkmark/actions/runs/52069086533)：1.2.4 的免安装版、安装版（由 1.2.3 覆盖安装）与 `.dmg` 通过；故意不升级时安装版检查失败，符合预期。
+- 发布、自动重跑与紧急放行只有脚本的测试，仍须由 T033、T036、T037 的演练确认。
