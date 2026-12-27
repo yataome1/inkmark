@@ -2,6 +2,10 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
+import { keeper } from './clipboard.mjs';
+import { disposable } from './env.mjs';
+
+const clipboard = keeper();
 
 // 美式键盘的键位码（kVK_*）
 const CODES = {
@@ -66,7 +70,7 @@ export function connect(port, pid) {
     },
     /** 网页视图的截图；CI 上另截全屏以包含系统对话框，本机不截，以免留下个人内容（FR-3304） */
     async screenshot(path) {
-      if (process.env.CI) execFileSync('screencapture', ['-x', path.replace(/\.png$/, '-screen.png')]);
+      if (disposable) execFileSync('screencapture', ['-x', path.replace(/\.png$/, '-screen.png')]);
       await call('screenshot', { path });
     },
     closeWindow: () => call('close'),
@@ -80,7 +84,7 @@ export function connect(port, pid) {
         await call('pasteboard-write', { items: { 'public.utf8-plain-text': text } }); // 不逐字输入：避免经过输入法
         systemEvents(pid, 'keystroke "a" using command down\ndelay 0.2\nkeystroke "v" using command down\ndelay 0.5');
       };
-      await call('pasteboard-save');
+      clipboard.save();
       try {
         await pause(500); // 等对话框的展开动画结束
         systemEvents(pid, 'keystroke "g" using {command down, shift down}\ndelay 1');
@@ -88,15 +92,17 @@ export function connect(port, pid) {
         systemEvents(pid, 'key code 36\ndelay 1');
         if (!folder) await paste(basename(path));
       } finally {
-        await call('pasteboard-restore');
+        clipboard.restore();
       }
       // 回车即按下默认按钮“存储”或“打开”
       systemEvents(pid, 'key code 36');
     },
     clipboardWrite: ({ html, text }) =>
       call('pasteboard-write', { items: { ...(html && { 'public.html': html }), 'public.utf8-plain-text': text } }),
-    clipboardSave: () => call('pasteboard-save'),
-    clipboardRestore: () => call('pasteboard-restore'),
+    clipboardSave: () => clipboard.save(),
+    clipboardRestore: () => clipboard.restore(),
+    /** 应用已结束：场景没有执行完时放回剪贴板 */
+    dispose: () => clipboard.restoreAll(),
     async clipboardPng(file) {
       const { png } = await call('pasteboard', { png: file });
       return png ? readFileSync(file) : null;

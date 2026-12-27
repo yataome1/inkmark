@@ -70,12 +70,13 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run vendor
-      - name: cargo fmt / clippy / test
+      # 分开执行：PowerShell 的多行步骤只看最后一条命令的结果
+      - run: cargo fmt --check
         working-directory: src-tauri
-        run: |
-          cargo fmt --check
-          cargo clippy --all-targets -- -D warnings
-          cargo test
+      - run: cargo clippy --all-targets -- -D warnings
+        working-directory: src-tauri
+      - run: cargo test
+        working-directory: src-tauri
       - run: npm run dist
       - name: 收集产物并检查体积（宪章 VII / NFR-101）
         shell: pwsh
@@ -131,12 +132,13 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run vendor
-      - name: cargo fmt / clippy / test
+      # 分开执行：PowerShell 的多行步骤只看最后一条命令的结果
+      - run: cargo fmt --check
         working-directory: src-tauri
-        run: |
-          cargo fmt --check
-          cargo clippy --all-targets -- -D warnings
-          cargo test
+      - run: cargo clippy --all-targets -- -D warnings
+        working-directory: src-tauri
+      - run: cargo test
+        working-directory: src-tauri
       - run: npm run dist:mac
       - name: 收集产物并检查体积（宪章 VII / NFR-1501）
         run: |
@@ -203,6 +205,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download -p 'Inkmark-Setup-*-x64.exe' -D previous
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node test/e2e/package.mjs setup (Get-Item previous/*.exe).FullName (Get-Item out/Inkmark-Setup-*.exe).FullName
       - name: 真实应用场景：将要公开的免安装版（033 US2-2）
         if: ${{ !cancelled() }}
@@ -218,7 +221,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: e2e-win
-          path: e2e-out
+          path: |
+            e2e-out
+            e2e-package
           retention-days: 90
           overwrite: true
 
@@ -260,7 +265,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: e2e-mac
-          path: e2e-out
+          path: |
+            e2e-out
+            e2e-package
           retention-days: 90
           overwrite: true
 
@@ -275,7 +282,8 @@ jobs:
 
   publish:
     needs: [rules, draft, check-win, check-mac, approve]
-    if: ${{ !cancelled() && needs.draft.result == 'success' }}
+    # 检查没有执行时跳过而不是失败，release-retry.yml 才能认出是没有分到机器
+    if: ${{ !cancelled() && needs.draft.result == 'success' && needs.check-win.result == 'success' && needs.check-mac.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -297,4 +305,4 @@ jobs:
       - name: 核对草稿与检查过的文件后公开（033 US2-6）
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/publish-release.sh "$TAG" checked
+        run: bash scripts/publish-release.sh "$TAG" checked "$GITHUB_SHA"

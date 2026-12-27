@@ -46,8 +46,14 @@ test('033 US2-5 已公开的版本号拦截', async () => {
 test('033 US3-2 里程碑的规格未实现、场景未覆盖、checklist 未通过时拦截并列出', async () => {
   assert.match((await run('1.4.0', { specs: [{ ...spec, status: '已批准' }] })).block[0], /940-x.*已批准/);
   assert.match((await run('1.4.0', { marked: new Set() })).block[0], /940 US1-1/);
-  for (const mark of ['❌', '⏳'])
+  for (const mark of ['❌', '⏳', '⚠️ 部分达成', '☐', '未验证', '**未通过**'])
     assert.match((await run('1.4.0', { checklists: { '940-x': `| US1-1 | ${mark} |` } })).block[0], /940-x\/checklist\.md.*US1-1/);
+  assert.equal((await run('1.4.0', { checklists: { '940-x': '- [ ] 真机' } })).block.length, 1);
+  assert.deepEqual(
+    await run('1.4.0', { checklists: { '940-x': '## 未通过 / 未验证项\n\n无\n\n| US1-1 | ✅ |\n- [x] 真机' } }),
+    pass,
+    '标题不算',
+  );
   assert.deepEqual(await run('1.4.0', { specs: [{ ...spec, target: '1.5.0', status: '草稿' }] }), pass, '其他版本的规格不影响');
 });
 
@@ -57,8 +63,11 @@ test('033 US4-4、US4-5 人工项缺失、失败，或 P1 未验证且未接受�
   assert.match((await run('1.4.0', { manual: undefined })).block[0], /release-1\.4\.0-manual\.md/);
   assert.match((await manual({ result: '失败' })).block[0], /失败/);
   assert.match((await manual({ result: '未验证', note: '没有设备' })).block[0], /接受风险/);
-  assert.deepEqual(await manual({ result: '未验证', note: '没有设备，维护者接受风险' }), pass);
-  assert.deepEqual(await manual({ result: '未验证', level: 'P2', note: '没有设备' }), pass);
+  assert.deepEqual(await manual({ result: '未验证', note: '接受风险：没有设备' }), pass);
+  for (const note of ['维护者不接受风险', '是否接受风险待定', '接受风险', '接受风险：'])
+    assert.equal((await manual({ result: '未验证', note })).block.length, 1, note);
+  assert.match((await manual({ result: '未验证', level: 'P2', note: '没有设备' })).block[0], /规格中为 P1/, '不能靠改级别绕过');
+  assert.deepEqual(await manual({ scene: '940 US2-1', result: '未验证', level: 'P2', note: '没有设备' }), pass);
 });
 
 test('033 US3-4 修订版不满 7 天、含功能或重构提交时只提醒', async () => {
@@ -82,7 +91,7 @@ test('033 US3-1 读不到发布记录时不当作通过', async () => {
 test('033 US1-5 只有全部是文档时才跳过真实应用检查', async () => {
   const { docsOnly } = await flow();
   assert.equal(docsOnly(['README.md', 'specs/033-x/spec.md', '.specify/memory/a.json', 'LICENSE']), true);
-  for (const f of ['src/app.js', 'package.json', '.github/workflows/ci.yml', 'test/a.test.js'])
+  for (const f of ['src/app.js', 'package.json', '.github/workflows/ci.yml', 'test/a.test.js', 'resources/samples/使用指南.md'])
     assert.equal(docsOnly(['README.md', f]), false, f);
   assert.equal(docsOnly([]), false, '读取出错时照常执行');
 });
@@ -116,10 +125,11 @@ test('只重跑没有分到机器的任务；真正失败的不重跑', async ()
   const lost = { name: 'build-mac', conclusion: 'cancelled', runner_name: '', steps: [] };
   const ok = { name: 'build-win', conclusion: 'success', runner_name: 'x', steps: [{}] };
   const skipped = { name: 'draft', conclusion: 'skipped', steps: [] };
-  assert.equal(shouldRetry([ok, lost, skipped]), true);
-  assert.equal(shouldRetry([ok, lost, { ...ok, conclusion: 'failure' }]), false);
-  assert.equal(shouldRetry([ok, { ...lost, runner_name: 'x', steps: [{}] }]), false, '维护者中途取消的不重跑');
-  assert.equal(shouldRetry([ok, skipped]), false);
+  assert.equal(shouldRetry([ok, lost, skipped], 'failure'), true);
+  assert.equal(shouldRetry([ok, lost, skipped], 'cancelled'), false, '维护者在排队时取消的不重跑');
+  assert.equal(shouldRetry([ok, lost, { ...ok, conclusion: 'failure' }], 'failure'), false);
+  assert.equal(shouldRetry([ok, { ...lost, runner_name: 'x', steps: [{}] }], 'failure'), false, '执行到一半被取消的不重跑');
+  assert.equal(shouldRetry([ok, skipped], 'failure'), false);
 });
 
 test('紧急放行：没有执行的可以放行，已执行且失败的不得放行', async () => {
@@ -132,6 +142,51 @@ test('紧急放行：没有执行的可以放行，已执行且失败的不得�
   assert.equal(override([...good, job('check-mac', 'cancelled')]).ok, false, '执行到一半被取消');
   assert.equal(override([job('rules', 'skipped', []), job('check-win', 'success'), job('check-mac', 'success')]).ok, false);
   assert.equal(override([...good, job('check-mac', 'success')]).ok, false, '没有缺少的检查时应走正常流程');
+});
+
+test('033 US2-4 紧急放行：构建或草稿失败、重跑后没有执行，都不得放行', async () => {
+  const { override } = await flow();
+  const job = (name, conclusion, run_attempt = 1) => {
+    const ran = !['skipped', 'lost'].includes(conclusion);
+    return {
+      name,
+      conclusion: conclusion === 'lost' ? 'cancelled' : conclusion,
+      run_attempt,
+      runner_name: ran ? 'x' : '',
+      steps: ran ? [{}] : [],
+    };
+  };
+  const all = (o) =>
+    Object.entries({
+      rules: 'success',
+      'build-win': 'success',
+      'build-mac': 'success',
+      draft: 'success',
+      'check-win': 'success',
+      ...o,
+    }).map(([n, c]) => job(n, c));
+  // 一项失败、另一项没有执行
+  assert.deepEqual(override(all({ 'build-mac': 'failure', draft: 'skipped', 'check-mac': 'skipped' })).failed, ['build-mac']);
+  assert.equal(override(all({ 'build-mac': 'failure', draft: 'skipped', 'check-mac': 'skipped' })).ok, false);
+  assert.equal(override(all({ 'build-win': 'failure', 'check-win': 'skipped', 'check-mac': 'success' })).ok, false);
+  assert.equal(override(all({ draft: 'failure', 'check-win': 'skipped', 'check-mac': 'skipped' })).ok, false);
+  assert.equal(override(all({ 'check-win': 'failure', 'check-mac': 'lost' })).ok, false);
+  // 先失败，重跑后没有分到机器
+  assert.equal(override([...all({ 'check-mac': 'failure' }), job('check-mac', 'lost', 2)]).ok, false);
+  // 重跑后真正通过的不再算失败；macOS 一直没有机器的可以放行
+  assert.equal(override([...all({ 'build-win': 'failure', 'check-mac': 'lost' }), job('build-win', 'success', 2)]).ok, true);
+  assert.deepEqual(override(all({ 'build-mac': 'lost', draft: 'skipped', 'check-mac': 'skipped' })), {
+    ok: true,
+    failed: [],
+    missing: ['check-mac'],
+  });
+});
+
+test('发布工作流：检查没有执行时 publish 跳过而不是失败，否则认不出没有分到机器', () => {
+  const yml = fs.readFileSync(path.join(__dirname, '../.github/workflows/release.yml'), 'utf8');
+  const publish = yml.slice(yml.indexOf('\n  publish:'));
+  for (const n of ['draft', 'check-win', 'check-mac']) assert.ok(publish.includes(`needs.${n}.result == 'success'`), n);
+  assert.match(publish, /release-flow\.mjs may-publish[\s\S]*publish-release\.sh "\$TAG" checked "\$GITHUB_SHA"/);
 });
 
 // 真正修改发布页的两个脚本：用假的 gh 记录调用，确认该拒绝时没有任何写操作
@@ -151,14 +206,18 @@ function withGh(releases, assets, script, args) {
     // --jq 由真实的 gh 处理，这里直接给出筛选后的结果
     fs.writeFileSync(
       path.join(dir, 'bin/gh'),
-      `#!/bin/bash\ncase "$*" in *"-X "*|"release "*) echo "$*" >> "${dir}/writes" ;; */assets*) cat "${dir}/assets" ;; *) cat "${dir}/releases" ;; esac\n`,
+      `#!/bin/bash\ncase "$*" in *"-X "*|"release "*) echo "$*" >> "${dir}/writes" ;; */assets*) cat "${dir}/assets" ;; */commits/*) echo abc ;; *) cat "${dir}/releases" ;; esac\n`,
       { mode: 0o755 },
     );
-    const r = spawnSync('bash', [path.join(__dirname, '../scripts', script), ...args.map((a) => a.replace('DIR', dir))], {
-      cwd: path.join(__dirname, '..'),
-      encoding: 'utf8',
-      env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, GITHUB_REPOSITORY: 'o/r', RUNNER_TEMP: dir },
-    });
+    const r = spawnSync(
+      script.endsWith('.mjs') ? process.execPath : 'bash',
+      [path.join(__dirname, '../scripts', script), ...args.map((a) => a.replace('DIR', dir))],
+      {
+        cwd: path.join(__dirname, '..'),
+        encoding: 'utf8',
+        env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, GITHUB_REPOSITORY: 'o/r', RUNNER_TEMP: dir },
+      },
+    );
     const log = path.join(dir, 'writes');
     return {
       ok: r.status === 0,
@@ -186,18 +245,20 @@ test('033 US2-1、US2-5 建立草稿：已公开的拒绝，旧草稿先删除',
 });
 
 test('033 US2-4、US2-6 公开：文件不一致、没有草稿或已公开时不写入', posix, () => {
-  const publish = (releases, sha) =>
-    withGh(releases, [{ name: 'a.exe', digest: `sha256:${sha}` }], 'publish-release.sh', ['v1.3.1', 'DIR/checked']);
+  const publish = (releases, sha, commit = 'abc') =>
+    withGh(releases, [{ name: 'a.exe', digest: `sha256:${sha}` }], 'publish-release.sh', ['v1.3.1', 'DIR/checked', commit]);
   const good = publish('7\ttrue\n', '11');
   assert.ok(good.ok, good.out);
   assert.deepEqual(good.writes, ['api -X PATCH repos/o/r/releases/7 -F draft=false --jq .html_url']);
-  for (const [releases, sha] of [
+  for (const [releases, sha, commit] of [
+    ['7\ttrue\n', '11', 'def'], // 标签已移到其他提交
+    ['7\ttrue\n', '11', ''],
     ['7\ttrue\n', '22'],
     ['', '11'],
     ['7\tfalse\n', '11'],
     ['7\ttrue\n8\ttrue\n', '11'],
   ]) {
-    const bad = publish(releases, sha);
+    const bad = publish(releases, sha, commit);
     assert.equal(bad.ok, false);
     assert.deepEqual(bad.writes, []);
   }
@@ -216,11 +277,19 @@ test('工作流传入的任务列表（gh 的分页结果）能被读取', () =>
         { total_count: 3, jobs: [lost] },
       ]),
     );
-    const cli = (cmd) =>
-      spawnSync(process.execPath, [path.join(__dirname, '../scripts/release-flow.mjs'), cmd, file], { encoding: 'utf8' }).stdout.trim();
-    assert.equal(cli('should-retry'), 'true');
+    const cli = (cmd, ...more) =>
+      spawnSync(process.execPath, [path.join(__dirname, '../scripts/release-flow.mjs'), cmd, file, ...more], {
+        encoding: 'utf8',
+      }).stdout.trim();
+    assert.equal(cli('should-retry', 'failure'), 'true');
     assert.equal(cli('override'), 'check-mac');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('033 US3-2 发布规则不通过时命令以失败结束', posix, () => {
+  const r = withGh('[[]]', [], 'release-check.mjs', ['v0.0.1']);
+  assert.equal(r.ok, false);
+  assert.match(r.out, /拦截 {2}package\.json/, r.out);
 });

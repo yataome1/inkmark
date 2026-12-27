@@ -5,10 +5,16 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { isTestBuild, launch, sandbox, until } from './app.mjs';
+import { disposable } from './env.mjs';
+import { runAll, verdict } from './runner.mjs';
+import { writeRecord } from './run.mjs';
 
+const root = fileURLToPath(new URL('../..', import.meta.url));
 const TEXT = '# 安装包检查\r\n\r\n正文\r\n';
 
 /** 公开的程序中不得有测试用的控制接口（NFR-3301） */
@@ -16,8 +22,14 @@ function assertPublic(binary) {
   assert.ok(!isTestBuild(binary) && !readFileSync(binary).includes('INKMARK_E2E'), `${binary} 含有测试接口`);
 }
 
+/** 覆盖安装后须真的换成了将要公开的版本；安装程序返回成功不代表文件已替换 */
+export function assertUpgraded(before, after, expected) {
+  assert.equal(after.version, expected, '安装后的版本');
+  assert.notEqual(after.sha, before.sha, '程序文件已替换');
+}
+
 /** 启动程序并打开文件，核对标题与内容，正常退出后文件不变 */
-async function opens(binary, box) {
+async function opens(binary, box, check = () => {}) {
   assertPublic(binary);
   const file = join(box.docs, '安装包检查.md');
   writeFileSync(file, TEXT);
@@ -25,6 +37,7 @@ async function opens(binary, box) {
   try {
     assert.match((await app.state()).title, /安装包检查\.md/);
     assert.equal(await app.run(() => editor.getValue()), TEXT.replaceAll('\r\n', '\n'));
+    await check(app);
     await app.quit();
   } finally {
     await app.kill();
@@ -41,21 +54,25 @@ async function setup(previous, next) {
   const dir = join(process.env.LOCALAPPDATA, 'Inkmark');
   const binary = join(dir, 'inkmark.exe');
   const silent = (exe) => execFileSync(exe, ['/S'], { timeout: 180000 });
-  const version = () =>
-    execFileSync('powershell', ['-NoProfile', '-Command', `(Get-Item '${binary}').VersionInfo.ProductVersion`], {
+  const installed = () => ({
+    sha: createHash('sha256').update(readFileSync(binary)).digest('hex'),
+    version: execFileSync('powershell', ['-NoProfile', '-Command', `(Get-Item '${binary}').VersionInfo.ProductVersion`], {
       encoding: 'utf8',
-    }).trim();
+    }).trim(),
+  });
   silent(previous);
-  const old = version();
+  const old = installed();
   const box = sandbox(binary);
   const settings = join(box.dirs.settings, 'settings.json');
   mkdirSync(box.dirs.settings, { recursive: true });
   writeFileSync(settings, JSON.stringify({ zoom: 1.2 }));
   const kept = () => assert.equal(JSON.parse(readFileSync(settings, 'utf8')).zoom, 1.2, '设置保留');
   silent(next);
-  console.log(`覆盖安装：${old} → ${version()}`);
+  const now = installed();
+  console.log(`覆盖安装：${old.version} → ${now.version}`);
+  assertUpgraded(old, now, JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version);
   kept();
-  const file = await opens(binary, box);
+  const file = await opens(binary, box, async (app) => assert.equal(await app.run(() => state.settings.zoom), 1.2, '新版读取了原来的设置'));
   kept();
   silent(join(dir, 'uninstall.exe')); // 卸载程序会复制自身后退出，稍后才删除文件
   await until('程序已删除', () => !existsSync(binary), 60000);
@@ -91,7 +108,19 @@ async function dmg(image) {
   assert.equal(readFileSync(file, 'utf8'), TEXT, '文件不变');
 }
 
-assert.ok(process.env.CI, '只能在 CI 上执行：会安装、卸载并清空 Inkmark 的数据');
-const [kind, ...files] = process.argv.slice(2);
-await { portable, setup, dmg }[kind](...files.map((f) => resolve(f)));
-console.log(`通过 安装包检查 ${kind}`);
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  assert.ok(disposable, '只能在 GitHub 的一次性机器上执行：会安装、卸载并清空 Inkmark 的数据');
+  const [kind, ...files] = process.argv.slice(2);
+  const id = `安装包 ${kind}`;
+  // 不重试：安装过程不可重复；记录与场景的记录格式相同（FR-3311）
+  const results = await runAll({
+    scenarios: { [id]: { name: files.at(-1).split(/[\\/]/).at(-1) } },
+    ids: [id],
+    tries: 1,
+    attempt: async () => void (await { portable, setup, dmg }[kind](...files.map((f) => resolve(f)))),
+  });
+  const v = verdict(results, [id]);
+  writeRecord(join(root, 'e2e-package'), kind, { build: '安装包', results }, v);
+  console.log(`${results[0].result} 安装包检查 ${kind}${results[0].error === undefined ? '' : `：${results[0].error}`}`);
+  process.exitCode = v.ok ? 0 : 1;
+}

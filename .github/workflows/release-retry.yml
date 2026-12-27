@@ -12,8 +12,8 @@ permissions:
 
 jobs:
   retry:
-    # 重跑产生的事件不再处理：由第一次触发的任务负责到底
-    if: ${{ github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt == 1 }}
+    # 被人取消的运行结论为 cancelled，不重跑。重跑产生的事件不再处理：由第一次触发的任务负责到底
+    if: ${{ github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1 }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -29,7 +29,8 @@ jobs:
           api="repos/$GITHUB_REPOSITORY/actions/runs/$RUN"
           for n in 1 2 3 4 5 6; do
             gh api --paginate --slurp "$api/jobs?filter=latest&per_page=100" > jobs.json
-            if [ "$(node scripts/release-flow.mjs should-retry jobs.json)" != true ]; then
+            conclusion=$(gh api "$api" --jq .conclusion)
+            if [ "$(node scripts/release-flow.mjs should-retry jobs.json "$conclusion")" != true ]; then
               if [ "$n" = 1 ]; then echo "有任务真正失败或被人取消，不重跑"; exit 0; fi
               echo "重跑后仍未成功，见发布流程的结果"; exit 1
             fi

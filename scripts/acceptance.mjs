@@ -30,22 +30,26 @@ export function parseSpec(dir, text) {
   return { id: dir.slice(0, 3), dir, target: head('目标版本').match(/^\d+\.\d+\.\d+/)?.[0] ?? '', status: head('状态'), p1 };
 }
 
-/** 人工项短列表：| 场景 | 级别 | 原因 | 操作步骤 | 预期 | 结果 | 备注 | */
+/** 人工项短列表：| 场景 | 级别 | 原因 | 操作步骤 | 预期 | 结果 | 备注 |；表头与分隔行之外的每一行都读入，写错的由 manualProblems 指出 */
 export function parseManual(text) {
   const rows = [];
   for (const line of text.split(/\r?\n/)) {
     const c = line.split(/(?<!\\)\|/).map((s) => s.trim());
-    if (!/^\d{3} US\d+-\d+$/.test(c[1] ?? '')) continue;
-    const [, scene, level, reason, steps, expected, result, note = ''] = c;
+    if (c.length < 3 || c[0] || c[1] === '场景' || c.slice(1, -1).every((s) => /^:?-+:?$/.test(s))) continue;
+    const [, scene, level = '', reason = '', steps = '', expected = '', result = '', note = ''] = c;
     rows.push({ scene, level, reason, steps, expected, result, note });
   }
   return rows;
 }
 
-/** 短列表自身的格式问题 */
-export function manualProblems(rows) {
+/** 短列表自身的格式问题；specs 用于核对级别 */
+export function manualProblems(rows, specs = []) {
   const out = [];
+  const p1 = new Set(specs.flatMap((s) => s.p1.map((x) => `${s.id} ${x}`)));
   for (const r of rows) {
+    if (!/^\d{3} US\d+-\d+$/.test(r.scene)) out.push(`人工项“${r.scene}”：场景须写成“940 US1-1”的形式，每行一个`);
+    if (!/^P[1-3]$/.test(r.level)) out.push(`人工项 ${r.scene}：级别须为 P1、P2 或 P3`);
+    else if (p1.has(r.scene) && r.level !== 'P1') out.push(`人工项 ${r.scene}：规格中为 P1，不能写成 ${r.level}`);
     if (!REASONS.includes(r.reason)) out.push(`人工项 ${r.scene}：原因“${r.reason}”不在允许的类别中（${REASONS.join('、')}）`);
     if (!r.steps || !r.expected) out.push(`人工项 ${r.scene}：缺少操作步骤或预期`);
     if (!RESULTS.includes(r.result)) out.push(`人工项 ${r.scene}：结果须为${RESULTS.join('、')}`);
@@ -88,7 +92,7 @@ export function load(root) {
 }
 
 export function check({ specs, marked, manual }) {
-  const problems = Object.values(manual).flatMap(manualProblems);
+  const problems = Object.values(manual).flatMap((rows) => manualProblems(rows, specs));
   for (const s of specs) {
     if (Number(s.id) < FIRST || s.status !== '已实现') continue;
     if (!s.p1.length) problems.push(`${s.dir}：没有找到 P1 场景`);

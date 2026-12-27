@@ -9,6 +9,9 @@ import { load, manualProblems, uncovered } from './acceptance.mjs';
 const REPO = 'yataome1/inkmark';
 const DAY = 86400000;
 
+/** checklist.md 中表示未通过或未验证的写法：符号、未勾选的方框，或表格中以这些字开头的一格 */
+const UNFINISHED = /❌|⏳|⚠|☐|\[ \]|\|\s*\**(未通过|未验证|失败|部分)/;
+
 /**
  * 返回 { block, warn }，每项为一句说明与处理办法。
  * facts：packageVersion、cargoVersion、changelog、releases（已公开的 [{ tag, date, prerelease }]）、
@@ -37,16 +40,16 @@ export function checkRelease(version, facts) {
     for (const s of unfinished) {
       if (s.status !== '已实现') block.push(`${s.dir}：状态为“${s.status}”，不是“已实现”`);
       for (const x of uncovered(s, facts.marked, facts.manual ?? [])) block.push(`${x}：没有自动测试，也没有登记为人工项`);
-      const open = (facts.checklists[s.dir] ?? '').split(/\r?\n/).filter((l) => /❌|⏳/.test(l));
+      const open = (facts.checklists[s.dir] ?? '').split(/\r?\n/).filter((l) => UNFINISHED.test(l));
       for (const l of open) block.push(`${s.dir}/checklist.md 有未通过或未验证的项目：${l.trim().slice(0, 80)}`);
     }
     if (!facts.manual) block.push(`缺少人工项短列表 specs/release-${version}-manual.md（没有人工项时只保留表头）`);
     else {
-      block.push(...manualProblems(facts.manual));
+      block.push(...manualProblems(facts.manual, facts.specs));
       for (const r of facts.manual) {
         if (r.result === '失败') block.push(`人工项 ${r.scene} 失败`);
-        if (r.result === '未验证' && r.level === 'P1' && !r.note.includes('接受风险'))
-          block.push(`人工项 ${r.scene}（P1）未验证：完成验证，或由维护者在备注中写明“接受风险”与原因`);
+        if (r.result === '未验证' && r.level === 'P1' && !/^接受风险[：:]\s*\S/.test(r.note))
+          block.push(`人工项 ${r.scene}（P1）未验证：完成验证，或由维护者把备注写成“接受风险：原因”`);
       }
     }
   } else {

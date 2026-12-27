@@ -40,9 +40,10 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run vendor
-      - name: cargo fmt / clippy / test
+      # 分开执行：PowerShell 的多行步骤只看最后一条命令的结果
+      - run: cargo fmt --check
         working-directory: src-tauri
-        run: |
-          cargo fmt --check
-          cargo clippy --all-targets -- -D warnings
-          cargo test
+      - run: cargo clippy --all-targets -- -D warnings
+        working-directory: src-tauri
+      - run: cargo test
+        working-directory: src-tauri

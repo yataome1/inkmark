@@ -25,6 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       run: ${{ steps.find.outputs.run }}
+      sha: ${{ steps.find.outputs.sha }}
       missing: ${{ steps.find.outputs.missing }}
     steps:
       - uses: actions/checkout@v5
@@ -35,11 +36,11 @@ jobs:
       - id: find
         run: |
           set -euo pipefail
-          run=$(gh run list --workflow release.yml --branch "$TAG" --limit 1 --json databaseId,status --jq '.[] | select(.status == "completed") | .databaseId')
+          read -r run sha < <(gh run list --workflow release.yml --branch "$TAG" --limit 1 --json databaseId,status,headSha --jq '.[] | select(.status == "completed") | [.databaseId, .headSha] | @tsv') || true
           if [ -z "$run" ]; then echo "没有找到 $TAG 已结束的发布流程"; exit 1; fi
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=latest&per_page=100" > jobs.json
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=all&per_page=100" > jobs.json
           node scripts/release-flow.mjs override jobs.json > result.txt || { cat result.txt; exit 1; }
-          { echo "run=$run"; echo "missing=$(cat result.txt)"; } >> "$GITHUB_OUTPUT"
+          { echo "run=$run"; echo "sha=$sha"; echo "missing=$(cat result.txt)"; } >> "$GITHUB_OUTPUT"
           echo "没有执行的检查：$(cat result.txt)" | tee -a "$GITHUB_STEP_SUMMARY"
 
   publish:
@@ -51,6 +52,7 @@ jobs:
       actions: read
     env:
       RUN: ${{ needs.inspect.outputs.run }}
+      SHA: ${{ needs.inspect.outputs.sha }}
       MISSING: ${{ needs.inspect.outputs.missing }}
     steps:
       - uses: actions/checkout@v5
@@ -67,4 +69,4 @@ jobs:
           printf '\n\n> 本版本经维护者放行。原因：%s。没有执行的检查：%s。\n' "$REASON" "$MISSING" > note.md
           { gh release view "$TAG" --json body --jq .body; cat note.md; } > notes.md
           gh release edit "$TAG" --notes-file notes.md
-      - run: bash scripts/publish-release.sh "$TAG" checked
+      - run: bash scripts/publish-release.sh "$TAG" checked "$SHA"

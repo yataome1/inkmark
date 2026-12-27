@@ -52,6 +52,20 @@ test('033 US4-3 人工项须写明允许的原因、步骤、结果；未验证�
   assert.match(problems({ result: '未验证' })[0], /写明原因/);
 });
 
+test('033 US4-5 人工项的编号、级别写错时指出，不忽略该行', async () => {
+  const { check, manualProblems, parseManual, parseSpec } = await mod();
+  const specs = [parseSpec('940-x', SPEC)];
+  const head = '| 场景 | 级别 | 原因 | 操作步骤 | 预期 | 结果 | 备注 |\n|---|---|---|---|---|---|---|\n';
+  assert.deepEqual(parseManual(head), []);
+  const problems = (o) => manualProblems(parseManual(head + row(o)), specs);
+  assert.deepEqual(problems({}), []);
+  for (const scene of ['940 US1-1、US1-2', '940 FR-9401', 'US1-2', ''])
+    assert.match(problems({ scene, result: '失败' })[0], /场景须写成/, scene);
+  for (const level of ['P2', 'P3']) assert.match(problems({ level })[0], /规格中为 P1/);
+  assert.match(problems({ level: '' })[0], /级别须为/);
+  assert.equal(check({ specs, marked: new Set(['940 US1-1']), manual: { '1.4.0': parseManual(head + row({ level: 'P2' })) } }).length, 1);
+});
+
 test('本仓库的规格全部覆盖', async () => {
   const { check, load } = await mod();
   assert.deepEqual(check(load(path.join(__dirname, '..'))), []);

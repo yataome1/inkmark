@@ -4,9 +4,12 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** 只改文档时跳过真实应用检查；列表为空（读取出错）时照常执行 */
+/** 只改文档时跳过真实应用检查；列表为空（读取出错）时照常执行。resources/ 中的文档编进程序，属于应用内容 */
 export const docsOnly = (files) =>
-  files.length > 0 && files.every((f) => f.endsWith('.md') || f.startsWith('specs/') || f.startsWith('.specify/') || f === 'LICENSE');
+  files.length > 0 &&
+  files.every(
+    (f) => !f.startsWith('resources/') && (f.endsWith('.md') || f.startsWith('specs/') || f.startsWith('.specify/') || f === 'LICENSE'),
+  );
 
 export const isMilestone = (version) => /^\d+\.\d+\.0$/.test(version);
 
@@ -34,22 +37,26 @@ export function compareAssets(checked, assets) {
 /** 任务没有分到机器就被取消（1.2.4 的 macOS 任务） */
 const noRunner = (j) => j.conclusion === 'cancelled' && !j.runner_name && !(j.steps ?? []).length;
 
-/** 只有未成功的任务都是没有分到机器，或因此被跳过时才重跑 */
-export function shouldRetry(jobs) {
+/**
+ * 只有未成功的任务都是没有分到机器，或因此被跳过时才重跑。
+ * 维护者在任务排队时取消，任务的记录与没有分到机器相同，只能由整次运行的结论区分：前者为 cancelled，后者为 failure
+ */
+export function shouldRetry(jobs, conclusion) {
   const bad = jobs.filter((j) => !['success', 'skipped'].includes(j.conclusion));
-  return bad.length > 0 && bad.every(noRunner);
+  return conclusion === 'failure' && bad.length > 0 && bad.every(noRunner);
 }
 
-/** 紧急放行：已执行且失败的不得放行；返回没有执行的检查 */
-export function override(jobs, names = ['rules', 'check-win', 'check-mac']) {
-  const failed = [];
-  const missing = [];
-  for (const n of names) {
-    const j = jobs.find((x) => x.name === n);
-    if (j?.conclusion === 'success') continue;
-    if (!j || j.conclusion === 'skipped' || noRunner(j)) missing.push(n);
-    else failed.push(n); // 失败、超时、执行到一半被取消
-  }
+/**
+ * 紧急放行：已执行且失败的不得放行；返回没有执行的检查。jobs 为全部各次执行的任务。
+ * 构建中的单元测试等失败时，后面的检查只是被跳过，因此 publish 之外的任务都要看；
+ * 失败后重跑却没有执行的仍算失败，以最近一次真正执行的结果为准
+ */
+export function override(jobs) {
+  const tries = (name) => jobs.filter((j) => j.name === name).sort((a, b) => (a.run_attempt ?? 1) - (b.run_attempt ?? 1));
+  const ran = (j) => j.conclusion !== 'skipped' && !noRunner(j);
+  const names = [...new Set(jobs.map((j) => j.name))].filter((n) => n !== 'publish');
+  const failed = names.filter((n) => (tries(n).filter(ran).at(-1)?.conclusion ?? 'success') !== 'success'); // 失败、超时、执行到一半被取消
+  const missing = ['rules', 'check-win', 'check-mac'].filter((n) => !failed.includes(n) && tries(n).at(-1)?.conclusion !== 'success');
   return { ok: failed.length === 0 && missing.length > 0 && !missing.includes('rules'), failed, missing };
 }
 
@@ -77,7 +84,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log(sums);
   } else if (cmd === 'compare')
     fail(compareAssets(Object.assign({}, ...readdirSync(args[0]).map((f) => json(join(args[0], f)))), json(args[1])));
-  else if (cmd === 'should-retry') console.log(shouldRetry(jobs(args[0])));
+  else if (cmd === 'should-retry') console.log(shouldRetry(jobs(args[0]), args[1]));
   else if (cmd === 'override') {
     const r = override(jobs(args[0]));
     if (r.ok) console.log(r.missing.join('、'));

@@ -8,7 +8,7 @@
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{Encoding, RefEncode, class, msg_send, sel};
-use objc2_foundation::{NSArray, NSPoint, NSRect, NSString};
+use objc2_foundation::{NSPoint, NSRect, NSString};
 use serde_json::{Value, json};
 use std::ffi::c_void;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -46,10 +46,6 @@ unsafe impl RefEncode for CGEventRef {
 type CGEvent = *mut CGEventRef;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
-
-thread_local! {
-    static SAVED: std::cell::RefCell<Vec<Retained<AnyObject>>> = const { std::cell::RefCell::new(Vec::new()) };
-}
 
 pub fn start(app: &AppHandle) {
     let Some(port) = std::env::var("INKMARK_E2E_PORT")
@@ -303,40 +299,6 @@ fn handle(app: &AppHandle, req: &Value) -> Res {
                 Ok(Value::Null)
             })
         }
-        // 剪贴板是全系统共用的：场景开始前保存全部内容并清空，结束后放回（FR-3303）
-        "pasteboard-save" => on_main(&win, |_, _| unsafe {
-            let pb: Obj = msg_send![class!(NSPasteboard), generalPasteboard];
-            let items: Obj = msg_send![pb, pasteboardItems];
-            let n: usize = if items.is_null() { 0 } else { msg_send![items, count] };
-            let mut kept = Vec::new();
-            for i in 0..n {
-                let item: Obj = msg_send![items, objectAtIndex: i];
-                let copy: Retained<AnyObject> = msg_send![class!(NSPasteboardItem), new];
-                let types: Obj = msg_send![item, types];
-                let m: usize = msg_send![types, count];
-                for j in 0..m {
-                    let t: Obj = msg_send![types, objectAtIndex: j];
-                    let data: Obj = msg_send![item, dataForType: t];
-                    if !data.is_null() {
-                        let _: bool = msg_send![&*copy, setData: data, forType: t];
-                    }
-                }
-                kept.push(copy);
-            }
-            let _: isize = msg_send![pb, clearContents];
-            SAVED.with(|s| *s.borrow_mut() = kept);
-            Ok(json!(n))
-        }),
-        "pasteboard-restore" => on_main(&win, |_, _| unsafe {
-            let pb: Obj = msg_send![class!(NSPasteboard), generalPasteboard];
-            let _: isize = msg_send![pb, clearContents];
-            let kept = SAVED.with(|s| std::mem::take(&mut *s.borrow_mut()));
-            if !kept.is_empty() {
-                let list = NSArray::from_retained_slice(&kept);
-                let _: bool = msg_send![pb, writeObjects: &*list];
-            }
-            Ok(json!(kept.len()))
-        }),
         op => Err(format!("未知操作：{op}")),
     }
 }

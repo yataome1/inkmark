@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { disposable } from './env.mjs';
 
 const KEYS = {
   ...{ Enter: [13, '\r'], Tab: [9], Escape: [27], End: [35], Home: [36], ArrowUp: [38], ArrowRight: [39], ArrowDown: [40] },
@@ -94,9 +95,9 @@ export async function connect(port, pid) {
       await mouse('mouseMoved', x, y);
       await mouse('mouseWheel', x, y, { deltaX: 0, deltaY: dy });
     },
-    /** 页面截图；另截一张全屏以包含系统对话框 */
+    /** 页面截图；CI 上另截全屏以包含系统对话框，本机不截，以免留下个人内容（FR-3304） */
     async screenshot(path) {
-      await native('screen', { path: path.replace(/\.png$/, '-screen.png') });
+      if (disposable) await native('screen', { path: path.replace(/\.png$/, '-screen.png') });
       const { data } = await cdp('Page.captureScreenshot');
       writeFileSync(path, Buffer.from(data, 'base64'));
     },
@@ -107,7 +108,7 @@ export async function connect(port, pid) {
     controls: () => native('controls'),
     choosePath: (path) => native('choose', { path }),
     clipboardWrite: ({ html, text }) => native('clip', { html, text }),
-    clipboardSave: () => native('clear'), // 只在 CI 中运行，不保存原内容
+    clipboardSave: () => native('clear'), // 不保存原内容，本机执行前已提示
     clipboardRestore: () => native('clear'),
     clipboardPng: async (file) => ((await native('png', { path: file })) ? readFileSync(file) : null),
     dispose() {

@@ -83,6 +83,7 @@ jobs:
         shell: pwsh
         run: |
           node test/e2e/run.mjs --only 2 --out e2e-out/test-build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           # 仓库文件夹是管理员建立的，普通用户不能写入，日志与结果放在临时文件夹
           $dir = (New-Item -ItemType Directory "$env:TEMP/as-user").FullName
           Set-Content "$dir/run.cmd" -Encoding ascii @"

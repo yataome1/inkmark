@@ -4,6 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync }
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { disposable } from './env.mjs';
 
 export const mac = process.platform === 'darwin';
 const PUBLIC_ID = 'io.github.yataome1.inkmark';
@@ -86,7 +87,7 @@ export function lockFile(file) {
 export function sandbox(binary) {
   const testBuild = isTestBuild(binary);
   const admin = isAdmin();
-  assertSafe({ ci: !!process.env.CI, testBuild, admin });
+  assertSafe({ ci: disposable, testBuild, admin });
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'inkmark-e2e-')));
   for (const d of ['home', 'docs']) mkdirSync(join(dir, d));
   const home = join(dir, 'home');
