@@ -133,3 +133,94 @@ test('紧急放行：没有执行的可以放行，已执行且失败的不得�
   assert.equal(override([job('rules', 'skipped', []), job('check-win', 'success'), job('check-mac', 'success')]).ok, false);
   assert.equal(override([...good, job('check-mac', 'success')]).ok, false, '没有缺少的检查时应走正常流程');
 });
+
+// 真正修改发布页的两个脚本：用假的 gh 记录调用，确认该拒绝时没有任何写操作
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+
+function withGh(releases, assets, script, args) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkmark-gh-'));
+  try {
+    for (const d of ['bin', 'out', 'checked']) fs.mkdirSync(path.join(dir, d));
+    fs.writeFileSync(path.join(dir, 'out/a.exe'), 'a');
+    fs.writeFileSync(path.join(dir, 'checked/win.json'), JSON.stringify({ 'a.exe': '11' }));
+    fs.writeFileSync(path.join(dir, 'releases'), releases);
+    fs.writeFileSync(path.join(dir, 'assets'), JSON.stringify(assets));
+    // --jq 由真实的 gh 处理，这里直接给出筛选后的结果
+    fs.writeFileSync(
+      path.join(dir, 'bin/gh'),
+      `#!/bin/bash\ncase "$*" in *"-X "*|"release "*) echo "$*" >> "${dir}/writes" ;; */assets*) cat "${dir}/assets" ;; *) cat "${dir}/releases" ;; esac\n`,
+      { mode: 0o755 },
+    );
+    const r = spawnSync('bash', [path.join(__dirname, '../scripts', script), ...args.map((a) => a.replace('DIR', dir))], {
+      cwd: path.join(__dirname, '..'),
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, GITHUB_REPOSITORY: 'o/r', RUNNER_TEMP: dir },
+    });
+    const log = path.join(dir, 'writes');
+    return {
+      ok: r.status === 0,
+      out: r.stdout + r.stderr,
+      writes: fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : [],
+    };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+const posix = { skip: process.platform === 'win32' && '脚本只在 Linux 上运行' };
+
+test('033 US2-1、US2-5 建立草稿：已公开的拒绝，旧草稿先删除', posix, () => {
+  const draft = (releases, tag = 'v1.3.1') => withGh(releases, [], 'draft-release.sh', [tag, 'DIR/out']);
+  const fresh = draft('');
+  assert.ok(fresh.ok, fresh.out);
+  assert.equal(fresh.writes.length, 1);
+  assert.match(fresh.writes[0], /^release create v1\.3\.1 .*a\.exe --draft --verify-tag/);
+  assert.doesNotMatch(fresh.writes[0], /--prerelease/);
+  assert.match(draft('', 'v1.3.0-beta.1').writes[0], /--prerelease/);
+  assert.match(draft('7\ttrue\n').writes[0], /-X DELETE .*releases\/7$/);
+  const published = draft('7\tfalse\n');
+  assert.equal(published.ok, false);
+  assert.deepEqual(published.writes, []);
+});
+
+test('033 US2-4、US2-6 公开：文件不一致、没有草稿或已公开时不写入', posix, () => {
+  const publish = (releases, sha) =>
+    withGh(releases, [{ name: 'a.exe', digest: `sha256:${sha}` }], 'publish-release.sh', ['v1.3.1', 'DIR/checked']);
+  const good = publish('7\ttrue\n', '11');
+  assert.ok(good.ok, good.out);
+  assert.deepEqual(good.writes, ['api -X PATCH repos/o/r/releases/7 -F draft=false --jq .html_url']);
+  for (const [releases, sha] of [
+    ['7\ttrue\n', '22'],
+    ['', '11'],
+    ['7\tfalse\n', '11'],
+    ['7\ttrue\n8\ttrue\n', '11'],
+  ]) {
+    const bad = publish(releases, sha);
+    assert.equal(bad.ok, false);
+    assert.deepEqual(bad.writes, []);
+  }
+});
+
+test('工作流传入的任务列表（gh 的分页结果）能被读取', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkmark-jobs-'));
+  try {
+    const file = path.join(dir, 'jobs.json');
+    const lost = { name: 'check-mac', conclusion: 'cancelled', runner_name: '', steps: [] };
+    const ok = (name) => ({ name, conclusion: 'success', runner_name: 'x', steps: [{}] });
+    fs.writeFileSync(
+      file,
+      JSON.stringify([
+        { total_count: 3, jobs: [ok('rules'), ok('check-win')] },
+        { total_count: 3, jobs: [lost] },
+      ]),
+    );
+    const cli = (cmd) =>
+      spawnSync(process.execPath, [path.join(__dirname, '../scripts/release-flow.mjs'), cmd, file], { encoding: 'utf8' }).stdout.trim();
+    assert.equal(cli('should-retry'), 'true');
+    assert.equal(cli('override'), 'check-mac');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

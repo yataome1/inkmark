@@ -37,7 +37,7 @@ jobs:
           set -euo pipefail
           run=$(gh run list --workflow release.yml --branch "$TAG" --limit 1 --json databaseId,status --jq '.[] | select(.status == "completed") | .databaseId')
           if [ -z "$run" ]; then echo "没有找到 $TAG 已结束的发布流程"; exit 1; fi
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=latest&per_page=100" --jq '[.[].jobs[]]' > jobs.json
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=latest&per_page=100" > jobs.json
           node scripts/release-flow.mjs override jobs.json > result.txt || { cat result.txt; exit 1; }
           { echo "run=$run"; echo "missing=$(cat result.txt)"; } >> "$GITHUB_OUTPUT"
           echo "没有执行的检查：$(cat result.txt)" | tee -a "$GITHUB_STEP_SUMMARY"

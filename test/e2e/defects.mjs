@@ -129,6 +129,13 @@ if (execFileSync('git', ['status', '--porcelain', '--', 'src', 'src-tauri'], { c
 const args = process.argv.slice(2);
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1].split(',') : null;
 const list = DEFECTS.filter((d) => (!d.os || d.os === process.platform) && (!only || only.includes(d.scenario)));
+// 先确认没有缺陷时全部通过：场景本身不正常时，放回缺陷后的失败不能说明问题
+const baseline = await run({
+  binary: buildTest(),
+  ids: [...new Set(list.map((d) => d.scenario))],
+  out: join(root, 'e2e-out', 'defect-none'),
+});
+if (!baseline.ok) throw new Error('没有放回缺陷时已有场景失败，先修复');
 const missed = [];
 for (const d of list) {
   const file = join(root, d.file);

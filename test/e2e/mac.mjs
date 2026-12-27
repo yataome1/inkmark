@@ -21,7 +21,9 @@ function pressPanelButton(pid, label) {
   const script = `
     tell application "System Events" to tell (first process whose unix id is ${pid})
       set frontmost to true
-      repeat with e in (entire contents of sheet 1 of window 1)
+      set found to entire contents of sheet 1 of window 1
+      repeat with r in found
+        set e to contents of r
         if class of e is button and name of e is "${label}" then
           click e
           return "ok"
@@ -34,7 +36,7 @@ function pressPanelButton(pid, label) {
     out = execFileSync('osascript', ['-e', script], { encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   } catch (e) {
     throw new Error(
-      `无法操作文件选择对话框。在本机执行时，须在“系统设置 → 隐私与安全性 → 辅助功能”中允许当前终端：${String(e.stderr || e.message).trim()}`,
+      `无法操作文件选择对话框（在本机执行时，须在“系统设置 → 隐私与安全性 → 辅助功能”中允许当前终端）：${String(e.stderr || e.message).trim()}`,
       { cause: e },
     );
   }

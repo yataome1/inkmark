@@ -56,6 +56,7 @@ export function override(jobs, names = ['rules', 'check-win', 'check-mac']) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [cmd, ...args] = process.argv.slice(2);
   const json = (f) => JSON.parse(readFileSync(f, 'utf8'));
+  const jobs = (f) => json(f).flatMap((page) => page.jobs); // gh api --paginate --slurp 的结果
   const fail = (lines) => {
     for (const l of lines) console.log(l);
     process.exitCode = lines.length ? 1 : 0;
@@ -76,9 +77,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log(sums);
   } else if (cmd === 'compare')
     fail(compareAssets(Object.assign({}, ...readdirSync(args[0]).map((f) => json(join(args[0], f)))), json(args[1])));
-  else if (cmd === 'should-retry') console.log(shouldRetry(json(args[0])));
+  else if (cmd === 'should-retry') console.log(shouldRetry(jobs(args[0])));
   else if (cmd === 'override') {
-    const r = override(json(args[0]));
+    const r = override(jobs(args[0]));
     if (r.ok) console.log(r.missing.join('、'));
     else fail([r.failed.length ? `已执行且失败，不得放行：${r.failed.join('、')}` : `不能放行：没有缺少的检查，或发布规则未执行`]);
   } else fail([`未知命令 ${cmd}`]);

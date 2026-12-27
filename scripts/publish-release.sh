@@ -9,6 +9,6 @@ if [ "$(wc -l <<< "$release")" -ne 1 ] || [ "$(cut -f2 <<< "$release")" != true 
   exit 1
 fi
 id=$(cut -f1 <<< "$release")
-gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$id/assets?per_page=100" > assets.json
-node scripts/release-flow.mjs compare "$dir" assets.json
+gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$id/assets?per_page=100" > "$RUNNER_TEMP/assets.json"
+node scripts/release-flow.mjs compare "$dir" "$RUNNER_TEMP/assets.json"
 gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false --jq .html_url
