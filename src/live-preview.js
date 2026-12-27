@@ -866,6 +866,8 @@
   // 产生块级装饰的节点（“块”）：FrontMatter、MathBlock、FencedCode、Table、[TOC] 段落；列表与引用只是容器。
   // 每个事务只重算脏区间内的块：修改区间、新旧选区、变化了的查找匹配、结构（块边界）有变化之处；
   // 其余块的装饰原样保留。主题切换等 refresh 仍整篇重建。
+  // 语法树可能不完整（解析每次更新只用 20ms，其余由后台继续）：parsed 记录块条目依据的语法树到哪里为止，
+  // 编辑的同时语法树伸长或缩短时，从该处起补扫。
   // 性能基准：node scripts/bench-docs.mjs 生成文档，swift scripts/bench-webkit.swift 运行 scripts/bench-probe.js 测量（--verify 对拍），方法与结果见 specs/025-perf-find/checklist.md；
   // 修改本文件、anchor.js、find.js 后须重测，p95 退化超过 20% 视为缺陷（NFR-2502）。
   const CONTAINERS = new Set(['Document', 'Blockquote', 'BulletList', 'OrderedList', 'ListItem']);
@@ -1054,7 +1056,7 @@
       entries.push(entryOf(state.doc, n));
       blockDeco(n, ctx, out);
     });
-    return { deco: Decoration.set(out, true), entries, stale: [], typing };
+    return { deco: Decoration.set(out, true), entries, parsed: tree.length, stale: [], typing };
   }
 
   /** 只映射不重算（输入法组合、拖选中）：涉及的区间记为待重算，下一次正常更新时补上 */
@@ -1065,7 +1067,8 @@
     for (const r of tr.startState.selection.ranges) stale.push({ from: changes.mapPos(r.from, -1), to: changes.mapPos(r.to, 1) });
     for (const r of tr.state.selection.ranges) stale.push({ from: r.from, to: r.to });
     const typing = value.typing ? { from: changes.mapPos(value.typing.from, -1), to: changes.mapPos(value.typing.to, 1) } : null;
-    return { deco: value.deco.map(changes), entries: BlockCache.mapEntries(value.entries, (p, a) => changes.mapPos(p, a)), stale, typing };
+    const entries = BlockCache.mapEntries(value.entries, (p, a) => changes.mapPos(p, a));
+    return { deco: value.deco.map(changes), entries, parsed: changes.mapPos(value.parsed, 1), stale, typing };
   }
 
   function incremental(value, tr, treeChanged, findChanged) {
@@ -1083,6 +1086,7 @@
     }
     for (const r of value.stale) dirty.push(lines(changes.mapPos(r.from, 1), changes.mapPos(r.to, -1)));
     let next = entries;
+    const parsed = tr.docChanged || treeChanged ? tree.length : value.parsed;
     if (tr.docChanged) {
       // 从修改处上方可能受影响的块（rescanStart）起扫描，到边界重新一致为止
       let first = doc.length;
@@ -1091,12 +1095,16 @@
         first = Math.min(first, fB);
         last = Math.max(last, tB);
       });
-      const start = rescanStart(state, tree, entries, first);
-      const scanned = BlockCache.rescan(entries, start, doc.lineAt(last).to, (cb) =>
-        scanBlocks(state, tree, start, (n) => cb(entryOf(doc, n))),
-      );
-      next = scanned.entries;
-      for (const r of scanned.dirty) dirty.push(lines(r.from, r.to));
+      const rescan = (pos, until) => {
+        const start = rescanStart(state, tree, next, pos);
+        const scanned = BlockCache.rescan(next, start, until, (cb) => scanBlocks(state, tree, start, (n) => cb(entryOf(doc, n))));
+        next = scanned.entries;
+        for (const r of scanned.dirty) dirty.push(lines(r.from, r.to));
+      };
+      rescan(first, doc.lineAt(last).to);
+      // 语法树的末尾与上次不同：两者较短处之后的块不在上面的对照范围内，补扫到末尾
+      const before = changes.mapPos(value.parsed, 1);
+      if (before !== parsed) rescan(Math.min(before, parsed), doc.length);
     } else if (treeChanged) {
       // 后台解析推进（不在输入路径上）：全篇对照
       next = [];
@@ -1133,7 +1141,7 @@
     if (typing && (!prevTyping || prevTyping.from !== typing.from || prevTyping.to !== typing.to)) {
       dirty.push(lines(typing.from, typing.to));
     }
-    if (!dirty.length) return { deco, entries: next, stale: [], typing };
+    if (!dirty.length) return { deco, entries: next, parsed, stale: [], typing };
 
     const ranges = BlockCache.closeRanges(dirty, (r) => {
       const ext = [];
@@ -1155,7 +1163,7 @@
       deco = deco.update({ filter: (f, t) => !(f <= r.to && t >= r.from), filterFrom: r.from, filterTo: r.to });
     }
     if (add.length) deco = deco.update({ add, sort: true });
-    return { deco, entries: next, stale: [], typing };
+    return { deco, entries: next, parsed, stale: [], typing };
   }
 
   // ---- 对拍（开发用，默认关闭）：控制台执行 LivePreview.verifyIncremental = true 后，每次增量更新再整篇重建并比较
