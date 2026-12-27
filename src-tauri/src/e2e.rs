@@ -231,7 +231,7 @@ fn handle(app: &AppHandle, req: &Value) -> Res {
             })?;
             rx.recv_timeout(TIMEOUT).map(Value::from).map_err(|_| "截图超时".into())
         }
-        // 当前是否为文件选择对话框，以及它指向的位置、确认按钮的文字；操作由 mac.mjs 经“System Events”完成
+        // 当前是否为文件选择对话框，以及它指向的位置；操作由 mac.mjs 经“System Events”完成
         "panel-state" => on_main(&win, |w, _| unsafe {
             let Some(panel) = dialog(w) else {
                 return Ok(Value::Null);
@@ -247,10 +247,7 @@ fn handle(app: &AppHandle, req: &Value) -> Res {
                 let p: Retained<NSString> = msg_send![url, path];
                 p.to_string()
             };
-            let prompt: Retained<NSString> = msg_send![panel, prompt];
-            Ok(
-                json!({ "dir": path(msg_send![panel, directoryURL]), "url": path(msg_send![panel, URL]), "prompt": prompt.to_string() }),
-            )
+            Ok(json!({ "dir": path(msg_send![panel, directoryURL]), "url": path(msg_send![panel, URL]) }))
         }),
         // 点标题栏关闭按钮
         "close" => on_main(&win, |w, _| unsafe {

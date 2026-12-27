@@ -31,16 +31,6 @@ function systemEvents(pid, body) {
     );
   }
 }
-const clickButton = (label) => `
-  set found to entire contents of sheet 1 of window 1
-  repeat with r in found
-    set e to contents of r
-    if class of e is button and name of e is "${label}" then
-      click e
-      return "ok"
-    end if
-  end repeat
-  return "对话框中没有按钮“${label}”"`;
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function connect(port, pid) {
@@ -100,9 +90,8 @@ export function connect(port, pid) {
       } finally {
         await call('pasteboard-restore');
       }
-      const { prompt, url } = await call('panel-state');
-      const out = systemEvents(pid, clickButton(prompt));
-      if (out !== 'ok') throw new Error(`${out}（对话框指向 ${url}）`);
+      // 回车即按下默认按钮“存储”或“打开”
+      systemEvents(pid, 'key code 36');
     },
     clipboardWrite: ({ html, text }) =>
       call('pasteboard-write', { items: { ...(html && { 'public.html': html }), 'public.utf8-plain-text': text } }),
