@@ -231,31 +231,14 @@ fn handle(app: &AppHandle, req: &Value) -> Res {
             })?;
             rx.recv_timeout(TIMEOUT).map(Value::from).map_err(|_| "截图超时".into())
         }
-        // 文件选择对话框由系统的另一个进程绘制，读不到按钮：经面板自身的接口设置路径并确认
+        // 文件选择对话框由系统的另一个进程绘制，这里只能设置位置与文件名；确认须点真实的按钮，由 mac.mjs 经“System Events”完成
         "panel" => {
             let (dir, name) = (text("dir"), text("name"));
-            let confirm = req["confirm"].as_bool().unwrap_or(false);
             on_main(&win, move |w, _| unsafe {
                 let panel = dialog(w).ok_or("没有对话框")?;
                 let is_panel: bool = msg_send![panel, isKindOfClass: class!(NSSavePanel)];
                 if !is_panel {
                     return Err("不是文件选择对话框".into());
-                }
-                if confirm {
-                    // `ok:` 没有实现，只能像用户一样按回车；按键须在面板成为当前窗口后才会转给系统进程
-                    let app: Obj = msg_send![class!(NSApplication), sharedApplication];
-                    let _: () = msg_send![app, activateIgnoringOtherApps: true];
-                    let _: () = msg_send![panel, makeKeyWindow];
-                    let n: isize = msg_send![panel, windowNumber];
-                    let cr = NSString::from_str("\r");
-                    for kind in [10usize, 11] {
-                        let e: Obj = msg_send![class!(NSEvent), keyEventWithType: kind, location: NSPoint::new(0.0, 0.0),
-                            modifierFlags: 0usize, timestamp: 0.0f64, windowNumber: n, context: std::ptr::null::<AnyObject>(),
-                            characters: &*cr, charactersIgnoringModifiers: &*cr, isARepeat: false, keyCode: 36u16];
-                        let _: () = msg_send![app, postEvent: e, atStart: false];
-                    }
-                    let (key, active): (bool, bool) = (msg_send![panel, isKeyWindow], msg_send![app, isActive]);
-                    return Ok(json!({ "key": key, "active": active }));
                 }
                 let url: Obj = msg_send![class!(NSURL), fileURLWithPath: &*NSString::from_str(&dir), isDirectory: true];
                 let _: () = msg_send![panel, setDirectoryURL: url];
@@ -281,7 +264,10 @@ fn handle(app: &AppHandle, req: &Value) -> Res {
                 let p: Retained<NSString> = msg_send![url, path];
                 p.to_string()
             };
-            Ok(json!({ "dir": path(msg_send![panel, directoryURL]), "url": path(msg_send![panel, URL]) }))
+            let prompt: Retained<NSString> = msg_send![panel, prompt];
+            Ok(
+                json!({ "dir": path(msg_send![panel, directoryURL]), "url": path(msg_send![panel, URL]), "prompt": prompt.to_string() }),
+            )
         }),
         // 点标题栏关闭按钮
         "close" => on_main(&win, |w, _| unsafe {

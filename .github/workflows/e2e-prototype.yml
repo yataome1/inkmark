@@ -89,6 +89,12 @@ jobs:
         run: |
           npm run dist -- --bundles app,dmg
           node test/e2e/package.mjs dmg src-tauri/target/release/bundle/dmg/*.dmg
+      - name: 观察：程序坞的“退出”（退出事件）
+        if: '!cancelled()'
+        run: |
+          open -a /Applications/Inkmark.app; sleep 5; pgrep -l inkmark
+          osascript -e 'tell application "/Applications/Inkmark.app" to quit' || true
+          for i in 1 2 3 4 5; do sleep 1; pgrep -l inkmark || { echo "第 $i 秒已退出"; exit 0; }; done; echo "没有退出"; pkill inkmark
       - name: 放回缺陷
         if: "!cancelled() && contains(github.event.head_commit.message, '[defects]')"
         run: node test/e2e/defects.mjs

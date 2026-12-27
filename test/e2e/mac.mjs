@@ -16,6 +16,31 @@ const SPECIAL = {
 };
 const FLAGS = { Shift: 1 << 17, Ctrl: 1 << 18, Alt: 1 << 19, Mod: 1 << 20 };
 
+/** 点文件选择对话框的确认按钮：按钮在系统的另一个进程中，只有系统的“辅助功能”接口点得到。CI 的镜像已授权，本机须授权给终端 */
+function pressPanelButton(pid, label) {
+  const script = `
+    tell application "System Events" to tell (first process whose unix id is ${pid})
+      set frontmost to true
+      repeat with e in (entire contents of sheet 1 of window 1)
+        if class of e is button and name of e is "${label}" then
+          click e
+          return "ok"
+        end if
+      end repeat
+      return "对话框中没有按钮“${label}”"
+    end tell`;
+  let out;
+  try {
+    out = execFileSync('osascript', ['-e', script], { encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  } catch (e) {
+    throw new Error(
+      `无法操作文件选择对话框。在本机执行时，须在“系统设置 → 隐私与安全性 → 辅助功能”中允许当前终端：${String(e.stderr || e.message).trim()}`,
+      { cause: e },
+    );
+  }
+  if (out !== 'ok') throw new Error(out);
+}
+
 export function connect(port, pid) {
   async function call(op, args = {}) {
     const r = await fetch(`http://127.0.0.1:${port}/`, { method: 'POST', body: JSON.stringify({ op, ...args }) });
@@ -61,22 +86,8 @@ export function connect(port, pid) {
         if (i === 50) throw new Error(`对话框没有转到 ${dir}：${JSON.stringify(await call('panel-state'))}`);
         await new Promise((r) => setTimeout(r, 100));
       }
-      const state = await call('panel', { confirm: true });
-      for (let i = 0; i < 20; i++) {
-        if (!(await call('panel-state'))) return;
-        await new Promise((r) => setTimeout(r, 100));
-      }
-      console.log('面板状态', state);
-      const ui = `tell application "System Events" to tell (first process whose unix id is ${pid})`;
-      const as = (x) => {
-        try {
-          return execFileSync('osascript', ['-e', x], { encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'] });
-        } catch (e) {
-          return String(e.stderr || e);
-        }
-      };
-      console.log(as(`${ui}\nset frontmost to true\nreturn entire contents of sheet 1 of window 1\nend tell`));
-      console.log(as(`${ui}\nkeystroke return\nend tell`));
+      const { prompt } = await call('panel-state');
+      pressPanelButton(pid, prompt);
     },
     clipboardWrite: ({ html, text }) =>
       call('pasteboard-write', { items: { ...(html && { 'public.html': html }), 'public.utf8-plain-text': text } }),

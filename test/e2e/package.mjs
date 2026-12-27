@@ -86,7 +86,7 @@ async function dmg(image) {
     () => ask('tell application "System Events" to get name of windows of process "inkmark"').includes('安装包检查.md'),
     40000,
   );
-  ask('tell application "/Applications/Inkmark.app" to quit');
+  ask('tell application "System Events" to tell process "inkmark"\nset frontmost to true\nkeystroke "q" using command down\nend tell');
   await until('正常退出', () => !running(), 20000);
   assert.equal(readFileSync(file, 'utf8'), TEXT, '文件不变');
 }
