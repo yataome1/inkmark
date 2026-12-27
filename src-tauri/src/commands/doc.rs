@@ -99,7 +99,11 @@ pub async fn recovery_clear(app: AppHandle) -> CmdResult<()> {
 
 #[tauri::command]
 pub async fn recovery_list(app: AppHandle) -> Vec<recovery::Recovered> {
-    recovery::list(&recovery_dir(&app), sha_hex)
+    // 只在首次调用时处理：此时还没有标签，不会碰到本次运行正在写入的临时文件
+    static SETTLE: std::sync::Once = std::sync::Once::new();
+    let dir = recovery_dir(&app);
+    SETTLE.call_once(|| recovery::settle_temps(&dir));
+    recovery::list(&dir, sha_hex)
 }
 
 // ---------------------------------------------------------------- 版本历史（specs/022）

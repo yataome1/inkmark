@@ -106,6 +106,43 @@ pub fn clear(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// 临时文件 `<id>.json.<pid>.<seq>.tmp`（见 `fileops::write_atomic`）对应的快照 id；名称不完全相符的不处理
+fn temp_id(name: &str) -> Option<&str> {
+    let number = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    match name.split('.').collect::<Vec<_>>()[..] {
+        [id, "json", pid, seq, "tmp"] if valid_id(id) && number(pid) && number(seq) => Some(id),
+        _ => None,
+    }
+}
+
+/// 处理写快照中途被强制结束留下的临时文件（FR-2202）：已写完且比现有快照新的改为正式快照，其余删除；
+/// 读不出来的保留。须在本次运行写入任何快照之前调用
+pub fn settle_temps(dir: &Path) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for p in entries.filter_map(Result::ok).map(|e| e.path()) {
+        let Some(id) = p.file_name().and_then(|n| n.to_str()).and_then(temp_id) else {
+            continue;
+        };
+        let saved_at = |bytes: &[u8]| serde_json::from_slice::<SnapFile>(bytes).ok().map(|f| f.saved_at);
+        let Ok(bytes) = fs::read(&p) else { continue };
+        let target = dir.join(format!("{id}.json"));
+        let current = match fs::read(&target) {
+            Ok(b) => saved_at(&b),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            Err(_) => continue, // 无法比较新旧
+        };
+        let newer = saved_at(&bytes).is_some_and(|t| current.is_none_or(|c| t > c));
+        // 改名或删除失败时文件仍在，下次启动再处理
+        let _ = if newer {
+            crate::fileops::rename_with_retry(&p, &target)
+        } else {
+            fs::remove_file(&p)
+        };
+    }
+}
+
 /// 启动时列出残留快照，并与磁盘当前内容比对；损坏的快照移到 `corrupt/`
 pub fn list(dir: &Path, hash: impl Fn(&[u8]) -> Option<String>) -> Vec<Recovered> {
     let Ok(entries) = fs::read_dir(dir) else {
@@ -270,5 +307,96 @@ mod tests {
         assert_eq!(list[0].id, ID2);
         assert!(d.join("corrupt").join(format!("{ID}.json")).is_file());
         assert!(!d.join(format!("{ID}.json")).exists());
+    }
+
+    fn temp(d: &Path, id: &str, seq: u32, content: &str, saved_at: u64) -> PathBuf {
+        let json = serde_json::to_vec(&SnapFile {
+            v: 1,
+            snap: snap(None, 0, content),
+            saved_at,
+            disk_hash: None,
+        })
+        .unwrap();
+        let p = d.join(format!("{id}.json.4321.{seq}.tmp"));
+        fs::write(&p, json).unwrap();
+        p
+    }
+
+    fn contents(d: &Path) -> Vec<String> {
+        list(d, hex).into_iter().map(|r| r.snap.content).collect()
+    }
+
+    fn temps(d: &Path) -> usize {
+        let is_temp = |e: &fs::DirEntry| e.path().extension().is_some_and(|x| x == "tmp");
+        fs::read_dir(d).unwrap().filter_map(Result::ok).filter(is_temp).count()
+    }
+
+    #[test]
+    fn restores_finished_temp_without_snapshot() {
+        let d = tmpdir("temp-only");
+        temp(&d, ID, 0, "唯一的一份", 5);
+        settle_temps(&d);
+        assert_eq!(contents(&d), ["唯一的一份"]);
+        assert_eq!(temps(&d), 0);
+    }
+
+    #[test]
+    fn prefers_newer_temp_over_snapshot() {
+        let d = tmpdir("temp-newer");
+        write(&d, ID, snap(None, 0, "较早"), None, 100).unwrap();
+        temp(&d, ID, 1, "最新", 300);
+        temp(&d, ID, 2, "中间", 200);
+        settle_temps(&d);
+        assert_eq!(contents(&d), ["最新"], "与遍历顺序无关");
+        assert_eq!(temps(&d), 0);
+    }
+
+    #[test]
+    fn removes_older_temp() {
+        let d = tmpdir("temp-older");
+        write(&d, ID, snap(None, 0, "最新"), None, 200).unwrap();
+        temp(&d, ID, 0, "较早", 100);
+        settle_temps(&d);
+        assert_eq!(contents(&d), ["最新"]);
+        assert_eq!(temps(&d), 0);
+    }
+
+    #[test]
+    fn removes_half_written_temp_and_keeps_snapshot() {
+        let d = tmpdir("temp-half");
+        write(&d, ID, snap(None, 0, "完好"), None, 100).unwrap();
+        for id in [ID, ID2] {
+            let p = temp(&d, id, 0, "写到一半", 200);
+            let bytes = fs::read(&p).unwrap();
+            fs::write(&p, &bytes[..bytes.len() / 2]).unwrap();
+        }
+        settle_temps(&d);
+        assert_eq!(contents(&d), ["完好"]);
+        assert_eq!(temps(&d), 0);
+        assert!(!d.join("corrupt").exists());
+    }
+
+    #[test]
+    fn keeps_unreadable_and_unrelated_files() {
+        let d = tmpdir("temp-keep");
+        // 以同名文件夹模拟读取失败，不依赖平台的权限设置
+        let unreadable = d.join(format!("{ID}.json.4321.0.tmp"));
+        fs::create_dir(&unreadable).unwrap();
+        // 已有快照读不出来时无法比较新旧，临时文件也要保留
+        fs::create_dir(d.join(format!("{ID2}.json"))).unwrap();
+        let undecided = temp(&d, ID2, 0, "待定", 1);
+        let others = [
+            "notes.tmp",
+            "x.json.1.0.tmp",
+            &format!("{ID}.json.a.0.tmp"),
+            &format!("{ID}.tmp"),
+        ]
+        .map(|n| d.join(n));
+        for p in &others {
+            fs::write(p, "x").unwrap();
+        }
+        settle_temps(&d);
+        assert!(unreadable.exists() && undecided.exists());
+        assert!(others.iter().all(|p| p.exists()), "名称不符的文件不处理");
     }
 }

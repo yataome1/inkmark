@@ -100,7 +100,7 @@ pub fn write_atomic(p: &Path, content: &[u8]) -> io::Result<()> {
         })
 }
 
-fn rename_with_retry(from: &Path, to: &Path) -> io::Result<()> {
+pub fn rename_with_retry(from: &Path, to: &Path) -> io::Result<()> {
     #[cfg(windows)]
     {
         for attempt in 0..5 {
