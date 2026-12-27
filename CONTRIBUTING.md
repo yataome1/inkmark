@@ -52,10 +52,12 @@ npm start
 ## 提交新功能
 
 1. 先开 Issue 讨论需求。
-2. 按 AGENTS.md 第 1 节新建 `specs/<NNN>-<name>/`，写 `spec.md` 并在 PR 中先评审规格。
-3. 规格通过后补充 `plan.md`、`tasks.md`，再实现。
+2. 按 [AGENTS.md](AGENTS.md) 第 1 节判断级别，新建 `specs/<NNN>-<name>/`，写 `spec.md` 并在 PR 中先评审规格。
+3. 规格通过后再实现；高风险功能先补充 `plan.md`、`tasks.md`。
 4. PR 需通过 CI，并附上 `checklist.md` 验证结果。
 5. 修改 `README.md` 时同步修改英文版 `README.en.md`。
+
+修复缺陷不需要规格，但须先写能重现缺陷的测试（见 AGENTS.md 第 1 节）。
 
 ## 授权与 DCO
 
