@@ -12,7 +12,9 @@ Add-Type -Namespace E2E -Name Win -UsingNamespace System.Text, System.Collection
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
 [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessage")] static extern IntPtr SetText(IntPtr h, uint m, IntPtr w, string l);
 [DllImport("user32.dll")] public static extern int GetDlgCtrlID(IntPtr h);
-public static void Put(IntPtr h, string s) { SetText(h, 0x0C, IntPtr.Zero, s); }
+[DllImport("user32.dll", EntryPoint = "SendMessage")] static extern IntPtr Send(IntPtr h, uint m, IntPtr w, IntPtr l);
+// Select all, then EM_REPLACESEL: unlike WM_SETTEXT it notifies the dialog, which otherwise keeps the old name
+public static void Put(IntPtr h, string s) { Send(h, 0xB1, IntPtr.Zero, (IntPtr)(-1)); SetText(h, 0xC2, (IntPtr)1, s); }
 delegate bool EnumProc(IntPtr h, IntPtr l);
 [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, EnumProc f, IntPtr l);
 public static string Class(IntPtr h) { var s = new StringBuilder(256); GetClassName(h, s, 256); return s.ToString(); }

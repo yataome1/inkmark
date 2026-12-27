@@ -44,10 +44,17 @@ jobs:
         shell: pwsh
         run: |
           node test/e2e/run.mjs --only 2 --out e2e-out/test-build
-          $env:GITHUB_STEP_SUMMARY = ''
-          powershell -NoProfile -ExecutionPolicy Bypass -File test/e2e/as-user.ps1 'cmd /c "whoami /groups > user.log & node test/e2e/run.mjs --binary src-tauri/target/debug/inkmark.exe --only 2,4,9 --out e2e-out/as-user >> user.log 2>&1"'
+          # 仓库文件夹是管理员建立的，普通用户不能写入，日志与结果放在临时文件夹
+          $dir = (New-Item -ItemType Directory "$env:TEMP/as-user").FullName
+          Set-Content "$dir/run.cmd" -Encoding ascii @"
+          set GITHUB_STEP_SUMMARY=
+          whoami /groups > "$dir\user.log"
+          node test/e2e/run.mjs --binary src-tauri/target/debug/inkmark.exe --only 2,4,9 --out "$dir\out" >> "$dir\user.log" 2>&1
+          "@
+          powershell -NoProfile -ExecutionPolicy Bypass -File test/e2e/as-user.ps1 "cmd /c $dir\run.cmd"
           $code = $LASTEXITCODE
-          Get-Content user.log -Encoding utf8
+          Get-Content "$dir/user.log" -Encoding utf8
+          Copy-Item "$dir/out" e2e-out/as-user -Recurse
           exit $code
       - name: 放回缺陷
         if: "!cancelled() && contains(github.event.head_commit.message, '[defects]')"
