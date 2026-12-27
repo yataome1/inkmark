@@ -83,6 +83,13 @@ const DEFECTS = [
     find: 'view.setState(doc.state);',
     put: 'view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: doc.state.doc } });',
   },
+  {
+    name: '不恢复已写完的临时快照',
+    scenario: '6',
+    file: 'src-tauri/src/commands/doc.rs',
+    find: 'SETTLE.call_once(|| recovery::settle_temps(&dir));',
+    put: 'SETTLE.call_once(|| ());',
+  },
   { name: '不写恢复快照', scenario: '6', file: 'src/app.js', find: "if (action !== 'write') return;", put: 'return;' },
   {
     name: '恢复历史版本时直接写盘',
