@@ -553,6 +553,14 @@ mod tests {
         }
     }
 
+    /// 前端已处理全部快捷键；Windows 菜单若再注册，一次按键会执行两次（specs/033）
+    #[test]
+    fn windows_menu_registers_no_accelerators() {
+        let mut text = String::new();
+        render(&spec(registry::commands(), Os::Windows), 0, &mut text);
+        assert!(!text.contains(" accel="), "{text}");
+    }
+
     #[test]
     fn mac_accelerator_maps_mod_and_exceptions() {
         assert_eq!(canonical("Mod+Shift+K"), "Shift+Mod+K");

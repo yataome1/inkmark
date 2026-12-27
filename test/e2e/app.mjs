@@ -3,7 +3,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 export const mac = process.platform === 'darwin';
 const PUBLIC_ID = 'io.github.yataome1.inkmark';
@@ -60,9 +60,9 @@ export function dataDirs(testBuild, home) {
 }
 
 /** 用系统策略打开 WebView2 的调试端口：以管理员身份运行（CI）时，WebView2 不采用同名的环境变量 */
-function openDebugPort(port) {
+function openDebugPort(binary, port) {
   const key = 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments';
-  execFileSync('reg', ['add', key, '/v', 'inkmark.exe', '/t', 'REG_SZ', '/d', `--remote-debugging-port=${port}`, '/f']);
+  execFileSync('reg', ['add', key, '/v', basename(binary), '/t', 'REG_SZ', '/d', `--remote-debugging-port=${port}`, '/f']);
 }
 
 /** 使文件夹不可写入新文件，返回恢复函数 */
@@ -101,7 +101,7 @@ export async function launch(binary, box, files = []) {
   const port = await freePort();
   const env = { ...process.env };
   if (mac) Object.assign(env, { HOME: box.home, CFFIXED_USER_HOME: box.home, INKMARK_E2E_PORT: String(port) });
-  else if (box.admin) openDebugPort(port);
+  else if (box.admin) openDebugPort(binary, port);
   else env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = `--remote-debugging-port=${port}`;
   const child = spawn(binary, files, { env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';

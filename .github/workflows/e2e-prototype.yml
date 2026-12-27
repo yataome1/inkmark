@@ -1,4 +1,4 @@
-# 阶段 0 的验证（specs/033 T001–T004）：只在本分支运行，由 e2e.yml 与 release.yml 取代后删除
+# 临时：手动运行只对默认分支上的工作流有效，合并前用它在本分支执行 e2e.yml 的各步骤；合并前删除（specs/033 T020）
 name: E2E prototype
 
 on:
@@ -8,10 +8,14 @@ on:
 permissions:
   contents: read
 
+env:
+  REPEAT: ${{ contains(github.event.head_commit.message, '[x20]') && '20' || '1' }}
+
 jobs:
   windows:
+    if: "!contains(github.event.head_commit.message, '[mac]')"
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -24,39 +28,40 @@ jobs:
           workspaces: src-tauri
           shared-key: e2e-win
       - run: npm ci
-      - run: npm run dist
+      - run: npm test
+      - run: npm run dist -- --no-bundle
       - name: 场景（发布构建）
-        run: node test/e2e/run.mjs --binary src-tauri/target/release/inkmark.exe
-      - name: T003 安装版
-        if: '!cancelled()'
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download v1.2.3 -p 'Inkmark-Setup-*-x64.exe' -D previous
-          $next = (Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe).FullName
-          node test/e2e/package.mjs setup (Get-ChildItem previous/*.exe).FullName $next
-      - name: T004 普通权限运行测试构建
+        run: node test/e2e/run.mjs --binary src-tauri/target/release/inkmark.exe --repeat $env:REPEAT
+      - name: 免安装版
         if: '!cancelled()'
         shell: pwsh
         run: |
-          npm run e2e -- --only 2
-          $cmd = "cmd /c cd /d `"$PWD`" && (whoami /groups & node test/e2e/run.mjs --binary src-tauri/target/debug/inkmark.exe --only 2,4 --out e2e-user) > user.log 2>&1 & echo done > user.done"
-          runas /trustlevel:0x20000 $cmd
-          for ($i = 0; $i -lt 120 -and -not (Test-Path user.done); $i++) { Start-Sleep 1 }
+          Copy-Item src-tauri/target/release/inkmark.exe Inkmark-0-x64-portable.exe
+          node test/e2e/package.mjs portable Inkmark-0-x64-portable.exe
+      - name: 以普通用户身份运行测试构建
+        if: '!cancelled()'
+        shell: pwsh
+        run: |
+          node test/e2e/run.mjs --only 2 --out e2e-out/test-build
+          $env:GITHUB_STEP_SUMMARY = ''
+          powershell -NoProfile -ExecutionPolicy Bypass -File test/e2e/as-user.ps1 'cmd /c "whoami /groups > user.log & node test/e2e/run.mjs --binary src-tauri/target/debug/inkmark.exe --only 2,4,9 --out e2e-out/as-user >> user.log 2>&1"'
+          $code = $LASTEXITCODE
           Get-Content user.log -Encoding utf8
-          if (-not (Select-String -Path user.log -Pattern '失败 0，共 2' -Encoding utf8)) { exit 1 }
-      - if: always()
+          exit $code
+      - name: 放回缺陷
+        if: "!cancelled() && contains(github.event.head_commit.message, '[defects]')"
+        run: node test/e2e/defects.mjs
+      - if: '!cancelled()'
         uses: actions/upload-artifact@v7
         with:
           name: e2e-windows
-          path: |
-            e2e-out
-            e2e-user
+          path: e2e-out
 
   macos:
+    if: "!contains(github.event.head_commit.message, '[win]')"
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -69,14 +74,18 @@ jobs:
           workspaces: src-tauri
           shared-key: e2e-mac
       - run: npm ci
-      - name: T001 场景（测试构建）
-        run: npm run e2e
-      - name: T002 .dmg
+      - run: npm test
+      - name: 场景（测试构建）
+        run: npm run e2e -- --repeat "$REPEAT"
+      - name: .dmg
         if: '!cancelled()'
         run: |
           npm run dist -- --bundles app,dmg
           node test/e2e/package.mjs dmg src-tauri/target/release/bundle/dmg/*.dmg
-      - if: always()
+      - name: 放回缺陷
+        if: "!cancelled() && contains(github.event.head_commit.message, '[defects]')"
+        run: node test/e2e/defects.mjs
+      - if: '!cancelled()'
         uses: actions/upload-artifact@v7
         with:
           name: e2e-macos

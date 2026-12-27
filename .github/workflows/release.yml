@@ -1,0 +1,297 @@
+# 发布（specs/033 US2）：规则 → 构建 → 不公开的草稿 → 检查将要公开的文件 → 公开。
+# 只有 draft 与 publish 可以写发布页，这两个任务不运行应用与安装程序。
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    outputs:
+      milestone: ${{ steps.kind.outputs.milestone }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: 发布规则（033 US3-1）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-check.mjs "$TAG"
+      - id: kind
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          milestone=$(node scripts/release-flow.mjs is-milestone "$TAG")
+          echo "milestone=$milestone" >> "$GITHUB_OUTPUT"
+          # 环境不存在时 GitHub 会自动建立一个不需要确认的环境，因此先核对
+          if [ "$milestone" = true ]; then bash scripts/require-approval.sh; fi
+
+  build-win:
+    needs: rules
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      id-token: write # 构建证明（specs/017 FR-1702）
+      attestations: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          shared-key: release-win
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run vendor
+      - name: cargo fmt / clippy / test
+        working-directory: src-tauri
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+      - run: npm run dist
+      - name: 收集产物并检查体积（宪章 VII / NFR-101）
+        shell: pwsh
+        run: |
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item (Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe).FullName "out/Inkmark-Setup-$v-x64.exe"
+          Copy-Item src-tauri/target/release/inkmark.exe "out/Inkmark-$v-x64-portable.exe"
+          $limits = @{ "Inkmark-Setup-$v-x64.exe" = 10MB; "Inkmark-$v-x64-portable.exe" = 15MB }
+          foreach ($f in Get-ChildItem out) {
+            "{0}: {1:N2} MB" -f $f.Name, ($f.Length / 1MB)
+            if ($f.Length -gt $limits[$f.Name]) { throw "$($f.Name) 超过体积上限" }
+          }
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: out/*.exe
+      - name: 生成 SHA-256 校验文件（specs/017 FR-1701）
+        shell: pwsh
+        run: |
+          foreach ($f in Get-ChildItem out/*.exe) {
+            $line = "{0}  {1}`n" -f (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower(), $f.Name
+            [IO.File]::WriteAllText("$($f.FullName).sha256", $line)
+            Get-Content "$($f.FullName).sha256"
+          }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-win
+          path: out/*
+          retention-days: 7 # 重跑时仍要使用
+
+  build-mac:
+    needs: rules
+    runs-on: macos-15
+    permissions:
+      contents: read
+      id-token: write # 构建证明（specs/017 FR-1702）
+      attestations: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          shared-key: release-mac
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run vendor
+      - name: cargo fmt / clippy / test
+        working-directory: src-tauri
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+      - run: npm run dist:mac
+      - name: 收集产物并检查体积（宪章 VII / NFR-1501）
+        run: |
+          v=$(node -p "require('./package.json').version")
+          mkdir -p out
+          cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg "out/Inkmark-$v-universal.dmg"
+          size=$(stat -f %z "out/Inkmark-$v-universal.dmg")
+          echo "Inkmark-$v-universal.dmg: $(echo "scale=2; $size/1048576" | bc) MB"
+          if [ "$size" -gt 10485760 ]; then echo "超过 10MB 体积上限"; exit 1; fi
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: out/*.dmg
+      - name: 生成 SHA-256 校验文件（specs/017 FR-1701）
+        run: |
+          cd out
+          for f in *.dmg; do shasum -a 256 "$f" > "$f.sha256"; cat "$f.sha256"; done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-mac
+          path: out/*
+          retention-days: 7 # 重跑时仍要使用
+
+  draft:
+    needs: [build-win, build-mac]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: out
+          merge-multiple: true
+      - name: 建立不公开的草稿（033 US2-1）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/draft-release.sh "$TAG" out
+
+  check-win:
+    # macOS 排不上机器时草稿不会建立，Windows 仍先检查，供紧急放行使用
+    needs: [build-win, draft]
+    if: ${{ !cancelled() && needs.build-win.result == 'success' && needs.draft.result != 'failure' }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-win
+          path: out
+      - name: 记录将要检查的文件（033 US2-6）
+        run: node scripts/release-flow.mjs hash out checked-win.json
+      - name: 安装包检查：免安装版（033 US2-2）
+        shell: pwsh
+        run: node test/e2e/package.mjs portable (Get-Item out/*-portable.exe).FullName
+      - name: 安装包检查：安装版（033 US2-2）
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download -p 'Inkmark-Setup-*-x64.exe' -D previous
+          node test/e2e/package.mjs setup (Get-Item previous/*.exe).FullName (Get-Item out/Inkmark-Setup-*.exe).FullName
+      - name: 真实应用场景：将要公开的免安装版（033 US2-2）
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: node test/e2e/run.mjs --binary (Get-Item out/*-portable.exe).FullName
+      - uses: actions/upload-artifact@v7
+        with:
+          name: checked-win
+          path: checked-win.json
+          retention-days: 7
+          overwrite: true
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-win
+          path: e2e-out
+          retention-days: 90
+          overwrite: true
+
+  check-mac:
+    needs: [build-mac, draft]
+    if: ${{ !cancelled() && needs.build-mac.result == 'success' && needs.draft.result != 'failure' }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          shared-key: e2e-mac
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-mac
+          path: out
+      - name: 记录将要检查的文件（033 US2-6）
+        run: node scripts/release-flow.mjs hash out checked-mac.json
+      - name: 安装包检查：.dmg（033 US2-2）
+        run: node test/e2e/package.mjs dmg out/*.dmg
+      - name: 真实应用场景：同一提交的测试构建（033 US2-2）
+        if: ${{ !cancelled() }}
+        run: npm run e2e
+      - uses: actions/upload-artifact@v7
+        with:
+          name: checked-mac
+          path: checked-mac.json
+          retention-days: 7
+          overwrite: true
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-mac
+          path: e2e-out
+          retention-days: 90
+          overwrite: true
+
+  approve:
+    # 仅 X.Y.0：等待维护者在运行页确认（FR-3308）
+    needs: [rules, draft, check-win, check-mac]
+    if: needs.rules.outputs.milestone == 'true'
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - run: echo "维护者已确认公开 $TAG"
+
+  publish:
+    needs: [rules, draft, check-win, check-mac, approve]
+    if: ${{ !cancelled() && needs.draft.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: 全部检查通过才继续（033 US2-3、US2-4）
+        env:
+          RESULTS: >-
+            {"rules":"${{ needs.rules.result }}","check-win":"${{ needs.check-win.result }}","check-mac":"${{ needs.check-mac.result }}","approve":"${{ needs.approve.result }}"}
+        run: node scripts/release-flow.mjs may-publish "$TAG" "$RESULTS"
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: checked-*
+          path: checked
+          merge-multiple: true
+      - name: 核对草稿与检查过的文件后公开（033 US2-6）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/publish-release.sh "$TAG" checked

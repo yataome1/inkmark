@@ -11,6 +11,7 @@ Add-Type -Namespace E2E -Name Win -UsingNamespace System.Text, System.Collection
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, StringBuilder l);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
 [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessage")] static extern IntPtr SetText(IntPtr h, uint m, IntPtr w, string l);
+[DllImport("user32.dll")] public static extern int GetDlgCtrlID(IntPtr h);
 public static void Put(IntPtr h, string s) { SetText(h, 0x0C, IntPtr.Zero, s); }
 delegate bool EnumProc(IntPtr h, IntPtr l);
 [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, EnumProc f, IntPtr l);
@@ -42,10 +43,13 @@ function Buttons($d) {
     ForEach-Object { @{ handle = $_; name = [E2E.Win]::Text($_).Replace('&', '') } }
 }
 
-# File dialogs: the file name edit box and the default button (id 1)
+# File dialogs: the name box is an Edit with id 1148 (open), 1152 (folder) or 1001 (save, or inside a combo box); button 1 confirms
+function Visible($d, $class) { [E2E.Win]::Children([IntPtr]$d.Current.NativeWindowHandle) | Where-Object { [E2E.Win]::Class($_) -eq $class -and [E2E.Win]::IsWindowVisible($_) } }
 function FileEdit($d) {
-  [E2E.Win]::Children([IntPtr]$d.Current.NativeWindowHandle) | Where-Object { [E2E.Win]::Class($_) -eq 'Edit' -and [E2E.Win]::IsWindowVisible($_) } | Select-Object -Last 1
+  $all = @(Visible $d 'Edit')
+  foreach ($id in 1152, 1148, 1001) { $e = $all | Where-Object { [E2E.Win]::GetDlgCtrlID($_) -eq $id } | Select-Object -First 1; if ($e) { return $e } }
 }
+function Confirm($d) { Visible $d 'Button' | Where-Object { [E2E.Win]::GetDlgCtrlID($_) -eq 1 } | Select-Object -First 1 }
 # CF_HTML needs byte offsets in the header
 function HtmlFormat($html) {
   $start = '<html><body><!--StartFragment-->'; $end = '<!--EndFragment--></body></html>'
@@ -82,13 +86,17 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       }
       'panel' {
         $d = Dialog
-        if ($d -and (FileEdit $d)) { $r = @{ title = $d.Current.Name } }
+        if ($d -and (FileEdit $d) -and (Confirm $d)) { $r = @{ title = $d.Current.Name } }
+      }
+      'controls' {
+        $d = Dialog
+        if ($d) { $r = @([E2E.Win]::Children([IntPtr]$d.Current.NativeWindowHandle) | ForEach-Object { "$([E2E.Win]::Class($_)) #$([E2E.Win]::GetDlgCtrlID($_)) '$([E2E.Win]::Text($_))' $([E2E.Win]::IsWindowVisible($_))" }) }
       }
       'choose' {
         $d = Dialog
         if (-not $d) { throw 'no dialog' }
         [E2E.Win]::Put((FileEdit $d), $q.path)
-        [void][E2E.Win]::PostMessage([IntPtr]$d.Current.NativeWindowHandle, 0x111, [IntPtr]1, [IntPtr]::Zero) # WM_COMMAND IDOK
+        [void][E2E.Win]::PostMessage((Confirm $d), 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) # BM_CLICK
       }
       'screen' {
         $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
@@ -104,8 +112,8 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       }
       'clear' { [System.Windows.Forms.Clipboard]::Clear() }
       'png' {
-        $s = [System.Windows.Forms.Clipboard]::GetData('PNG')
-        if ($s) { [IO.File]::WriteAllBytes($q.path, $s.ToArray()); $r = $s.Length }
+        $png = [System.Windows.Forms.Clipboard]::GetData('PNG')
+        if ($png) { [IO.File]::WriteAllBytes($q.path, $png.ToArray()); $r = $png.Length }
       }
       default { throw "unknown op $($q.op)" }
     }

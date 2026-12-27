@@ -1,0 +1,70 @@
+# 紧急放行（specs/033 plan 第 7 节）：检查机器长时间排不上时，由维护者写明原因后公开。已执行且失败的检查不能放行。
+name: Release override
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 版本号，如 1.3.1
+        required: true
+      reason:
+        description: 放行的原因，会写入发布说明
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  TAG: v${{ inputs.version }}
+  REASON: ${{ inputs.reason }}
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.find.outputs.run }}
+      missing: ${{ steps.find.outputs.missing }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: bash scripts/require-approval.sh
+      - id: find
+        run: |
+          set -euo pipefail
+          run=$(gh run list --workflow release.yml --branch "$TAG" --limit 1 --json databaseId,status --jq '.[] | select(.status == "completed") | .databaseId')
+          if [ -z "$run" ]; then echo "没有找到 $TAG 已结束的发布流程"; exit 1; fi
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=latest&per_page=100" --jq '[.[].jobs[]]' > jobs.json
+          node scripts/release-flow.mjs override jobs.json > result.txt || { cat result.txt; exit 1; }
+          { echo "run=$run"; echo "missing=$(cat result.txt)"; } >> "$GITHUB_OUTPUT"
+          echo "没有执行的检查：$(cat result.txt)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs: inspect
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+      actions: read
+    env:
+      RUN: ${{ needs.inspect.outputs.run }}
+      MISSING: ${{ needs.inspect.outputs.missing }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: 取回该次运行构建出的文件并建立草稿
+        run: |
+          set -euo pipefail
+          mkdir -p out checked
+          for n in release-win release-mac; do gh run download "$RUN" -n "$n" -D out || echo "没有 $n"; done
+          node scripts/release-flow.mjs hash out checked/built.json
+          bash scripts/draft-release.sh "$TAG" out
+          printf '\n\n> 本版本经维护者放行。原因：%s。没有执行的检查：%s。\n' "$REASON" "$MISSING" > note.md
+          { gh release view "$TAG" --json body --jq .body; cat note.md; } > notes.md
+          gh release edit "$TAG" --notes-file notes.md
+      - run: bash scripts/publish-release.sh "$TAG" checked

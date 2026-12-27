@@ -1,11 +1,11 @@
 // 执行真实应用场景（specs/033）。
 // 用法：npm run e2e -- [--binary <程序>] [--only 2,4] [--repeat N] [--out <文件夹>]；不给 --binary 时先构建测试版。
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { release, version } from 'node:os';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, release, version } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isTestBuild, launch, mac, sandbox } from './app.mjs';
+import { dataDirs, isTestBuild, launch, mac, sandbox } from './app.mjs';
 import { runAll, summary, verdict } from './runner.mjs';
 import { scenarios } from './scenarios/index.mjs';
 
@@ -23,11 +23,11 @@ export const osName = () =>
   mac ? `macOS ${execFileSync('sw_vers', ['-productVersion'], { encoding: 'utf8' }).trim()}` : `${version()} ${release()}`;
 
 /** 执行一次场景；失败时把截图、日志与页面状态存到 out/<编号>/（FR-3304） */
-async function attempt(binary, out, id, round, n) {
+export async function attempt(scenarios, binary, out, id, round, n) {
   const box = sandbox(binary);
   const apps = [];
   const notes = [];
-  let step = '启动';
+  let step = '打开后';
   let failure;
   try {
     await scenarios[id].run({
@@ -35,7 +35,10 @@ async function attempt(binary, out, id, round, n) {
       note: (s) => notes.push(s),
       step: (s) => (step = s),
       async launch(files) {
+        const before = step;
+        step = '启动应用';
         const app = await launch(binary, box, files);
+        step = before;
         apps.push(app);
         return app;
       },
@@ -46,7 +49,12 @@ async function attempt(binary, out, id, round, n) {
     mkdirSync(dir, { recursive: true });
     const name = `${round}-${n}`;
     const last = apps.at(-1);
-    const read = async (fn) => (last ? await Promise.resolve(fn()).catch((x) => `读取失败：${x.message}`) : '应用没有启动');
+    const read = async (fn) =>
+      last
+        ? await Promise.resolve()
+            .then(fn)
+            .catch((x) => `读取失败：${x.message}`)
+        : '应用没有启动';
     const seen = {
       step,
       error: e.message,
@@ -64,6 +72,7 @@ async function attempt(binary, out, id, round, n) {
       ),
       window: await read(() => last.state()),
       dialog: await read(() => last.dialog()),
+      controls: await read(() => last.controls?.()),
     };
     writeFileSync(join(dir, `${name}.json`), JSON.stringify(seen, null, 2));
     writeFileSync(join(dir, `${name}.log`), last?.log() ?? '');
@@ -75,14 +84,28 @@ async function attempt(binary, out, id, round, n) {
   return { error: failure?.message, step: failure && step, notes };
 }
 
+/** CI 上执行测试构建时，确认公开版的设置没有被动过（033 US1-4）。本机不检查：本人的 Inkmark 可能正在运行 */
+function guardPublicSettings(binary) {
+  if (!process.env.CI || !isTestBuild(binary)) return () => {};
+  const { settings } = dataDirs(false, homedir());
+  const file = join(settings, 'settings.json');
+  const mark = JSON.stringify({ theme: 'dark', zoom: 1.3 });
+  mkdirSync(settings, { recursive: true });
+  writeFileSync(file, mark);
+  return () => {
+    if (readFileSync(file, 'utf8') !== mark) throw new Error(`测试改动了公开版的设置 ${file}`);
+  };
+}
+
 export async function run({ binary, ids = Object.keys(scenarios), repeat = 1, out }) {
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
+  const publicUntouched = guardPublicSettings(binary);
   const results = await runAll({
     scenarios,
     ids,
     repeat,
-    attempt: (...a) => attempt(binary, out, ...a),
+    attempt: (...a) => attempt(scenarios, binary, out, ...a),
     log: (r) => {
       console.log(
         `${r.result} #${r.id} ${r.name} ${r.ms}ms${r.error || r.firstError ? `\n  ${r.step ?? ''}：${r.error || r.firstError}` : ''}`,
@@ -90,6 +113,7 @@ export async function run({ binary, ids = Object.keys(scenarios), repeat = 1, ou
       for (const n of r.notes ?? []) console.log(`  ${n}`);
     },
   });
+  publicUntouched();
   const v = verdict(results, ids, repeat);
   const build = isTestBuild(binary) ? '测试构建' : '发布构建';
   const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();

@@ -10,6 +10,8 @@ const KEYS = {
   ...{ '/': [191, '/'], '=': [187, '='], '-': [189, '-'] },
 };
 const PUNCTUATION = { ' ': 'Space', '/': 'Slash', '=': 'Equal', '-': 'Minus' };
+/** 需要按住 Shift 的字符 → 所在的键（美式键盘）。键码若直接取字符编码，“%”会成为左方向键 */
+const SHIFTED = { ...Object.fromEntries([...')!@#$%^&*('].map((c, i) => [c, String(i)])), '?': '/', '+': '=', _: '-' };
 const MODIFIERS = { Alt: 1, Ctrl: 2, Mod: 2, Shift: 8 };
 
 /** 应用按物理键位识别快捷键（platform-keys.js），须给出 code */
@@ -46,8 +48,9 @@ export async function connect(port, pid) {
   const replies = [];
   createInterface({ input: ps.stdout }).on('line', (l) => replies.shift()?.(JSON.parse(l)));
   async function native(op, args = {}) {
-    const r = await new Promise((resolve) => {
+    const r = await new Promise((resolve, reject) => {
       replies.push(resolve);
+      setTimeout(() => reject(new Error(`${op}: 没有回应`)), 30000).unref();
       ps.stdin.write(`${JSON.stringify({ op, ...args })}\n`);
     });
     if (r.error) throw new Error(`${op}: ${r.error}`);
@@ -67,9 +70,11 @@ export async function connect(port, pid) {
       const parts = combo.split('+');
       const name = parts.pop();
       const modifiers = parts.reduce((m, p) => m | MODIFIERS[p], 0);
-      const [code, special] = KEYS[name] ?? [name.toUpperCase().charCodeAt(0), name];
+      const plain = SHIFTED[name] ?? name;
+      const code = KEYS[plain]?.[0] ?? plain.toUpperCase().charCodeAt(0);
+      const special = plain === name && KEYS[name] ? KEYS[name][1] : name;
       const text = modifiers & ~MODIFIERS.Shift ? undefined : special;
-      const base = { key: name, code: codeOf(name), modifiers, windowsVirtualKeyCode: code };
+      const base = { key: name, code: codeOf(plain), modifiers, windowsVirtualKeyCode: code };
       await cdp('Input.dispatchKeyEvent', { ...base, type: text ? 'keyDown' : 'rawKeyDown', text });
       await cdp('Input.dispatchKeyEvent', { ...base, type: 'keyUp' });
     },
@@ -93,6 +98,7 @@ export async function connect(port, pid) {
     dialog: () => native('dialog'),
     press: (label) => native('press', { label }),
     panel: () => native('panel'),
+    controls: () => native('controls'),
     choosePath: (path) => native('choose', { path }),
     clipboardWrite: ({ html, text }) => native('clip', { html, text }),
     clipboardSave: () => native('clear'), // 只在 CI 中运行，不保存原内容

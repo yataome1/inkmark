@@ -1,0 +1,128 @@
+# 真实应用检查（specs/033 US1）：PR 在 Windows 上执行；macOS 每天一次。也可手动执行。
+name: E2E
+
+on:
+  pull_request:
+  schedule:
+    - cron: '17 19 * * *' # 北京时间 03:17
+  workflow_dispatch:
+    inputs:
+      repeat:
+        description: 每个场景执行的次数（NFR-3305）
+        default: '1'
+      defects:
+        description: 放回历史缺陷，确认场景会失败（SC-3302）
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  REPEAT: ${{ inputs.repeat || '1' }}
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    outputs:
+      skip: ${{ steps.decide.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v5
+      # 出错时没有输出，后面的任务照常执行。只改文档的 PR，或 main 自上次通过后没有变化时跳过（033 US1-5）
+      - id: decide
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          skip=false
+          case "$GITHUB_EVENT_NAME" in
+            pull_request)
+              skip=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)' | node scripts/release-flow.mjs docs-only) ;;
+            schedule)
+              last=$(gh run list --workflow e2e.yml --event schedule --status success --limit 1 --json headSha --jq '.[0].headSha // ""')
+              if [ "$last" = "$GITHUB_SHA" ]; then skip=true; fi ;;
+          esac
+          echo "skip=$skip" | tee -a "$GITHUB_OUTPUT"
+
+  # 合并的必要条件（FR-3302）：跳过时显示为“Skipped”，不阻止合并
+  e2e-windows:
+    needs: changes
+    if: ${{ !cancelled() && github.event_name != 'schedule' && needs.changes.outputs.skip != 'true' }}
+    runs-on: windows-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 15 || 120 }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          shared-key: e2e-win
+      - run: npm ci
+      # 与公开的免安装版相同的发布构建，不带任何测试接口
+      - run: npm run dist -- --no-bundle
+      - name: 真实应用场景（033 US1-1、US1-2）
+        shell: pwsh
+        run: node test/e2e/run.mjs --binary src-tauri/target/release/inkmark.exe --repeat $env:REPEAT
+      - name: 以普通用户身份运行测试构建，与本机的用法相同（033 US1-4）
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
+        shell: pwsh
+        run: |
+          node test/e2e/run.mjs --only 2 --out e2e-out/test-build
+          $env:GITHUB_STEP_SUMMARY = ''
+          powershell -NoProfile -ExecutionPolicy Bypass -File test/e2e/as-user.ps1 'cmd /c "whoami /groups > user.log & node test/e2e/run.mjs --binary src-tauri/target/debug/inkmark.exe --only 2,4,9 --out e2e-out/as-user >> user.log 2>&1"'
+          $code = $LASTEXITCODE
+          Get-Content user.log -Encoding utf8
+          exit $code
+      - name: 放回缺陷，确认场景会失败（033 US5-1、US5-2）
+        if: ${{ inputs.defects }}
+        run: node test/e2e/defects.mjs
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-windows
+          path: e2e-out
+          retention-days: 90
+
+  e2e-macos:
+    needs: changes
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.changes.outputs.skip != 'true' }}
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          shared-key: e2e-mac
+      - run: npm ci
+      - name: 真实应用场景（033 US1-1、US1-2）
+        run: npm run e2e -- --repeat "$REPEAT"
+      - name: 放回缺陷，确认场景会失败（033 US5-1、US5-2）
+        if: ${{ inputs.defects }}
+        run: node test/e2e/defects.mjs
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-macos
+          path: e2e-out
+          retention-days: 90
