@@ -27,7 +27,7 @@
 | macOS | 测试构建中的控制模块（约 290 行，无新增依赖） | 原生 `NSEvent` | 直接读取与点击系统对话框 | `--features e2e` 的测试构建 |
 | Windows | WebView2 自带的调试协议，由系统策略（注册表）开启 | 同左，浏览器视为真实输入 | 系统界面自动化接口与窗口接口（PowerShell） | **发布构建，不需要任何改动** |
 
-Windows 上全部场景可以直接在将要公开的程序上执行，比规格的最低要求更好。限制：按键经调试协议直接送入网页，不经过原生菜单，“菜单与快捷键重复触发”这类缺陷在 Windows 上须另想办法。
+Windows 上全部场景可以直接在将要公开的程序上执行，比规格的最低要求更好。按键经调试协议直接送入网页，不经过原生菜单；这不影响覆盖，见 R6。
 
 ## R2 原型结果
 
@@ -78,3 +78,14 @@ Windows 另有三项：
 - **没有截图**：FR-3304 要求失败时保留截图，原型只记录页面文字、窗口状态、对话框与日志。
 - **没有验证文件选择对话框**：场景 9 的“另存为”需要，未包含在本次 4 个场景中。
 - 原型的工作流只在本分支运行，正式实现时替换。
+
+## R6 写 plan 时查明的事实（2026-12-27）
+
+- **Windows 菜单不注册快捷键**：`menu.rs` 在 Windows 上只把快捷键写进菜单文字，按键只由网页处理，因此不存在“菜单与快捷键重复触发”。此前把它列为限制，不成立。
+- **“重跑失败的任务”包括被取消的任务**：1.2.4 发布的[第 2 次运行](https://github.com/yataome1/inkmark/actions/runs/51970754151)重跑了没有分到机器的 `release-mac`，保留了已成功的 `release-win`；`release-mac` 再次排队 15 分钟后被取消。这类任务没有机器名称，步骤数为 0，可以与真正的失败区分。
+- **Windows 数据目录**：恢复快照、版本历史与内置文档随应用标识变化，只有设置固定在 `%APPDATA%\Inkmark`，测试构建改这一处即可独立。
+- **必需检查**（[GitHub 文档](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks)）：用 `if` 跳过的任务不阻止合并；被 `paths` 过滤的工作流会使必需检查一直等待。
+- **审批**（[GitHub 文档](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)）：公开仓库可免费为环境指定审批人，最长等待 30 天。
+- **macOS CI 的权限**：[镜像脚本](https://raw.githubusercontent.com/actions/runner-images/main/images/macos/scripts/build/configure-tccdb-macos.sh)为 `bash` 与 `osascript` 预先授予辅助功能与“System Events”权限；尚未实测。
+- **静默卸载**：Tauri 的安装程序只有带 `/DELETEAPPDATA` 时才在静默卸载中删除程序数据（读模板得出，尚未实测）。
+- **文档没有写明**：标签触发的流程结束后是否会触发 `workflow_run`。
