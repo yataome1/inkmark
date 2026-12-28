@@ -91,13 +91,46 @@ export default {
       await hasText(app, changed);
       await undoOnce(app, chart);
 
-      t.step('有草稿时按 Esc');
       const asked = () => until('显示确认条', () => app.run(() => !document.querySelector('#block-editor .confirm-discard').hidden));
+      const notAsked = () => until('隐藏确认条', () => app.run(() => document.querySelector('#block-editor .confirm-discard').hidden));
+      const draft = () => app.run(() => document.querySelector('.block-editor-textarea').value);
+
+      t.step('未修改时按 Esc 直接关闭');
+      await open();
+      await app.key('Escape');
+      await until('弹窗关闭', async () => !(await isOpen()));
+      assert.equal(await docText(app), chart, '未修改关闭后正文不变');
+      assert.ok(!(await dirty(app)));
+
+      t.step('有草稿时连续按 Esc 切换确认与继续编辑，不关闭弹窗');
       await open();
       await app.type('%%y');
       await app.key('Escape');
       await asked();
+      await app.key('Escape');
+      await notAsked();
+      assert.ok(await isOpen(), '确认态再按 Esc 应回到编辑而非关闭');
+      assert.ok((await draft()).endsWith('%%y'), '回到编辑后草稿保留');
+      // 再次连续按两次 Esc，验证不被浏览器 CloseWatcher 强制关闭
+      await app.key('Escape');
+      await asked();
+      await app.key('Escape');
+      await notAsked();
+      assert.ok(await isOpen(), '多次连续按 Esc 仍不关闭');
+
+      t.step('确认态下点×维持确认，直接输入或点继续编辑回到编辑');
+      await app.key('Escape');
+      await asked();
+      await app.clickOn('#block-editor .dialog-close');
+      await asked();
+      assert.ok(await isOpen(), '确认态点×不直接关闭');
+      await app.type('1');
+      await notAsked();
+      assert.ok((await draft()).endsWith('%%y1'), '直接输入退出确认态并保留新内容');
+      await app.key('Escape');
+      await asked();
       await clickButton(app, '#block-editor', '继续编辑');
+      await notAsked();
       assert.ok(await isOpen());
 
       t.step('有草稿时关闭窗口');
@@ -106,11 +139,21 @@ export default {
       await sleep(500);
       assert.ok(app.running() && (await app.state()).visible, '窗口没有关闭');
       assert.ok(await isOpen(), '弹窗仍在');
-      assert.ok(await app.run(() => document.querySelector('.block-editor-textarea').value.endsWith('%%y')), '草稿保留');
+      assert.ok((await draft()).endsWith('%%y1'), '草稿保留');
       await clickButton(app, '#block-editor', '放弃修改');
       await until('弹窗关闭', async () => !(await isOpen()));
       assert.equal(await docText(app), chart, '放弃后正文不变');
       assert.ok(!(await dirty(app)));
+
+      t.step('确认态下点完成写回文档并可一步撤销');
+      await open();
+      await app.type('%%z');
+      await app.key('Escape');
+      await asked();
+      await clickButton(app, '#block-editor', '完成');
+      await until('弹窗关闭', async () => !(await isOpen()));
+      await hasText(app, chart.replace('C[结束]\n', 'C[结束]%%z\n'));
+      await undoOnce(app, chart);
     },
   },
   16: {

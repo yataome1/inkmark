@@ -167,3 +167,27 @@ test('wheelZoomFactor：普通滚轮每格 12%，触控板按滚动量连续缩�
   assert.ok(Math.abs(pinch(-5) ** 10 - 1.05 ** 10) < 0.03);
   near(pinch(5) * pinch(-5), 1);
 });
+
+test('resolveDialogAction：覆盖未修改、确认态与连续 Esc 的全部弹窗关闭/确认路径（specs/031 US2-6、US3-2、FR-3106）', () => {
+  const act = BlockEditor.resolveDialogAction;
+
+  // 未修改状态：Esc / 点× / 取消 / 遮罩均直接关闭；完成正常提交
+  assert.equal(act({ dirty: false, confirming: false }, 'escape'), 'close');
+  assert.equal(act({ dirty: false, confirming: false }, 'close-request'), 'close');
+  assert.equal(act({ dirty: false, confirming: false }, 'commit'), 'commit');
+  assert.equal(act({ dirty: false, confirming: false }, 'input'), 'noop');
+
+  // 已修改、编辑中：Esc / 点× / 取消 / 遮罩 / 关窗进入确认态；完成直接提交
+  assert.equal(act({ dirty: true, confirming: false }, 'escape'), 'confirm');
+  assert.equal(act({ dirty: true, confirming: false }, 'close-request'), 'confirm');
+  assert.equal(act({ dirty: true, confirming: false }, 'commit'), 'commit');
+  assert.equal(act({ dirty: true, confirming: false }, 'input'), 'noop');
+
+  // 已修改、确认态：再按 Esc、点继续编辑、直接输入均回到编辑；点×/遮罩维持确认态；放弃修改关闭；完成提交
+  assert.equal(act({ dirty: true, confirming: true }, 'escape'), 'stay');
+  assert.equal(act({ dirty: true, confirming: true }, 'stay'), 'stay');
+  assert.equal(act({ dirty: true, confirming: true }, 'input'), 'stay');
+  assert.equal(act({ dirty: true, confirming: true }, 'close-request'), 'confirm');
+  assert.equal(act({ dirty: true, confirming: true }, 'discard'), 'close');
+  assert.equal(act({ dirty: true, confirming: true }, 'commit'), 'commit');
+});
