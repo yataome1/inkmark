@@ -211,4 +211,9 @@ macOS 上向 Inkmark 发送“退出”事件（程序坞的“退出”、注�
 - **构建证明**：`.dmg` 下载后用 `gh attestation verify` 验证通过。两个 `.exe` 没有完整下载：核对时所用的网络拒绝下载 `.exe`（1.2.4 同样被拒）。改为读取 GitHub 记录的摘要与证明内容，工作流、标签与提交都正确，但没有在本机验证签名。
 - **不能再次发布**：公开后执行 `npm run release:check -- 1.3.0-beta.1`，被“已经公开，不能再次发布”拦截。发布流程的第一步执行同一个脚本；没有为此再推送一次标签。
 - **`release-retry.yml` 会启动**：标签触发的发布流程结束后 2 秒内[启动](https://github.com/yataome1/inkmark/actions/runs/52086670129)，因发布成功而跳过。plan 中“是否会启动”的疑问已解决；真正重跑要等到某次没有分到机器时才能确认。
-- **仍待确认**（T037）：每日 macOS 检查是否按时执行，首次为北京时间 2026-12-28 03:17。
+- **每日 macOS 检查确认**：见 R11（T037）。
+
+## R11 每日 macOS 检查与合并后工作流确认（T037，2026-12-28）
+
+- **每日 macOS 检查（`e2e.yml`）**：[运行记录](https://github.com/yataome1/inkmark/actions/runs/52184572960)（`event: schedule`，提交 `bd03869`）于 UTC `2026-12-27T22:57:20Z`（北京时间 `2026-12-28 06:57`）触发。cron 设为北京时间 `03:17`，约 3.5 小时延迟属于 GitHub Actions `schedule` 队列常见现象。`changes` 判定不跳过，`e2e-windows` 按预期跳过，`e2e-macos` 20 个场景一次全部通过（通过 20，不稳定 0，失败 0）。
+- **发布自动重跑（`release-retry.yml`）**：已在 `v1.3.0-beta.1` 发布流程（[52084374541](https://github.com/yataome1/inkmark/actions/runs/52084374541)）结束后 2 秒自动[启动](https://github.com/yataome1/inkmark/actions/runs/52086670129)，因发布成功按预期跳过。`should-retry` 的判定与重跑条件已有单元测试覆盖，实战触发重跑循环待后续遇到 macOS 排队失败时观察。
