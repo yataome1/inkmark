@@ -11,9 +11,17 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
 use webview2_com::SetPermissionStateCompletedHandler;
 use windows_core::{HSTRING, Interface};
 
-/// 本程序页面的来源（Windows 上 Tauri 的固定地址；调试构建下为内置开发服务器）
+/// 本程序页面的来源（Windows 上 Tauri 的固定地址；调试构建下另含内置开发服务器）
 const APP_ORIGIN: &str = "http://tauri.localhost";
 const DEV_ORIGIN: &str = "http://127.0.0.1:1430";
+
+fn clipboard_origins(release: bool) -> &'static [&'static str] {
+    if release {
+        &[APP_ORIGIN]
+    } else {
+        &[APP_ORIGIN, DEV_ORIGIN]
+    }
+}
 
 pub fn configure<R: Runtime>(win: &WebviewWindow<R>) {
     let release = !cfg!(debug_assertions);
@@ -29,14 +37,15 @@ pub fn configure<R: Runtime>(win: &WebviewWindow<R>) {
                 .cast::<ICoreWebView2_13>()
                 .and_then(|c| c.Profile()?.cast::<ICoreWebView2Profile4>())
             {
-                let origin = if release { APP_ORIGIN } else { DEV_ORIGIN };
-                let done = SetPermissionStateCompletedHandler::create(Box::new(|_| Ok(())));
-                let _ = profile.SetPermissionState(
-                    COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ,
-                    &HSTRING::from(origin),
-                    COREWEBVIEW2_PERMISSION_STATE_ALLOW,
-                    &done,
-                );
+                for origin in clipboard_origins(release) {
+                    let done = SetPermissionStateCompletedHandler::create(Box::new(|_| Ok(())));
+                    let _ = profile.SetPermissionState(
+                        COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ,
+                        &HSTRING::from(*origin),
+                        COREWEBVIEW2_PERMISSION_STATE_ALLOW,
+                        &done,
+                    );
+                }
             }
             let Ok(settings) = core.Settings() else {
                 return;
@@ -52,4 +61,15 @@ pub fn configure<R: Runtime>(win: &WebviewWindow<R>) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clipboard_origins_always_includes_app_origin() {
+        assert_eq!(clipboard_origins(true), &[APP_ORIGIN]);
+        assert_eq!(clipboard_origins(false), &[APP_ORIGIN, DEV_ORIGIN]);
+    }
 }
