@@ -61,6 +61,23 @@
     return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default';
   }
 
+  /**
+   * 弹窗关闭/确认交互状态机（specs/031 US2-6、US3-2、FR-3106）。
+   * 返回下一步动作：'close' | 'confirm' | 'stay' | 'commit' | 'noop'。
+   */
+  function resolveDialogAction({ dirty, confirming }, action) {
+    if (action === 'commit') return 'commit';
+    if (action === 'discard') return 'close';
+    if (action === 'stay') return 'stay';
+    if (action === 'input') return confirming ? 'stay' : 'noop';
+    if (action === 'escape') {
+      if (confirming) return 'stay';
+      return dirty ? 'confirm' : 'close';
+    }
+    if (action === 'close-request') return dirty ? 'confirm' : 'close';
+    return 'noop';
+  }
+
   function create({ dialog, onApply }) {
     const isMac = typeof PlatformKeys !== 'undefined' && PlatformKeys.currentOs() === 'macos';
     const modHint = isMac ? '⌘Enter' : 'Ctrl+Enter';
@@ -380,11 +397,24 @@
       viewToFocus?.focus();
     }
 
+    function dispatchAction(action) {
+      const next = resolveDialogAction({ dirty: isDirty(), confirming }, action);
+      if (next === 'close') return closeNow();
+      if (next === 'commit') return commit();
+      if (next === 'confirm') {
+        setConfirming(true);
+        textarea.focus({ preventScroll: true }); // 直接接着输入即回到编辑
+        return;
+      }
+      if (next === 'stay') {
+        setConfirming(false);
+        textarea.focus({ preventScroll: true });
+      }
+    }
+
     function requestClose() {
       if (!session) return closeNow();
-      if (!isDirty()) return closeNow();
-      setConfirming(true);
-      textarea.focus({ preventScroll: true }); // 直接接着输入即回到编辑
+      dispatchAction('close-request');
     }
 
     function commit() {
@@ -434,12 +464,9 @@
     });
     closeBtn.addEventListener('click', requestClose);
     cancelBtn.addEventListener('click', requestClose);
-    dialog.querySelector('.block-editor-save').addEventListener('click', commit);
-    stayBtn.addEventListener('click', () => {
-      setConfirming(false);
-      textarea.focus();
-    });
-    discardBtn.addEventListener('click', closeNow);
+    dialog.querySelector('.block-editor-save').addEventListener('click', () => dispatchAction('commit'));
+    stayBtn.addEventListener('click', () => dispatchAction('stay'));
+    discardBtn.addEventListener('click', () => dispatchAction('discard'));
 
     dialog.querySelector('.zoom-out').addEventListener('click', () => {
       if (session) session.userZoomed = true;
@@ -515,15 +542,24 @@
     );
 
     textarea.addEventListener('input', () => {
-      if (confirming) setConfirming(false);
+      dispatchAction('input');
       scheduleRender();
     });
 
-    // 焦点不在源码框时（点过按钮或预览区）同样有效（FR-3105）
+    // 焦点不在源码框时（点过按钮或预览区）同样有效（FR-3105）；
+    // 在 keydown 直接拦截 Escape，避免 Chromium CloseWatcher 在连续按 Esc 时忽略 cancel.preventDefault 强制关闭弹窗（US3-2）
     document.addEventListener('keydown', (e) => {
-      if (!session || !(e.ctrlKey || e.metaKey) || e.key !== 'Enter') return;
-      e.preventDefault();
-      commit();
+      if (!session || !dialog.open) return;
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        dispatchAction('commit');
+        return;
+      }
+      if (e.key === 'Escape' && !e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        dispatchAction('escape');
+      }
     });
 
     textarea.addEventListener('keydown', (e) => {
@@ -533,18 +569,14 @@
         const end = textarea.selectionEnd;
         textarea.value = `${textarea.value.slice(0, start)}  ${textarea.value.slice(end)}`;
         textarea.selectionStart = textarea.selectionEnd = start + 2;
+        dispatchAction('input');
         scheduleRender();
       }
     });
 
     dialog.addEventListener('cancel', (e) => {
       e.preventDefault();
-      if (confirming) {
-        setConfirming(false);
-        textarea.focus();
-        return;
-      }
-      requestClose();
+      dispatchAction('escape');
     });
 
     dialog.addEventListener('click', (e) => {
@@ -586,7 +618,7 @@
     };
   }
 
-  const api = { create, buildBlockReplacement, clampSplitRatio, wheelZoomFactor, DEFAULTS };
+  const api = { create, buildBlockReplacement, clampSplitRatio, wheelZoomFactor, resolveDialogAction, DEFAULTS };
   if (typeof module === 'object') module.exports = api;
   else root.BlockEditor = api;
 })(typeof globalThis !== 'undefined' ? globalThis : window);
